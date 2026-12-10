@@ -24,33 +24,22 @@ public class WorkspaceProperties {
     private boolean enabled = false;
 
     /**
-     * 是否本机运行形态。
-     * <p>
-     * true: 用户选的目录就是运行机器的真实目录(一期唯一支持的形态)。
-     * false: 容器/服务器部署 —— 用户选的其实是服务器的盘, 语义错位, 功能整体禁用。
-     */
-    private boolean localMode = true;
-
-    /**
      * 是否开放目录枚举接口(仅 admin), 供前端「打开磁盘选目录」的面板使用。
      * <p>
-     * 默认开启, 理由是 {@link #localMode} 已经保证了"服务跑在用户自己电脑上" ——
-     * 那时枚举目录等于让他自己看自己的盘, 没有新增暴露面; 而关掉它, 用户就只能手打绝对路径,
-     * 一个字符错了就得重来。服务器部署形态由 {@code localMode=false} 整体兜住。
-     * <p>
-     * 需要收紧(例如把本机服务临时暴露到局域网)时置 false, 前端自动回退为手输路径。
+     * 默认开启: 用户看到的是<b>部署环境</b>的目录(容器部署就是容器内目录), 这是产品语义
+     * —— 不做公共工作台, 部署在哪里就操作哪里的文件, 不存在"服务器盘与用户盘错位"。
+     * 需要收紧(例如把服务临时暴露到局域网)时置 false, 前端自动回退为手输路径。
      */
     private boolean browseEnabled = true;
 
     /**
-     * 是否允许「在文件夹中打开」—— 让后端启动本机文件管理器打开产物所在目录。
+     * 是否允许「在文件夹中打开」—— 让后端启动文件管理器打开产物所在目录。
      * <p>
-     * 默认开启, 理由与 {@link #browseEnabled} 相同: {@link #localMode} 已经保证服务跑在用户
-     * 自己电脑上, 此时打开目录等于让他自己看自己的盘, 没有新增暴露面。
+     * 默认开启只适用于本机桌面部署: 容器/服务器部署没有宿主 GUI, 应由部署方显式置 false
+     * (docker-compose.app.yml 已默认关闭)。
      * <p>
      * <b>与目录枚举的区别</b>: 这个动作会启动一个宿主 GUI 进程, 而且只打开<b>目录</b>、
      * 不打开文件本身(产物可能是 .exe/.bat, 直接打开等于代用户执行程序)。
-     * 把本机服务临时暴露到局域网时置 false。
      */
     private boolean revealEnabled = true;
 
@@ -210,6 +199,15 @@ public class WorkspaceProperties {
     /** 在 {@link #denyRead} 基础上追加禁止删除的路径 */
     private List<String> denyDelete = List.of(".git");
 
+    /**
+     * 对外展示实例的游客限制(默认关闭)。
+     * <p>
+     * 打开后非管理员只能创建 READ 档工作区, 且根目录必须在 {@link GuestModeConfig#allowedRoot} 之下。
+     * 为什么默认 false: 现有单用户部署里普通用户也能自己选档位, 打开会改变既有行为;
+     * 只在对外提供体验账号的实例上开启。关掉 = 行为回到上一版。
+     */
+    private GuestModeConfig guestMode = new GuestModeConfig();
+
     /** 空间内命令执行(V4.0), 见 {@link ExecConfig} */
     private ExecConfig exec = new ExecConfig();
 
@@ -262,6 +260,19 @@ public class WorkspaceProperties {
          * 往往是把目录树原样贴出来。超过时整批拒绝并提示数量, 不静默截断。
          */
         private int maxFilesPerCall = 20;
+    }
+
+    /** 游客限制配置, 见 {@link #guestMode} */
+    @Data
+    public static class GuestModeConfig {
+        /** 是否启用; 默认关闭 */
+        private boolean enabled = false;
+
+        /**
+         * 非管理员工作区根必须位于此目录之下(含子目录), 且不能等于它本身。
+         * 为什么是单根目录: 展示实例只需要一个空的工作目录, 多根配置只会增加误放行的面。
+         */
+        private String allowedRoot = "/app/workspace";
     }
 
     /**

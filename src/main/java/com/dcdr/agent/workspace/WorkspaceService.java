@@ -79,7 +79,7 @@ public class WorkspaceService {
     // ===== 写 =====
 
     @Transactional
-    public WorkspaceDTO create(String userId, String name, String rawRootPath, String accessLevel) {
+    public WorkspaceDTO create(String userId, boolean isAdmin, String name, String rawRootPath, String accessLevel) {
         ensureEnabled();
         if (rawRootPath == null || rawRootPath.isBlank()) {
             throw new BusinessException(400, "请提供工作区目录路径");
@@ -115,6 +115,7 @@ public class WorkspaceService {
         if (access == null) {
             throw new BusinessException(400, "档位非法, 只能是 READ / WRITE / FULL: " + accessLevel);
         }
+        assertGuestAllowed(isAdmin, real, access);
 
         workspaceRepository.findFirstByUserIdAndRootPath(userId, real.toString()).ifPresent(w -> {
             throw new BusinessException(409, "该目录已存在工作区: " + w.getName() + " (" + w.getId() + ")");
@@ -146,7 +147,7 @@ public class WorkspaceService {
      * @param execRequireApproval null 表示本轮不改这一项(与 execEnabled 正交)
      */
     @Transactional
-    public WorkspaceDTO update(String id, String name, String accessLevel, Boolean execEnabled,
+    public WorkspaceDTO update(String id, boolean isAdmin, String name, String accessLevel, Boolean execEnabled,
                                Boolean execRequireApproval) {
         WorkspaceEntity e = workspaceRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(404, "工作区不存在: " + id));
@@ -172,6 +173,7 @@ public class WorkspaceService {
             throw new BusinessException(400,
                     "命令执行要求空间授权至少为可写档(当前只读)。要开命令请先提到可写档; 降为只读请先关掉命令执行");
         }
+        assertGuestUpdateAllowed(isAdmin, target, targetExec);
         if (execEnabled != null && execEnabled != Boolean.TRUE.equals(e.getExecEnabled())) {
             // 开关变化要留痕: 命令是不可撤回的能力, 什么时候放开的必须可查
             log.warn("工作区命令开关变更: {} {} -> {}", id, !execEnabled, execEnabled);
@@ -198,8 +200,8 @@ public class WorkspaceService {
 
     /** 兼容旧调用: 只改名 / 改档位 / 命令开关 */
     @Transactional
-    public WorkspaceDTO update(String id, String name, String accessLevel, Boolean execEnabled) {
-        return update(id, name, accessLevel, execEnabled, null);
+    public WorkspaceDTO update(String id, boolean isAdmin, String name, String accessLevel, Boolean execEnabled) {
+        return update(id, isAdmin, name, accessLevel, execEnabled, null);
     }
 
     /** 删除工作区记录。磁盘文件一个字节都不动 —— 这一点在 API 文档与前端文案都要写死 */
@@ -296,13 +298,47 @@ public class WorkspaceService {
 
     // ===== 内部 =====
 
+    /**
+     * 对外展示实例的游客限制: 非管理员只能 READ 档, 且根目录必须在白名单之下。
+     * <p>
+     * 为什么在 toRealPath() 之后校验: 符号链接能把白名单外的目录伪装成白名单内的路径,
+     * 只有真实路径能挡住。deny 规则按工作区内相对路径匹配, 对恶意选出的 root 无效。
+     */
+    private void assertGuestAllowed(boolean isAdmin, Path real, WorkspaceAccess access) {
+        if (isAdmin || !properties.getGuestMode().isEnabled()) {
+            return;
+        }
+        if (access != WorkspaceAccess.READ) {
+            throw new BusinessException(403, "演示实例仅开放只读工作区");
+        }
+        Path allowed;
+        try {
+            allowed = Paths.get(properties.getGuestMode().getAllowedRoot())
+                    .toAbsolutePath().normalize().toRealPath();
+        } catch (IOException e) {
+            throw new BusinessException(500, "游客工作区根配置无效: " + e.getMessage());
+        }
+        if (real.equals(allowed) || !real.startsWith(allowed)) {
+            throw new BusinessException(403, "只能把工作区设在 " + allowed + " 之下的目录");
+        }
+    }
+
+    /** 游客不得提档或开命令执行; 管理员与未开启 guest-mode 的实例不受影响 */
+    private void assertGuestUpdateAllowed(boolean isAdmin, WorkspaceAccess target, boolean targetExec) {
+        if (isAdmin || !properties.getGuestMode().isEnabled()) {
+            return;
+        }
+        if (target != WorkspaceAccess.READ) {
+            throw new BusinessException(403, "演示实例仅开放只读工作区");
+        }
+        if (targetExec) {
+            throw new BusinessException(403, "演示实例不允许开启命令执行");
+        }
+    }
+
     private void ensureEnabled() {
         if (!properties.isEnabled()) {
             throw new BusinessException(503, "工作区功能未启用(agent.workspace.enabled=false)");
-        }
-        if (!properties.isLocalMode()) {
-            throw new BusinessException(503,
-                    "当前为服务器部署形态, 工作区功能已禁用: 用户选中的是服务器的目录, 不是自己电脑上的目录");
         }
     }
 

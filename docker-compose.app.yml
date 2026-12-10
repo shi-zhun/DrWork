@@ -85,9 +85,31 @@ services:
       AGENT_NOTIFY_DINGTALK_KEYWORD: ${AGENT_NOTIFY_DINGTALK_KEYWORD:-}
       # 详情页外部基址（如 https://agent.example.com）。留空则只推概览、不生成链接
       AGENT_NOTIFY_SHARE_BASE_URL: ${AGENT_NOTIFY_SHARE_BASE_URL:-}
+      # ===== 工作区：部署在哪里就操作哪里的文件 =====
+      # 容器里的工作区根是 /app/workspace（见下方 volumes），对应宿主 ./workspace。
+      # 不要挂宿主用户主目录或源码目录：这个实例面向单用户自部署，不是公共工作台。
+      AGENT_WORKSPACE_ENABLED: ${AGENT_WORKSPACE_ENABLED:-true}
+      # ===== 对外展示实例的游客限制(默认 false, 现网行为不变) =====
+      # 打开后: 非管理员只能建 READ 档工作区, 根目录锁在 AGENT_WORKSPACE_GUEST_ROOT 之下；
+      # 非管理员提档 / 开命令执行一律 403。只在对外发体验账号的实例上打开。
+      # compose 只传 environment 里声明过的变量, 不写这里 .env 里加了也没用。
+      AGENT_WORKSPACE_GUEST_MODE: ${AGENT_WORKSPACE_GUEST_MODE:-false}
+      AGENT_WORKSPACE_GUEST_ROOT: ${AGENT_WORKSPACE_GUEST_ROOT:-/app/workspace}
+      # ===== 免登录游客体验(默认 false) =====
+      # 打开后登录页出现"游客体验"按钮，点击换短期低权 Token；必须同时开 guest-mode 才有只读空间。
+      AGENT_GUEST_ENABLED: ${AGENT_GUEST_ENABLED:-false}
+      AGENT_GUEST_DAILY_CHAT_LIMIT: ${AGENT_GUEST_DAILY_CHAT_LIMIT:-50}
+      AGENT_GUEST_TOKEN_TTL: ${AGENT_GUEST_TOKEN_TTL:-2h}
+      AGENT_GUEST_WORKSPACE_ROOT: ${AGENT_GUEST_WORKSPACE_ROOT:-/app/workspace}
+      # 容器没有宿主文件管理器，「在文件夹中打开」默认关闭；本机桌面部署才打开
+      AGENT_WORKSPACE_REVEAL_ENABLED: ${AGENT_WORKSPACE_REVEAL_ENABLED:-false}
+      # 命令执行默认关闭，需用时在 .env 显式打开并优先选 container 后端（host 后端不是沙箱）
+      # AGENT_WORKSPACE_EXEC_ENABLED: ${AGENT_WORKSPACE_EXEC_ENABLED:-false}
     volumes:
       # 上传文件 / 生成图片视频 / 知识库文档落盘持久化，容器重建不丢
       - ./data:/app/data
+      # 工作区根目录：容器内读写 /app/workspace 就是读写宿主 ./workspace，容器重建不丢
+      - ./workspace:/app/workspace
       # 推送消息模板：只读挂载，改完重启容器即生效（也可直接改镜像内默认值）
       - ./config/notify/templates:/app/config/notify/templates:ro
     networks:

@@ -67,6 +67,17 @@ public class JwtUtil {
         return issueToken(userId, username, role, "refresh", properties.getJwt().getRefreshTtl());
     }
 
+    /**
+     * 签发指定时长的 Access Token（游客体验用）。
+     * <p>
+     * 为什么不复用 {@link #issueAccessToken}: 游客是一次性会话, 不该拿到与登录用户相同的 24h 凭证；
+     * 但 type 仍是 {@code access} —— SecurityContextWebFilter 只验签不校验 type,
+     * 用别的 type 反而会让它被当成 Refresh Token 的语义, 徒增混淆。
+     */
+    public String issueAccessTokenWithTtl(String userId, String username, String role, Duration ttl) {
+        return issueToken(userId, username, role, "access", ttl);
+    }
+
     private String issueToken(String userId, String username, String role, String type, Duration ttl) {
         Instant now = Instant.now();
         return Jwts.builder()

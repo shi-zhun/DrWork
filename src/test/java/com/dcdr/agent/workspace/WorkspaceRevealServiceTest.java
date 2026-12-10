@@ -17,7 +17,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 /**
- * 「在文件夹中打开」的边界: 三道闸 + 只把 {@code 目录} 交给文件管理器。
+ * 「在文件夹中打开」的边界: 能力开关 + 路径校验 + 目录存在校验, 且只把 {@code 目录} 交给文件管理器。
  * <p>
  * 真正的进程启动被 spy 掉 —— 测试进程里不能真弹出一个资源管理器。
  */
@@ -34,23 +34,12 @@ class WorkspaceRevealServiceTest {
 
     @BeforeEach
     void setUp() {
-        properties.setLocalMode(true);
         properties.setRevealEnabled(true);
         service = spy(new WorkspaceRevealService(properties, resolver));
 
         workspace = new WorkspaceEntity();
         workspace.setId("ws_1");
         workspace.setRootPath(tempDir.toString());
-    }
-
-    @Test
-    @DisplayName("服务器/容器部署: 没有本机文件管理器, 明确拒绝")
-    void rejectsWhenNotLocalMode() {
-        properties.setLocalMode(false);
-
-        BusinessException e = assertThrows(BusinessException.class,
-                () -> service.revealFolder(workspace, "a.md"));
-        assertEquals(503, e.getCode());
     }
 
     @Test

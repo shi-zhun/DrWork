@@ -14,6 +14,9 @@ export const login = (username, password) =>
 export const refreshToken = (refreshToken) =>
   unwrap(api.post('/api/auth/refresh', { refreshToken }))
 
+// 游客体验: 无需账号换取短期 Token (需后端 agent.guest.enabled=true)
+export const guestLogin = () => unwrap(api.post('/api/auth/guest'))
+
 // 获取当前登录用户
 export const getCurrentUser = () => unwrap(api.get('/api/auth/me'))
 

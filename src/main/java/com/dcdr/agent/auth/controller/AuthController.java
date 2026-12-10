@@ -1,7 +1,9 @@
 package com.dcdr.agent.auth.controller;
 
 import com.dcdr.agent.auth.SecurityContext;
+import com.dcdr.agent.auth.config.GuestProperties;
 import com.dcdr.agent.auth.dto.AuthDtos;
+import com.dcdr.agent.auth.jwt.JwtUtil;
 import com.dcdr.agent.auth.service.AuthService;
 import com.dcdr.agent.common.Result;
 import io.swagger.v3.oas.annotations.Operation;
@@ -13,6 +15,8 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ServerWebExchange;
+
+import java.util.UUID;
 
 /**
  * V2.2 认证接口 (F-22-001/002/003)。
@@ -34,6 +38,8 @@ import org.springframework.web.server.ServerWebExchange;
 public class AuthController {
 
     private final AuthService authService;
+    private final JwtUtil jwtUtil;
+    private final GuestProperties guestProperties;
 
     @Operation(summary = "用户注册", description = "首位注册用户自动成为 admin")
     @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = AuthDtos.AuthResponse.class)))
@@ -58,6 +64,41 @@ public class AuthController {
     @PostMapping("/refresh")
     public Result<AuthDtos.AuthResponse> refresh(@Valid @RequestBody AuthDtos.RefreshRequest req) {
         return Result.success(authService.refresh(req));
+    }
+
+    /**
+     * 游客体验：无需账号，一次点击换一个短期低权 Token。
+     * <p>
+     * <b>为什么生成随机 userId 而不共用一个 guest 账号</b>：归属框架按 userId 隔离会话与工作区，
+     * 共用一个 ID 会让所有游客看到彼此的对话历史。随机 ID 让每个浏览器成为独立访客，
+     * 关掉页面再回来就是新身份 —— 演示场景反而更干净（不留存）。
+     * <p>
+     * <b>为什么不落库</b>：游客不是 User 实体，不进用户表、不参与 RBAC 的 user 角色；
+     * 权限完全由 Token 里的 role=guest 决定，避免临时账号污染管理后台。
+     */
+    @Operation(summary = "游客体验", description = "无需账号，换取短期 guest Token；需 agent.guest.enabled=true")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = AuthDtos.GuestResponse.class)))
+    @ApiResponse(responseCode = "403", description = "游客模式未启用")
+    @PostMapping("/guest")
+    public Result<AuthDtos.GuestResponse> guest() {
+        if (!guestProperties.isEnabled()) {
+            return Result.error(403, "游客模式未启用", "GUEST_MODE_DISABLED");
+        }
+        String guestId = "guest_" + UUID.randomUUID().toString().replace("-", "");
+        String token = jwtUtil.issueAccessTokenWithTtl(
+                guestId, "游客", "guest", guestProperties.getTokenTtl());
+
+        AuthDtos.UserInfo info = new AuthDtos.UserInfo();
+        info.setId(guestId);
+        info.setUsername("游客");
+        info.setRole("guest");
+        info.setStatus("active");
+
+        AuthDtos.GuestResponse resp = new AuthDtos.GuestResponse();
+        resp.setAccessToken(token);
+        resp.setExpiresIn(guestProperties.getTokenTtl().toSeconds());
+        resp.setUser(info);
+        return Result.success(resp);
     }
 
     @Operation(summary = "获取当前登录用户", description = "需携带 Access Token")

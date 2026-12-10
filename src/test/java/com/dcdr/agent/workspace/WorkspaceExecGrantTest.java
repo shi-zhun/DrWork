@@ -48,7 +48,7 @@ class WorkspaceExecGrantTest {
     @Test
     @DisplayName("可写档开命令: 允许, 结果落库")
     void enablesExecOnWriteLevel() {
-        WorkspaceDTO dto = service.update("ws_1", null, null, true);
+        WorkspaceDTO dto = service.update("ws_1", false, null, null, true);
 
         assertTrue(dto.isExecEnabled());
         assertTrue(entity.getExecEnabled());
@@ -60,7 +60,7 @@ class WorkspaceExecGrantTest {
         entity.setAccessLevel(WorkspaceAccess.READ);
 
         BusinessException e = assertThrows(BusinessException.class,
-                () -> service.update("ws_1", null, null, true));
+                () -> service.update("ws_1", false, null, null, true));
         assertEquals(400, e.getCode());
         assertFalse(entity.getExecEnabled(), "被拒绝时不能把开关悄悄打开");
     }
@@ -71,7 +71,7 @@ class WorkspaceExecGrantTest {
         entity.setExecEnabled(true);
 
         BusinessException e = assertThrows(BusinessException.class,
-                () -> service.update("ws_1", null, "READ", null));
+                () -> service.update("ws_1", false, null, "READ", null));
         assertEquals(400, e.getCode());
         assertEquals(WorkspaceAccess.WRITE, entity.getAccessLevel(), "被拒绝时档位不能改");
     }
@@ -81,7 +81,7 @@ class WorkspaceExecGrantTest {
     void allowsDowngradeAfterExecOff() {
         entity.setExecEnabled(true);
 
-        WorkspaceDTO dto = service.update("ws_1", null, "READ", false);
+        WorkspaceDTO dto = service.update("ws_1", false, null, "READ", false);
 
         assertEquals(WorkspaceAccess.READ, dto.getAccessLevel());
         assertFalse(dto.isExecEnabled());
@@ -91,11 +91,11 @@ class WorkspaceExecGrantTest {
     @DisplayName("execAvailable 反映部署级开关, 与空间级 execEnabled 分开表达")
     void execAvailableComesFromDeployment() {
         properties.getExec().setEnabled(false);
-        assertFalse(service.update("ws_1", null, null, null).isExecAvailable(),
+        assertFalse(service.update("ws_1", false, null, null, null).isExecAvailable(),
                 "部署方没开时, 前端要把开关整体隐藏而不是置灰后让用户反复尝试");
 
         properties.getExec().setEnabled(true);
-        assertTrue(service.update("ws_1", null, null, null).isExecAvailable());
+        assertTrue(service.update("ws_1", false, null, null, null).isExecAvailable());
     }
 
     @Test
@@ -104,7 +104,7 @@ class WorkspaceExecGrantTest {
         entity.setAccessLevel(WorkspaceAccess.FULL);
         entity.setExecEnabled(true);
 
-        WorkspaceDTO dto = service.update("ws_1", "改名", null, null);
+        WorkspaceDTO dto = service.update("ws_1", false, "改名", null, null);
 
         assertEquals("改名", dto.getName());
         assertEquals(WorkspaceAccess.FULL, dto.getAccessLevel());

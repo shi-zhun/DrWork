@@ -33,6 +33,7 @@ target/
 frontend/node_modules/
 # 构建产物
 frontend/dist/
+frontend/dist-guest-check/
 # Vite 缓存
 frontend/.vite/
 frontend/node_modules/.vite/

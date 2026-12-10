@@ -36,10 +36,6 @@ public class WorkspaceRevealService {
      * @return 实际打开的目录绝对路径, 供前端回显
      */
     public String revealFolder(WorkspaceEntity workspace, String relPath) {
-        if (!properties.isLocalMode()) {
-            throw new BusinessException(503,
-                    "当前为服务器部署形态, 没有本机文件管理器: 「在文件夹中打开」只在服务跑在你自己电脑上时有效");
-        }
         if (!properties.isRevealEnabled()) {
             throw new BusinessException(403,
                     "「在文件夹中打开」已关闭(agent.workspace.reveal-enabled=false)");

@@ -18,7 +18,7 @@ import java.util.Set;
  *   admin  → 全部权限 + ROLE_ADMIN (含知识库管理)
  *   user   → chat:chat, session:read, session:write, kb:read, kb:write, agent:create,
  *             agent:read, agent:write, workflow:execute, schedule:manage + ROLE_USER
- *   guest  → chat:chat + ROLE_GUEST
+ *   guest  → chat:chat, session:read, session:write, workspace:read + ROLE_GUEST
  * </pre>
  * <p>
  * 知识库管理(kb:read/kb:write): user 与 admin 均拥有; 普通用户可创建/管理自己的
@@ -84,7 +84,10 @@ public final class Permission {
                     AGENT_CREATE, AGENT_READ, AGENT_WRITE,
                     WORKFLOW_EXECUTE, SCHEDULE_MANAGE,
                     WORKSPACE_READ, WORKSPACE_WRITE),  // V3.3 F-49: 工作区不含 browse(目录枚举仅 admin)
-            ROLE_GUEST, Set.of(CHAT_CHAT)
+            // 游客: 能对话、能管理自己的会话、能读预置的只读工作区；写权限一律不给。
+            // 为什么给 SESSION_READ/WRITE: 会话按 guest userId 隔离，没有它前端列不出自己的历史。
+            // 为什么给 WORKSPACE_READ: 空间只读体验需要能看文件树；写/改档由 WebFilter 与 guest-mode 双重拦。
+            ROLE_GUEST, Set.of(CHAT_CHAT, SESSION_READ, SESSION_WRITE, WORKSPACE_READ)
     );
 
     /**

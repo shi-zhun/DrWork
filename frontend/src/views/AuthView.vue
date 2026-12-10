@@ -44,6 +44,14 @@
           </el-form>
         </el-tab-pane>
       </el-tabs>
+
+      <div class="guest-entry">
+        <div class="guest-divider"><span>或</span></div>
+        <el-button size="large" class="guest-button" :loading="authStore.loading" @click="handleGuest">
+          游客体验（无需注册）
+        </el-button>
+        <p class="auth-tip">体验账号仅开放只读空间，额度用尽后次日重置</p>
+      </div>
     </div>
   </div>
 </template>
@@ -111,6 +119,16 @@ async function handleRegister() {
     }
   })
 }
+
+async function handleGuest() {
+  try {
+    await authStore.guestLogin()
+    ElMessage.success('已进入体验模式')
+    emit('success')
+  } catch (e) {
+    ElMessage.error(extractMessage(e) || '游客模式未启用')
+  }
+}
 </script>
 
 <style scoped>
@@ -141,4 +159,20 @@ async function handleRegister() {
 .auth-tabs :deep(.el-tabs__header) { margin-bottom: 20px; }
 .auth-submit { width: 100%; margin-top: 8px; }
 .auth-tip { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); text-align: center; margin: 12px 0 0; }
+.guest-entry { margin-top: 20px; }
+.guest-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--dcdr-text-3);
+  font-size: var(--dcdr-fs-xs);
+  margin-bottom: 16px;
+}
+.guest-divider::before, .guest-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--dcdr-border);
+}
+.guest-button { width: 100%; }
 </style>

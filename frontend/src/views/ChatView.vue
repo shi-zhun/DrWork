@@ -1528,9 +1528,8 @@ async function saveEdit(msg) {
 }
 
 /**
- * 重新生成 = 撤回这一轮 + 重新发送。
- * 撤回会回滚文件改动并删掉提问与回答, 因此生成时必须让提问重新落库 —— 不能带 regenerate;
- * 撤销失败(取消 / 接口报错)就中止, 绝不"没撤成就又生成一份"。
+ * 重新生成 = 撤回这一轮 + 重新发送; 未入库轮次后端撤不回, 本地丢掉当新对话重发。
+ * 撤回会回滚文件改动并删提问与回答, 故生成必须让提问重新落库 —— 不能带 regenerate; 撤销失败即中止, 绝不"没撤成就又生成一份"。
  */
 async function retry(msg) {
   const idx = messages.value.indexOf(msg)
@@ -1545,17 +1544,18 @@ async function retry(msg) {
   if (!userMsg.content && !userMsg.images?.length) return
   if (!ensureChatModel()) return
   if (userMsg.seq == null) {
-    ElMessage.error('这条消息还没有落库，请刷新页面后再重新生成')
-    return
+    messages.value = messages.value.slice(0, idx - 1)
+    resetTodos()
+  } else {
+    const ok = await onRewind(userMsg, {
+      confirm: '重新生成将先撤回这一轮对话，回滚它产生的文件改动（改动会先进回收区，可再恢复），再按原提问重新生成。继续吗？',
+      title: '重新生成',
+      okText: '撤回并生成',
+      successPrefix: '已撤回上一轮'
+    })
+    if (!ok) return
   }
-  const ok = await onRewind(userMsg, {
-    confirm: '重新生成将先撤回这一轮对话，回滚它产生的文件改动（改动会先进回收区，可再恢复），再按原提问重新生成。继续吗？',
-    title: '重新生成',
-    okText: '撤回并生成',
-    successPrefix: '已撤回上一轮'
-  })
-  if (!ok) return
-  // 提问已随撤回删除, 普通发送让它重新落库; 输入框里刚选的文件属于下一条消息, 不混进来
+  // 提问已被撤回/本地移除, 普通发送让它重新落库; 输入框里刚选的文件属于下一条消息, 不混进来
   await send({ text: userMsg.content, images: userMsg.images, reuseImages: true })
 }
 

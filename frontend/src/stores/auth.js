@@ -65,6 +65,22 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  /**
+   * 游客体验: 一次点击换取短期 Token, 无需账号密码。
+   * 复用 setAuth 让后续 API 走同一套 Bearer 注入逻辑；没有 refreshToken 也能正常工作
+   * （Token 过期后重新点游客体验即可）。
+   */
+  async function guestLogin() {
+    loading.value = true
+    try {
+      const resp = await authApi.guestLogin()
+      setAuth(resp)
+      return resp
+    } finally {
+      loading.value = false
+    }
+  }
+
   /** 登出: 调后端(无状态, 仅记录) + 清本地 */
   async function logout() {
     try { await authApi.logout() } catch (e) { /* 忽略 */ }
@@ -89,6 +105,6 @@ export const useAuthStore = defineStore('auth', () => {
   return {
     accessToken, refreshToken, user, loading,
     isLoggedIn, isAdmin, username,
-    setAuth, clearAuth, login, register, logout, fetchCurrentUser
+    setAuth, clearAuth, login, register, guestLogin, logout, fetchCurrentUser
   }
 })

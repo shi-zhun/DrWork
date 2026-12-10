@@ -86,7 +86,7 @@ public class WorkspaceController {
     public Mono<Result<WorkspaceDTO>> create(@RequestBody Map<String, String> body) {
         return ownershipGuard.currentContext()
                 .flatMap(ctx -> onBlocking(() -> Result.success(workspaceService.create(
-                        ctx.userId(), body.get("name"), body.get("rootPath"), body.get("accessLevel")))));
+                        ctx.userId(), ctx.admin(), body.get("name"), body.get("rootPath"), body.get("accessLevel")))));
     }
 
     @Operation(summary = "获取工作区详情")
@@ -241,7 +241,7 @@ public class WorkspaceController {
         return ownershipGuard.currentContext().flatMap(ctx -> onBlocking(() -> {
             workspaceService.requireOwned(id, ctx.userId(), ctx.admin());
             return Result.success(workspaceService.update(
-                    id, body.get("name"), body.get("accessLevel"), execEnabled, execRequireApproval));
+                    id, ctx.admin(), body.get("name"), body.get("accessLevel"), execEnabled, execRequireApproval));
         }));
     }
 
@@ -286,7 +286,7 @@ public class WorkspaceController {
 
     @Operation(summary = "在文件管理器中打开产物所在目录",
             description = "只打开目录, 不打开文件本身 —— 产物可能是 .exe/.bat, 直接打开等于代用户执行程序。"
-                    + "受 local-mode 与 reveal-enabled 约束: 服务器/容器部署没有本机文件管理器, 直接拒绝。"
+                    + "受 reveal-enabled 约束: 容器/服务器部署没有宿主文件管理器, 应由部署方关闭该开关。"
                     + "文件已被删除时仍能打开它原来所在的目录")
     @ApiResponse(responseCode = "200", description = "已打开, 返回目录绝对路径")
     @ApiResponse(responseCode = "403", description = "该能力已关闭")

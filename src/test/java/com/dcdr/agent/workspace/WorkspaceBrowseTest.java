@@ -33,7 +33,6 @@ class WorkspaceBrowseTest {
     void setUp() throws Exception {
         props = new WorkspaceProperties();
         props.setEnabled(true);
-        props.setLocalMode(true);
         props.setBrowseEnabled(true);
         service = new WorkspaceService(mock(WorkspaceRepository.class), props);
 

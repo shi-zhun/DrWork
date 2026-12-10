@@ -100,21 +100,30 @@ spring:
 agent:
   name: "一人公司多模态 AI 助手工作台"
 
-  # ── 工作区（V3.3 F-49）：让模型在用户指定目录内读 / 写 / 删 ──────────────
-  # enabled 默认 false：该能力能读到整台机器的文件，属于高危能力，必须由部署方显式开启，
-  #   不能因为"代码里加了这段"就自动生效。
-  # local-mode=false（服务器/容器部署）时功能整体禁用 —— 用户选中的其实是服务器的目录，
-  #   语义错位；只读时最多读错文件，加了写删之后一句"清理一下"删的就是服务器的文件。
-  # browse-enabled 控制目录枚举接口（能列服务器任意目录名，仅管理员、默认关闭）。
+  # ── 工作区（V3.3 F-49）：让模型在部署环境的指定目录内读 / 写 / 删 ─────────
+  # 产品边界：个人自部署（本机 / Docker / 虚拟机 / 云主机），不做多人共享的公共工作台。
+  # 部署在哪里就操作哪里的文件 —— 容器里选目录，操作的就是容器内（含挂载卷）的文件。
+  # 这不是"服务器盘与用户盘错位"，而是本产品的既定语义；安全边界由部署方负责，
+  # 不要把实例开放给不受信任的人。enabled 代码默认 false，本文件覆盖为 true。
+  # browse-enabled 控制目录枚举接口（能列部署环境的目录名，仅管理员、默认开启）。
   workspace:
     enabled: ${AGENT_WORKSPACE_ENABLED:true}
-    local-mode: ${AGENT_WORKSPACE_LOCAL_MODE:true}
-    # 目录枚举(打开磁盘选工作区): 仅 admin; 本机形态默认开放, 需要收紧时置 false 回退为手输路径
+    # 目录枚举(打开磁盘选工作区): 仅 admin; 默认开放, 需要收紧时置 false 回退为手输路径
     browse-enabled: ${AGENT_WORKSPACE_BROWSE_ENABLED:true}
+    # ── 对外展示实例的游客限制(默认关闭)────────────────────────────────
+    # 打开后: 非管理员建工作区只允许 READ 档, 根目录必须在 allowed-root 之下；
+    #         非管理员提档到 WRITE/FULL、开启命令执行一律 403。
+    # 为什么默认 false: 现有单用户部署里普通用户也能自己选档位, 打开会改变既有行为;
+    #   只在对外提供体验账号的实例上开启。关掉 = 行为回到上一版。
+    # 为什么必须有根目录白名单: 只限制档位挡不住"把 /proc 建成只读工作区读环境变量密钥"
+    #   —— deny 规则按工作区内相对路径匹配, 对恶意选出的 root 无效。
+    guest-mode:
+      enabled: ${AGENT_WORKSPACE_GUEST_MODE:false}
+      allowed-root: ${AGENT_WORKSPACE_GUEST_ROOT:/app/workspace}
     # 在文件管理器中打开产物所在目录（空间主页产物列表的「在文件夹中打开」）。
     #   只启动系统文件管理器并打开目录，不打开文件本身 —— 产物可能是 .exe/.bat，直接打开等于代用户执行程序。
-    #   默认开放的理由同 browse-enabled：local-mode 已保证服务跑在用户自己电脑上。
-    #   把本机服务临时暴露到局域网时置 false —— 否则任何持 token 的调用方都能在宿主上弹出窗口。
+    #   默认开启仅适用于本机桌面部署：容器/服务器没有宿主 GUI，compose 已显式置 false。
+    #   把服务暴露到局域网时也置 false —— 否则任何持 token 的调用方都能在宿主上弹出窗口。
     reveal-enabled: ${AGENT_WORKSPACE_REVEAL_ENABLED:true}
     # 读：单文件上限 2MB；写：单次 1MB
     # max-read-chars 单次回灌字符上限。2026-11 由 8000 上调到 20000：8000 字符≈200 行 Java，
@@ -638,6 +647,9 @@ agent:
       - /api/auth/login
       - /api/auth/register
       - /api/auth/refresh
+      # 游客令牌接口: 本身就是用来匿名换 token 的, 必须放行; 接口内部按 agent.guest.enabled 拦截。
+      # 注意它是精确路径, 不会误放行 /api/auth/me 等需要身份的接口。
+      - /api/auth/guest
       # 注意: /api/models 不能加白名单 —— 白名单路径在 SecurityContextWebFilter 中直接放行、不解析 Token,
       # 导致 Controller 里 SecurityContext.getUserId() 恒为 null, 用户自定义模型无法追加进列表。
       # 走下方 /api/** authenticated() 规则, 登录后携带 Token 正常解析用户上下文 (V3.1)。
@@ -654,6 +666,22 @@ agent:
       - /actuator/readiness
       - /actuator/liveness
       - /actuator/prometheus
+
+  # ===== 游客体验模式（对外展示实例专用，默认关闭）=====
+  # 打开后前端出现「游客体验」按钮：一次点击换一个 role=guest 的临时 Token，无需注册/登录。
+  # 为什么默认 false：它放宽了认证边界，只在专门对外展示的实例上开；主实例开着等于把对话能力白送。
+  # 关掉 = /api/auth/guest 返回 403、游客写拦截与每日额度一并失效，行为回到上一版。
+  guest:
+    enabled: ${AGENT_GUEST_ENABLED:false}
+    # 全站每日对话次数上限（不是每人）：所有游客共用这个额度，按自然日 00:00 重置。
+    # 为什么是全局而不是每人：展示实例的成本要有一个确定的天花板，换 IP/换浏览器都绕不过去。
+    # 0 = 不限（不建议对外实例这么配）。
+    daily-chat-limit: ${AGENT_GUEST_DAILY_CHAT_LIMIT:50}
+    # 游客 Token 有效期。比登录用户的 24h 短得多：会话是一次性的，不需要长期凭证。
+    token-ttl: ${AGENT_GUEST_TOKEN_TTL:2h}
+    # 游客工作区根（与 guest-mode 的 allowed-root 保持一致，两处分开是因为语义不同：
+    # 这里决定游客能建哪个根，guest-mode 决定所有非 admin 能建哪个根）
+    workspace-root: ${AGENT_GUEST_WORKSPACE_ROOT:/app/workspace}
 
   # ===== V2.1 RAG 知识库配置 =====
   # 真实向量检索依赖 pgvector, 只在 PostgreSQL 下可用(开发/生产都是, 见上方数据源)。

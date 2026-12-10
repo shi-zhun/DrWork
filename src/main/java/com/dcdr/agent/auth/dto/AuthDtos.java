@@ -82,6 +82,25 @@ public class AuthDtos {
         private java.time.LocalDateTime createdAt;
     }
 
+    /**
+     * 游客体验响应。
+     * <p>
+     * 结构上与 {@link AuthResponse} 兼容（前端复用同一套 setAuth），但没有 refreshToken ——
+     * 游客会话是一次性的，过期就重新领，不做续签。
+     */
+    @Data
+    @Schema(description = "游客体验响应")
+    public static class GuestResponse {
+        @Schema(description = "Access Token (短期), 用于 API 鉴权")
+        private String accessToken;
+        @Schema(description = "Token 类型", example = "Bearer")
+        private String tokenType = "Bearer";
+        @Schema(description = "Token 有效期(秒)")
+        private long expiresIn;
+        @Schema(description = "游客用户信息")
+        private UserInfo user;
+    }
+
     /** 修改密码请求 */
     @Data
     @Schema(description = "修改密码请求")
