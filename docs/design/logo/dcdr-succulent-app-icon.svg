@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="DCDR">
+  <title>DCDR · 多肉莲座（应用图标）</title>
+  <!--
+    应用图标（512 / 64 / 32）。底板沿用旧图标的对角渐变圆角方块构成，只是渐变改成
+    「青绿 → 蓝 → 紫」三段（与透明标同一套主题色），所以换标后桌面 / 任务栏上的观感不会突变。
+    叶片是白色半透明渐变（基部透出底色、叶尖实心），叠压层次与透明标同一套逻辑。
+    中心不画圆点（早期版本的深色点像「洞」，已去掉）。
+  -->
+  <defs>
+    <linearGradient id="plate" x1="0.1" y1="0" x2="0.9" y2="1"><stop offset="0" stop-color="#12DEC4"/><stop offset="0.55" stop-color="#2EA8FF"/><stop offset="1" stop-color="#9482FF"/></linearGradient>
+    <linearGradient id="leaf" x1=".5" y1="1" x2=".5" y2="0"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.55"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="1"/></linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="122" fill="url(#plate)"/>
+  <g transform="translate(256 256) scale(6.6) translate(-32 -32)">
+    <path transform="translate(32 32) rotate(120.10)" d="M0,-0.00C-8.42,-7.56 -11.88,-22.68 4.32,-27.00C14.47,-22.68 8.42,-7.56 0,-0.00Z" fill="url(#leaf)"/>
+    <path transform="translate(32 32) rotate(342.59)" d="M0,-0.00C-8.01,-7.19 -11.30,-21.57 4.11,-25.68C13.77,-21.57 8.01,-7.19 0,-0.00Z" fill="url(#leaf)"/>
+    <path transform="translate(32 32) rotate(205.08)" d="M0,-0.00C-7.60,-6.82 -10.71,-20.46 3.90,-24.35C13.05,-20.46 7.60,-6.82 0,-0.00Z" fill="url(#leaf)"/>
+    <path transform="translate(32 32) rotate(67.57)" d="M0,-0.00C-7.18,-6.44 -10.12,-19.33 3.68,-23.01C12.33,-19.33 7.18,-6.44 0,-0.00Z" fill="url(#leaf)"/>
+    <path transform="translate(32 32) rotate(290.06)" d="M0,-0.00C-6.75,-6.06 -9.53,-18.19 3.46,-21.65C11.60,-18.19 6.75,-6.06 0,-0.00Z" fill="url(#leaf)"/>
+    <path transform="translate(32 32) rotate(152.56)" d="M0,-0.00C-6.33,-5.68 -8.92,-17.03 3.24,-20.27C10.87,-17.03 6.33,-5.68 0,-0.00Z" fill="url(#leaf)"/>
+    <path transform="translate(32 32) rotate(15.05)" d="M0,-0.00C-5.89,-5.29 -8.31,-15.86 3.02,-18.88C10.12,-15.86 5.89,-5.29 0,-0.00Z" fill="url(#leaf)"/>
+    <path transform="translate(32 32) rotate(237.54)" d="M0,-0.00C-5.45,-4.89 -7.68,-14.67 2.79,-17.46C9.36,-14.67 5.45,-4.89 0,-0.00Z" fill="url(#leaf)"/>
+    <path transform="translate(32 32) rotate(100.03)" d="M0,-0.00C-5.00,-4.48 -7.04,-13.45 2.56,-16.01C8.58,-13.45 5.00,-4.48 0,-0.00Z" fill="url(#leaf)"/>
+    <path transform="translate(32 32) rotate(322.52)" d="M0,-0.00C-4.53,-4.07 -6.39,-12.20 2.32,-14.53C7.79,-12.20 4.53,-4.07 0,-0.00Z" fill="url(#leaf)"/>
+    <path transform="translate(32 32) rotate(185.02)" d="M0,-0.00C-4.05,-3.64 -5.72,-10.91 2.08,-12.99C6.96,-10.91 4.05,-3.64 0,-0.00Z" fill="url(#leaf)"/>
+    <path transform="translate(32 32) rotate(47.51)" d="M0,-0.00C-3.55,-3.18 -5.00,-9.55 1.82,-11.37C6.09,-9.55 3.55,-3.18 0,-0.00Z" fill="url(#leaf)"/>
+    <path transform="translate(32 32) rotate(270.00)" d="M0,-0.00C-2.96,-2.66 -4.18,-7.98 1.52,-9.50C5.09,-7.98 2.96,-2.66 0,-0.00Z" fill="url(#leaf)"/>
+  </g>
+</svg>

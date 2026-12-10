@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none" role="img" aria-label="DCDR">
+  <title>DCDR · 多肉莲座</title>
+  <!--
+    多肉莲座俯视。设计约束：
+      - 13 片叶按黄金角 137.5° 螺旋排布 —— 多肉真实的叶序，新叶从中心不断冒出 = 生生不息；
+        不对称的螺旋本身就是「灵动」，不要改成等角对称（会变成一朵呆板的雏菊）
+      - 配色由外到内「青绿 → 蓝 → 紫」：三个色全部取自主题现有色（成功 #12DEC4 / 主强调 #2EA8FF /
+        次强调 #9482FF），所以与全站强调色不冲突；外圈青绿给出植物感，内圈紫接住旧标的品牌紫
+      - 每片叶基部深、叶尖浅：外圈叶只露出叶尖，叠压处靠明度差自然分出层次，不依赖描边
+      - 叶片最宽处靠近叶尖、叶尖收成一个尖 —— 多肉叶片「肥厚」的特征（画成细长瓣就成了花）
+      - 不画中心圆点：叶片基部全部收到中心点，中心由最内圈的新叶自然汇聚。
+        （早期版本中心有个圆点，观感像「洞」，已去掉；基部若不贴中心则会露出底色形成小洞）
+    叶片参数：叶数 13 / 叶长 9.5~27 / 叶宽比 0.40 / 叶尖旋向偏移 0.16 / 叶尖钝度 0.84
+    16px / 24px 请改用 dcdr-succulent-mark-16.svg（叶片更少、无渐变）
+  -->
+  <defs>
+    <linearGradient id="leaf12" x1=".5" y1="1" x2=".5" y2="0"><stop offset="0" stop-color="#0C9C86"/><stop offset="1" stop-color="#12DEC4"/></linearGradient>
+    <linearGradient id="leaf11" x1=".5" y1="1" x2=".5" y2="0"><stop offset="0" stop-color="#129896"/><stop offset="1" stop-color="#1CD8CE"/></linearGradient>
+    <linearGradient id="leaf10" x1=".5" y1="1" x2=".5" y2="0"><stop offset="0" stop-color="#1795A7"/><stop offset="1" stop-color="#26D1D8"/></linearGradient>
+    <linearGradient id="leaf9" x1=".5" y1="1" x2=".5" y2="0"><stop offset="0" stop-color="#1D91B7"/><stop offset="1" stop-color="#30CBE2"/></linearGradient>
+    <linearGradient id="leaf8" x1=".5" y1="1" x2=".5" y2="0"><stop offset="0" stop-color="#238DC7"/><stop offset="1" stop-color="#39C5EB"/></linearGradient>
+    <linearGradient id="leaf7" x1=".5" y1="1" x2=".5" y2="0"><stop offset="0" stop-color="#288AD8"/><stop offset="1" stop-color="#43BEF5"/></linearGradient>
+    <linearGradient id="leaf6" x1=".5" y1="1" x2=".5" y2="0"><stop offset="0" stop-color="#2E86E8"/><stop offset="1" stop-color="#4DB8FF"/></linearGradient>
+    <linearGradient id="leaf5" x1=".5" y1="1" x2=".5" y2="0"><stop offset="0" stop-color="#3B80E8"/><stop offset="1" stop-color="#5EB5FF"/></linearGradient>
+    <linearGradient id="leaf4" x1=".5" y1="1" x2=".5" y2="0"><stop offset="0" stop-color="#477AE8"/><stop offset="1" stop-color="#6EB1FF"/></linearGradient>
+    <linearGradient id="leaf3" x1=".5" y1="1" x2=".5" y2="0"><stop offset="0" stop-color="#5474E8"/><stop offset="1" stop-color="#7EAEFF"/></linearGradient>
+    <linearGradient id="leaf2" x1=".5" y1="1" x2=".5" y2="0"><stop offset="0" stop-color="#616EE8"/><stop offset="1" stop-color="#8FABFF"/></linearGradient>
+    <linearGradient id="leaf1" x1=".5" y1="1" x2=".5" y2="0"><stop offset="0" stop-color="#6D68E8"/><stop offset="1" stop-color="#A0A7FF"/></linearGradient>
+    <linearGradient id="leaf0" x1=".5" y1="1" x2=".5" y2="0"><stop offset="0" stop-color="#7A62E8"/><stop offset="1" stop-color="#B0A4FF"/></linearGradient>
+  </defs>
+  <path transform="translate(32 32) rotate(120.10)" d="M0,-0.00C-8.42,-7.56 -11.88,-22.68 4.32,-27.00C14.47,-22.68 8.42,-7.56 0,-0.00Z" fill="url(#leaf12)"/>
+  <path transform="translate(32 32) rotate(342.59)" d="M0,-0.00C-8.01,-7.19 -11.30,-21.57 4.11,-25.68C13.77,-21.57 8.01,-7.19 0,-0.00Z" fill="url(#leaf11)"/>
+  <path transform="translate(32 32) rotate(205.08)" d="M0,-0.00C-7.60,-6.82 -10.71,-20.46 3.90,-24.35C13.05,-20.46 7.60,-6.82 0,-0.00Z" fill="url(#leaf10)"/>
+  <path transform="translate(32 32) rotate(67.57)" d="M0,-0.00C-7.18,-6.44 -10.12,-19.33 3.68,-23.01C12.33,-19.33 7.18,-6.44 0,-0.00Z" fill="url(#leaf9)"/>
+  <path transform="translate(32 32) rotate(290.06)" d="M0,-0.00C-6.75,-6.06 -9.53,-18.19 3.46,-21.65C11.60,-18.19 6.75,-6.06 0,-0.00Z" fill="url(#leaf8)"/>
+  <path transform="translate(32 32) rotate(152.56)" d="M0,-0.00C-6.33,-5.68 -8.92,-17.03 3.24,-20.27C10.87,-17.03 6.33,-5.68 0,-0.00Z" fill="url(#leaf7)"/>
+  <path transform="translate(32 32) rotate(15.05)" d="M0,-0.00C-5.89,-5.29 -8.31,-15.86 3.02,-18.88C10.12,-15.86 5.89,-5.29 0,-0.00Z" fill="url(#leaf6)"/>
+  <path transform="translate(32 32) rotate(237.54)" d="M0,-0.00C-5.45,-4.89 -7.68,-14.67 2.79,-17.46C9.36,-14.67 5.45,-4.89 0,-0.00Z" fill="url(#leaf5)"/>
+  <path transform="translate(32 32) rotate(100.03)" d="M0,-0.00C-5.00,-4.48 -7.04,-13.45 2.56,-16.01C8.58,-13.45 5.00,-4.48 0,-0.00Z" fill="url(#leaf4)"/>
+  <path transform="translate(32 32) rotate(322.52)" d="M0,-0.00C-4.53,-4.07 -6.39,-12.20 2.32,-14.53C7.79,-12.20 4.53,-4.07 0,-0.00Z" fill="url(#leaf3)"/>
+  <path transform="translate(32 32) rotate(185.02)" d="M0,-0.00C-4.05,-3.64 -5.72,-10.91 2.08,-12.99C6.96,-10.91 4.05,-3.64 0,-0.00Z" fill="url(#leaf2)"/>
+  <path transform="translate(32 32) rotate(47.51)" d="M0,-0.00C-3.55,-3.18 -5.00,-9.55 1.82,-11.37C6.09,-9.55 3.55,-3.18 0,-0.00Z" fill="url(#leaf1)"/>
+  <path transform="translate(32 32) rotate(270.00)" d="M0,-0.00C-2.96,-2.66 -4.18,-7.98 1.52,-9.50C5.09,-7.98 2.96,-2.66 0,-0.00Z" fill="url(#leaf0)"/>
+</svg>

@@ -49,7 +49,8 @@ The front-end source code is located in the `frontend/` directory, organized fol
 ```
 frontend/
 ├── public/                      # static assets (not bundled, output as-is by Vite)
-│   └── dcdr-logo.png            # favicon referenced directly by index.html
+│   ├── dcdr-favicon.svg         # SVG favicon (rounded gradient plate), first icon link in index.html
+│   └── dcdr-logo.png            # PNG favicon fallback referenced by index.html
 ├── src/
 │   ├── api/                     # backend interface encapsulation layer
 │   │   ├── http.js              #   axios instance + response unwrap utility
