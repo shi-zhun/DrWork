@@ -41,6 +41,11 @@ export const useAuthStore = defineStore('auth', () => {
     localStorage.removeItem(USER_KEY)
   }
 
+  /** 注册人机验证码(不走 loading: 它只是注册表单的一个配件, 拿不到也不应让登录页转圈) */
+  async function fetchCaptcha() {
+    return authApi.getCaptcha()
+  }
+
   /** 登录 */
   async function login(name, password) {
     loading.value = true
@@ -53,11 +58,11 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  /** 注册 */
-  async function register(name, password, email) {
+  /** 注册(captcha 为滑块+PoW 验证结果对象, 后端关闭验证码时可不传) */
+  async function register(name, password, email, captcha) {
     loading.value = true
     try {
-      const resp = await authApi.register(name, password, email)
+      const resp = await authApi.register(name, password, email, captcha)
       setAuth(resp)
       return resp
     } finally {
@@ -105,6 +110,6 @@ export const useAuthStore = defineStore('auth', () => {
   return {
     accessToken, refreshToken, user, loading,
     isLoggedIn, isAdmin, username,
-    setAuth, clearAuth, login, register, guestLogin, logout, fetchCurrentUser
+    setAuth, clearAuth, login, register, guestLogin, logout, fetchCurrentUser, fetchCaptcha
   }
 })

@@ -2,9 +2,12 @@ import { api, unwrap } from './http'
 
 // ===== V2.2 用户认证 API =====
 
-// 用户注册
-export const register = (username, password, email) =>
-  unwrap(api.post('/api/auth/register', { username, password, email }))
+// 注册人机验证码(匿名): 返回滑块题面与 PoW 谜题(见后端 CaptchaResponse)
+export const getCaptcha = () => unwrap(api.get('/api/auth/captcha'))
+
+// 用户注册(captcha 为滑块+PoW 验证结果; 后端关闭验证码时可不传)
+export const register = (username, password, email, captcha) =>
+  unwrap(api.post('/api/auth/register', { username, password, email, ...(captcha || {}) }))
 
 // 用户登录
 export const login = (username, password) =>

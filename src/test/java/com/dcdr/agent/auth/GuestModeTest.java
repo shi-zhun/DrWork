@@ -40,7 +40,8 @@ class GuestModeTest {
         authProperties.getJwt().setAllowDefaultSecret(false);
         jwtUtil = new JwtUtil(authProperties);
         jwtUtil.init(); // 单测不走 Spring 容器，@PostConstruct 需手动触发
-        controller = new AuthController(authService, jwtUtil, guestProperties);
+        controller = new AuthController(authService,
+                new com.dcdr.agent.auth.service.CaptchaService(authProperties), jwtUtil, guestProperties);
     }
 
     @Test

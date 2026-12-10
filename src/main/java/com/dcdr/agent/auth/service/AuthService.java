@@ -34,6 +34,8 @@ import java.util.concurrent.ConcurrentHashMap;
 public class AuthService {
 
     private final UserRepository userRepository;
+    private final CaptchaService captchaService;
+    private final RegisterRateLimiter registerRateLimiter;
     private final JwtUtil jwtUtil;
     private final AuthProperties authProperties;
     private final AccessTokenBlacklist accessTokenBlacklist;
@@ -46,9 +48,18 @@ public class AuthService {
     /**
      * 用户注册。
      * <p>首位注册用户自动成为 admin(便于首次部署初始化管理员)。
+     *
+     * @param clientIp 调用方 IP(控制器从请求取), 供注册限频; 为空时限频放行
      */
     @Transactional
-    public AuthDtos.AuthResponse register(AuthDtos.RegisterRequest req) {
+    public AuthDtos.AuthResponse register(AuthDtos.RegisterRequest req, String clientIp) {
+        // 限频最先: 同 IP 高频尝试连验证码签发/校验的算力都不值得为它花, 且失败尝试也计数防试错爆破
+        if (!registerRateLimiter.tryAcquire(clientIp)) {
+            throw new BusinessException(429, "注册尝试过于频繁, 请稍后再试", "REGISTER_RATE_LIMITED");
+        }
+        // 人机验证次之: 验证码用过即失效, 放在用户名唯一校验之前, 避免批量注册探测用户名占用状态
+        captchaService.verify(req.getCaptchaId(), req.getSliderX(), req.getPowNonce(),
+                req.getDurationMs(), req.getPoints());
         // 用户名唯一校验
         if (userRepository.findByUsername(req.getUsername()).isPresent()) {
             throw new BusinessException(409, "用户名已被占用", "USERNAME_EXISTS");

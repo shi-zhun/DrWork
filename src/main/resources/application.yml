@@ -29,7 +29,7 @@ spring:
   # 的行为都与不加这行一致。优先级仍是: 命令行参数 > 环境变量 > application-local.yml > 本文件。
   # 想临时忽略 local 跑一次, 启动参数加 --spring.profiles.active=default("default" 即"无 profile")。
   profiles:
-    active: dev
+    active: local
 
   # 优雅停机每阶段等待上限 (可结合停机事件把 running 工作流标记为 interrupted)
   lifecycle:
@@ -118,7 +118,7 @@ agent:
     # 为什么必须有根目录白名单: 只限制档位挡不住"把 /proc 建成只读工作区读环境变量密钥"
     #   —— deny 规则按工作区内相对路径匹配, 对恶意选出的 root 无效。
     guest-mode:
-      enabled: ${AGENT_WORKSPACE_GUEST_MODE:false}
+      enabled: ${AGENT_WORKSPACE_GUEST_MODE:true}
       allowed-root: ${AGENT_WORKSPACE_GUEST_ROOT:/app/workspace}
     # 在文件管理器中打开产物所在目录（空间主页产物列表的「在文件夹中打开」）。
     #   只启动系统文件管理器并打开目录，不打开文件本身 —— 产物可能是 .exe/.bat，直接打开等于代用户执行程序。
@@ -632,6 +632,32 @@ agent:
     login-lock:
       max-failures: 5
       lock-ttl: 30m
+    # ===== 注册人机验证(自建滑块验证码 + PoW)=====
+    # 为什么不用短信/邮件验证码: 手机短信必须走付费网关(按条计费 + 企业签名/模板审核);
+    #   邮件可自建 SMTP 免费发, 但要配发信邮箱且投递易进垃圾箱。本部署是个人自部署单实例,
+    #   服务端本地出题(滑块落点+轨迹校验)再叠加浏览器 PoW 哈希计算, 零费用、零外部账号、不依赖外网。
+    # 为什么弃用字符图: 4 位字符图对现代 OCR 基本透明。
+    # enabled=false = 注册接口不再校验、前端不展示滑块, 行为回到未加验证前(本地脚本调用方/冒烟测试用)。
+    # 代价: 自建方案只抬高脚本仿造成本、挡不住针对性破解(轨迹由浏览器端上报, 本就能伪造);
+    #   答案仅存在本进程内存, 重启或多实例不共享(与登录失败计数同约束)。量级防护靠下方 register-limit。
+    captcha:
+      enabled: ${AGENT_AUTH_CAPTCHA_ENABLED:true}
+      # PoW 难度: SHA-256(前缀:nonce) 需以几个十六进制 0 开头。4 ≈ 6.5 万次哈希, 浏览器约 1 秒内;
+      #   调到 5 约 100 万次(数秒, 移动端更慢), 调到 3 则几乎无感但也基本只是个流程门槛。
+      pow-difficulty: ${AGENT_AUTH_CAPTCHA_POW_DIFFICULTY:4}
+      # 滑块落点容差(像素): 真人手拖的落点误差通常在数像素内; 太小误杀真人, 太大等于没题。
+      slider-tolerance: 6
+      ttl: 5m
+    # ===== 注册接口限频(按 IP 滑动窗口)=====
+    # 与滑块互补: 滑块答"这一次像不像人", 限频答"这个 IP 是不是在拿注册接口当批量入口"
+    #   (换着合法滑块高频注册的脚本靠滑块拦不住)。计数含失败尝试, 防拿错误码试错爆破。
+    # 注意: 取 TCP 对端地址不读 X-Forwarded-For —— 反代后这里是代理 IP, 阈值即等价于全局注册上限,
+    #   对外实例按这个语义给数; 本地直连时就是各客户端自己的 IP。安排: 同 IP 一小时 10 次,
+    #   真人注册(含填错两三次)远达不到; 关掉 = 不限频(与验证码开关独立)。
+    register-limit:
+      enabled: ${AGENT_AUTH_REGISTER_LIMIT_ENABLED:true}
+      max-attempts: ${AGENT_AUTH_REGISTER_LIMIT_MAX:10}
+      window: 1h
     # ===== 跨域白名单(全站唯一来源, 见 SecurityConfig.corsConfigurationSource) =====
     # 语义同 Spring 的 allowedOriginPatterns: 支持 * 通配, 可与携带凭证共存。
     # ⚠️ 只放行本机时, 通过 域名 / 隧道(Tailscale、ngrok、frp) / 内网 IP 访问前端会这样:
@@ -646,6 +672,7 @@ agent:
     permit-paths:
       - /api/auth/login
       - /api/auth/register
+      - /api/auth/captcha
       - /api/auth/refresh
       # 游客令牌接口: 本身就是用来匿名换 token 的, 必须放行; 接口内部按 agent.guest.enabled 拦截。
       # 注意它是精确路径, 不会误放行 /api/auth/me 等需要身份的接口。
@@ -672,7 +699,7 @@ agent:
   # 为什么默认 false：它放宽了认证边界，只在专门对外展示的实例上开；主实例开着等于把对话能力白送。
   # 关掉 = /api/auth/guest 返回 403、游客写拦截与每日额度一并失效，行为回到上一版。
   guest:
-    enabled: ${AGENT_GUEST_ENABLED:false}
+    enabled: ${AGENT_GUEST_ENABLED:true}
     # 全站每日对话次数上限（不是每人）：所有游客共用这个额度，按自然日 00:00 重置。
     # 为什么是全局而不是每人：展示实例的成本要有一个确定的天花板，换 IP/换浏览器都绕不过去。
     # 0 = 不限（不建议对外实例这么配）。

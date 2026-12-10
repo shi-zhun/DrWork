@@ -30,6 +30,59 @@ public class AuthDtos {
 
         @Schema(description = "邮箱(可选)")
         private String email;
+
+        @Schema(description = "滑块验证码 ID(GET /api/auth/captcha 返回; agent.auth.captcha.enabled=true 时必填)")
+        private String captchaId;
+
+        @Schema(description = "滑块最终落点 x(原图坐标系, 见 CaptchaResponse.width)")
+        private Integer sliderX;
+
+        @Schema(description = "PoW 解: SHA-256(powPrefix:powNonce) 以 powDifficulty 个十六进制 0 开头")
+        private String powNonce;
+
+        @Schema(description = "拖动总耗时(毫秒), 服务端据此拦瞬移式提交")
+        private Long durationMs;
+
+        @Schema(description = "拖动轨迹采样点(x 为原图坐标, t 为相对毫秒)")
+        private java.util.List<SliderPoint> points;
+    }
+
+    /** 滑块拖动轨迹采样点 */
+    @Data
+    @Schema(description = "滑块轨迹采样点")
+    public static class SliderPoint {
+        @Schema(description = "原图坐标 x")
+        private int x;
+        @Schema(description = "相对拖动开始的毫秒")
+        private long t;
+    }
+
+    /** 滑块人机验证响应 */
+    @Data
+    @Schema(description = "滑块人机验证响应")
+    public static class CaptchaResponse {
+        @Schema(description = "是否启用了验证; false 时前端不展示滑块、注册接口不校验")
+        private boolean enabled;
+        @Schema(description = "验证码 ID, 注册时原样带回")
+        private String captchaId;
+        @Schema(description = "带缺口的背景图 data URI(PNG), 直接用作 <img> 的 src")
+        private String backgroundImage;
+        @Schema(description = "拼图块 data URI(PNG), 拖动时按 sliderX 摆到背景上")
+        private String pieceImage;
+        @Schema(description = "原图宽(像素), 前端按比例把显示坐标换算回原图坐标")
+        private int width;
+        @Schema(description = "原图高(像素)")
+        private int height;
+        @Schema(description = "拼图块边长(像素)")
+        private int pieceSize;
+        @Schema(description = "拼图块的 y(像素), 拖动全程不变")
+        private int pieceY;
+        @Schema(description = "PoW 谜题前缀(随机 hex), 解是 nonce 使 SHA-256(前缀:nonce) 以 0 开头")
+        private String powPrefix;
+        @Schema(description = "PoW 难度: 哈希需以多少个十六进制 0 开头")
+        private int powDifficulty;
+        @Schema(description = "有效期(秒)")
+        private long expiresIn;
     }
 
     /** 登录请求 */

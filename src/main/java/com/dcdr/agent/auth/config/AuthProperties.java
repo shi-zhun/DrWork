@@ -26,6 +26,7 @@ public class AuthProperties {
     private List<String> permitPaths = new ArrayList<>(List.of(
             "/api/auth/login",
             "/api/auth/register",
+            "/api/auth/captcha",
             "/api/auth/refresh",
 //            "/api/models",
             "/v3/api-docs",
@@ -38,6 +39,12 @@ public class AuthProperties {
 
     /** 登录失败锁定策略 */
     private LoginLock loginLock = new LoginLock();
+
+    /** 注册人机验证(自建图形验证码)配置 */
+    private Captcha captcha = new Captcha();
+
+    /** 注册接口按 IP 限频配置 */
+    private RegisterLimit registerLimit = new RegisterLimit();
 
     /** 跨域(CORS)配置 —— 全站唯一一处来源, 不再另建 CorsWebFilter Bean */
     private Cors cors = new Cors();
@@ -69,6 +76,38 @@ public class AuthProperties {
         private Duration refreshTtl = Duration.ofDays(7);
         /** Token 签发者 */
         private String issuer = "dcdr-agent";
+    }
+
+    /**
+     * 注册人机验证: 服务端本地生成的滑块验证码 + 工作量证明(PoW), 不接短信/邮件/第三方验证码服务 —— 零费用、零外部账号。
+     * <p>为什么只挡注册不挡登录: 注册是匿名写入口(可批量刷号), 登录已有 5 次失败锁定兜底。
+     * <p>为什么不用字符图形码: 4 位字符图对现代 OCR 基本透明; 滑块落点+轨迹+PoW 的组合
+     * 抬高的是脚本的整体仿造成本(还要跑浏览器级交互与哈希计算), 与个人自部署的被攻击面匹配。
+     */
+    @Data
+    public static class Captcha {
+        /** 总开关; 关掉后注册接口不再校验人机验证, 前端也不展示滑块(行为回到未加验证前)。 */
+        private boolean enabled = true;
+        /** PoW 难度: 要求 SHA-256(prefix:nonce) 以多少个十六进制 0 开头(有效范围 1-6, 4 约 6.5 万次哈希) */
+        private int powDifficulty = 4;
+        /** 滑块落点容差(像素, 有效范围 1-20): 用户手拖的精度不可能分毫不差, 太小会误杀真人 */
+        private int sliderTolerance = 6;
+        /** 验证码有效期; 过期或已被用过一次后必须重新获取 */
+        private Duration ttl = Duration.ofMinutes(5);
+    }
+
+    /**
+     * 注册接口按 IP 限频: 与验证码互补 —— 验证码挡"单次像不像人", 限频挡"同 IP 高频重试/轮换账号"。
+     * 反代后所有用户共用一个出口 IP 时这个阈值等于全局注册上限, 部署方按暴露方式调。
+     */
+    @Data
+    public static class RegisterLimit {
+        /** 总开关; 关掉后注册接口不限频(与验证码开关独立) */
+        private boolean enabled = true;
+        /** 窗口内单个 IP 最多尝试次数(真人正常注册远达不到这个量级) */
+        private int maxAttempts = 10;
+        /** 限频窗口 */
+        private Duration window = Duration.ofHours(1);
     }
 
     @Data
