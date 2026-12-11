@@ -335,6 +335,21 @@ watch(
   mask-image: radial-gradient(ellipse 90% 72% at 50% 0%, #000 18%, transparent 76%);
 }
 
+/* 辉光缓慢漂移：只动 transform（合成层友好），各团错相位像极光一样游走；
+   网格保持静止当锚点。大幅 blur 元素禁用 will-change —— 常驻合成层反而费内存。 */
+.app-bg__glow { animation: aurora-drift 26s ease-in-out infinite alternate; }
+.app-bg__glow--violet { animation-duration: 32s; animation-delay: -9s; animation-direction: alternate-reverse; }
+.app-bg__glow--mint { animation-duration: 38s; animation-delay: -17s; }
+
+@keyframes aurora-drift {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(4%, -3%, 0) scale(1.08); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-bg__glow { animation: none; }
+}
+
 /* ---------- 结构 ---------- */
 .app-body {
   position: relative;
