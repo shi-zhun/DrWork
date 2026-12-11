@@ -90,7 +90,7 @@
             <!-- 补全正文用的地址: 直接从列表点走, 不必先打开技能读正文才发现有链接 -->
             <a
               v-if="row.sourceUrl"
-              :href="row.sourceUrl"
+              :href="safeHttpUrl(row.sourceUrl)"
               target="_blank"
               rel="noopener"
               class="sk-src"
@@ -195,7 +195,7 @@
         </ol>
         <div class="pg-src">
           <template v-if="form.sourceUrl">
-            来源页：<a :href="form.sourceUrl" target="_blank" rel="noopener">{{ form.sourceUrl }}</a>
+            来源页：<a v-if="safeHttpUrl(form.sourceUrl)" :href="safeHttpUrl(form.sourceUrl)" target="_blank" rel="noopener">{{ form.sourceUrl }}</a>
           </template>
           <template v-else>
             该技能没有记录来源页地址 —— 请到当初获取它的地方复制正文，或先在下面「来源页」里补上地址。
@@ -406,6 +406,7 @@ import { useLoadError } from '@/composables/useLoadError'
 import EmptyState from '@/components/EmptyState.vue'
 import { useListQuery } from '@/composables/useListQuery'
 import { fmtDateTime } from '@/utils/format'
+import { safeHttpUrl } from '@/utils/url'
 
 defineEmits(['go-market'])
 
@@ -747,13 +748,13 @@ onMounted(load)
 .sk-icon-ph {
   background: linear-gradient(135deg, var(--dcdr-accent) 0%, var(--dcdr-accent-2) 100%);
   color: #fff; display: flex; align-items: center; justify-content: center;
-  font-weight: 600; font-size: var(--dcdr-fs-sm);
+  font-weight: var(--dcdr-fw-semibold); font-size: var(--dcdr-fs-sm);
 }
 /* wrap: 前面多了「待补全正文」标签, 不换行会把后面的名称/标签挤出去 */
 .sk-main { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.sk-name { font-weight: 500; }
+.sk-name { font-weight: var(--dcdr-fw-medium); }
 .sk-meta { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
-.sk-id { color: var(--dcdr-text-3); font-size: var(--dcdr-fs-xs); font-family: ui-monospace, Consolas, monospace; }
+.sk-id { color: var(--dcdr-text-3); font-size: var(--dcdr-fs-xs); font-family: var(--dcdr-font-mono); }
 .sk-src { font-size: var(--dcdr-fs-xs); color: var(--dcdr-accent); text-decoration: none; white-space: nowrap; }
 .sk-src:hover { text-decoration: underline; }
 
@@ -763,7 +764,7 @@ onMounted(load)
   max-width: 100%;
   font-size: var(--dcdr-fs-xs);
   color: var(--dcdr-text-3);
-  font-family: ui-monospace, Consolas, monospace;
+  font-family: var(--dcdr-font-mono);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -782,7 +783,7 @@ onMounted(load)
 .form-row { display: flex; gap: 12px; }
 .form-row > .el-form-item { flex: 1; }
 .form-row.switches { align-items: center; }
-.mono :deep(textarea) { font-family: ui-monospace, Consolas, monospace; font-size: var(--dcdr-fs-xs); }
+.mono :deep(textarea) { font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-xs); }
 
 .res-editor { width: 100%; }
 .res-row { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 8px; }

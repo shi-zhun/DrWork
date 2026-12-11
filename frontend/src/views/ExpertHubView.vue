@@ -11,10 +11,13 @@
 <script setup>
 import { ref } from 'vue'
 import HubShell from '@/components/HubShell.vue'
-import ExpertView from '@/views/AgentView.vue'
-import SkillManageView from '@/views/SkillManageView.vue'
-import SkillMarketView from '@/views/SkillMarketView.vue'
-import ExpertMarketView from '@/views/TemplateMarketView.vue'
+import { asyncView } from '@/utils/asyncView'
+
+// 二级页按页签异步加载(与 OpsHub 同一套): 市场类是低频页, 不该随容器一起进首包
+const ExpertView = asyncView(() => import('@/views/AgentView.vue'))
+const SkillManageView = asyncView(() => import('@/views/SkillManageView.vue'))
+const SkillMarketView = asyncView(() => import('@/views/SkillMarketView.vue'))
+const ExpertMarketView = asyncView(() => import('@/views/TemplateMarketView.vue'))
 
 /**
  * 专家工作台。

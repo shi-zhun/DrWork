@@ -41,7 +41,8 @@ services:
       # 覆盖 application.yml 里写死的 localhost，指向 dcdr-net 上的 postgres 服务
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/dcdr_agent?currentSchema=public
       SPRING_DATASOURCE_USERNAME: dcdr_agent
-      SPRING_DATASOURCE_PASSWORD: dcdr_agent
+      # 与 postgres 服务共用 .env 的 DB_PASSWORD(必填, 理由见 docker-compose.yml)
+      SPRING_DATASOURCE_PASSWORD: '${DB_PASSWORD:?DB_PASSWORD 未设置: 请在 .env 中注入数据库口令}'
       # ===== 启动期密钥校验(SecretGuard)要求的两项密钥 =====
       # 用 :? 声明为**必填**：未在 .env / 环境变量中提供时 compose 启动前就报错，
       # 而不是让服务用公开可知的默认密钥跑起来（那种状态不会自己暴露）。

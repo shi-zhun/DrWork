@@ -10,6 +10,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.buffer.DataBufferLimitException;
+import org.springframework.core.io.buffer.DataBufferUtils;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
@@ -38,6 +40,14 @@ public class FileController {
     @Value("${agent.storage.upload-dir:./data/uploads}")
     private String uploadDir;
 
+    /** 单文件上传上限(20MB), 与知识库文档上传上限同口径 */
+    private static final long MAX_UPLOAD_BYTES = 20L * 1024 * 1024;
+
+    /** 禁止上传的扩展名(小写, 含点): 可执行类 + 会在源站打开时执行脚本的 html/js 类 */
+    private static final java.util.Set<String> DENIED_EXTENSIONS = java.util.Set.of(
+            ".exe", ".dll", ".bat", ".cmd", ".ps1", ".sh", ".jar", ".msi", ".com", ".scr",
+            ".vbs", ".jsp", ".php", ".asp", ".aspx", ".html", ".htm", ".js", ".mjs");
+
     @Value("${agent.storage.generated-dir:./data/generated}")
     private String generatedDir;
 
@@ -60,14 +70,32 @@ public class FileController {
         if (original.contains(".")) {
             ext = original.substring(original.lastIndexOf("."));
         }
+        // 可执行类扩展名不落盘到匿名可达目录: html/js 直接打开即在本站源执行(存储型 XSS 面),
+        // 其余是我们自己也不会打开的类型。正常聊天附件(图片/文档/音视频)不受影响。
+        if (DENIED_EXTENSIONS.contains(ext.toLowerCase(java.util.Locale.ROOT))) {
+            return Mono.just(Result.error(400, "不支持上传该类型的文件"));
+        }
         String filename = UUID.randomUUID() + ext;
         Path target = dir.resolve(filename);
+        final String extFinal = ext;
+        // 流式落盘 + 边写边计数: 此前 transferTo 全量落盘、代码层零上限(框架的 max-in-memory 只管内存部件),
+        // 反复上传大文件可直接撑满部署盘; 超限在读入时就中止并删半成品(与知识库上传同一上限口径)
         return Mono.fromCallable(() -> Files.createDirectories(dir))
-                .then(file.transferTo(target))
+                .then(DataBufferUtils.write(
+                        DataBufferUtils.takeUntilByteCount(file.content(), MAX_UPLOAD_BYTES), target))
                 .then(Mono.fromCallable(() -> {
                     String url = "/api/files/uploads/" + dateDir + "/" + filename;
-                    log.info("文件上传: {} -> {}", original, url);
+                    // 不打 url: 文件名即能力凭据(匿名可读路径), 进日志等于把取件链接写进日志文件
+                    log.info("文件上传成功: ext={}", extFinal);
                     return Result.success(Map.of("url", url, "filename", filename));
+                }))
+                .onErrorResume(DataBufferLimitException.class, e -> Mono.fromCallable(() -> {
+                    try {
+                        Files.deleteIfExists(target);
+                    } catch (IOException ignored) {
+                        // 半成品删除失败不掩盖超限本身的错误响应
+                    }
+                    return Result.error(413, "文件超过大小上限(20MB)");
                 }));
     }
 

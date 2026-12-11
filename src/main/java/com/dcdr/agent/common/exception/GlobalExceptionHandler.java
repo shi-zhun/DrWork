@@ -75,7 +75,9 @@ public class GlobalExceptionHandler {
             return null;
         }
         log.error("系统异常", e);
-        return Result.error(500, "系统内部错误: " + e.getMessage(), "INTERNAL_ERROR");
+        // 不回传底层异常消息: 它常含绝对路径/上游 URL/驱动细节, 对看得到响应的人是现成的侦察素材;
+        // 前端只需知道"服务器出错了", 细节留在服务端日志里供排查
+        return Result.error(500, "系统内部错误, 请稍后重试", "INTERNAL_ERROR");
     }
 
     /** 判断是否为客户端断开连接类异常(连接重置/断开/取消) */

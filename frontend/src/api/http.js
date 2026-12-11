@@ -162,6 +162,7 @@ export const raw = (p) =>
 
 // 从任意错误中提取可展示给用户的提示信息
 export const extractMessage = (e) => {
+  if (typeof e === 'string') return e
   if (e instanceof ApiError) return e.message
   // 超时/断网没有 response, 不能把 axios 的英文 message 直接丢给用户
   if (e?.code === 'ECONNABORTED') return '请求超时，请稍后重试'

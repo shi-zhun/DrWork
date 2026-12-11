@@ -133,19 +133,13 @@ export function useChatStream(ctx) {
    */
   const streamWidgets = ref([])
   const statusHint = ref('')
-  // 思考中计时(秒): 等待首个内容块期间显示。准备阶段(记忆召回/知识库检索/图片识别/路由)可能持续十几秒,
-  // 实测路由单次可达 17~22s —— 有秒数用户才能确认"仍在工作"而不是卡死。
-  const thinkSeconds = ref(0)
-  let thinkTimer = null
+  // 流式起始时刻: 等待首个内容块期间显示已进行秒数。准备阶段(记忆召回/知识库检索/图片识别/路由)
+  // 可能持续十几秒, 实测路由单次可达 17~22s —— 有秒数用户才能确认"仍在工作"而不是卡死。
+  // 只存起始时刻(每轮设置一次), 秒数由展示组件用 useElapsed 自持 —— 秒数若放在这里逐秒变,
+  // ChatView 的渲染函数会跟着每秒重跑整棵消息树。
+  const streamStartedAt = ref(null)
   watch(streaming, (active) => {
-    if (thinkTimer) { clearInterval(thinkTimer); thinkTimer = null }
-    thinkSeconds.value = 0
-    if (active) {
-      thinkTimer = setInterval(() => { thinkSeconds.value += 1 }, 1000)
-    }
-  })
-  onUnmounted(() => {
-    if (thinkTimer) clearInterval(thinkTimer)
+    streamStartedAt.value = active ? Date.now() : null
   })
   // 联网搜索三步流水线状态: null 表示非搜索; {stage:1|2|3, done:bool}
   const pipeline = ref(null)
@@ -848,7 +842,7 @@ export function useChatStream(ctx) {
 
   return {
     streaming, streamFailed, streamSessionId, streamContent, streamHtml,
-    reasoningContent, streamImages, streamWidgets, statusHint, thinkSeconds,
+    reasoningContent, streamImages, streamWidgets, statusHint, streamStartedAt,
     pipeline, streamSources, streamTrace, streamToolInvocations, traceLiveNote,
     interjecting, appendReasoning, beginToolStep, finishToolStep, failRunningTools,
     waitStreamingEnd, interject, send, sendImage, stop, runContinuation

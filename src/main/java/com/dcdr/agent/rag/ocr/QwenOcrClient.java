@@ -43,11 +43,9 @@ public class QwenOcrClient {
             throw new IllegalArgumentException("OCR model 未配置, 请在 agent.rag.ocr.model 设置模型名");
         }
         this.config = config;
-        this.webClient = WebClient.builder()
-                .baseUrl(config.getBaseUrl())
-                .defaultHeader("Authorization", "Bearer " + config.getApiKey())
-                .defaultHeader("Content-Type", "application/json")
-                .build();
+        this.webClient = com.dcdr.agent.common.util.WebClientFactory.build(config.getBaseUrl(), null,
+                java.util.Map.of("Authorization", "Bearer " + config.getApiKey(),
+                        "Content-Type", "application/json"));
         log.info("QwenOcrClient 初始化: base-url={}, model={}, timeout={}s",
                 config.getBaseUrl(), config.getModel(), config.getTimeoutSeconds());
     }

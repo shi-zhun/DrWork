@@ -1,6 +1,7 @@
 package com.dcdr.agent.admin;
 
 import com.dcdr.agent.audit.AuditService;
+import com.dcdr.agent.auth.security.AccessTokenBlacklist;
 import com.dcdr.agent.common.exception.BusinessException;
 import com.dcdr.agent.entity.AuditLogEntity;
 import com.dcdr.agent.entity.UserEntity;
@@ -37,6 +38,7 @@ public class AdminService {
     private final DocumentRepository documentRepository;
     private final AuditLogRepository auditLogRepository;
     private final AuditService auditService;
+    private final AccessTokenBlacklist accessTokenBlacklist;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder(10);
 
     /** 用户列表(分页, 脱敏) */
@@ -73,8 +75,18 @@ public class AdminService {
         if (req.getEmail() != null) {
             user.setEmail(req.getEmail().isBlank() ? null : req.getEmail());
         }
+        // 角色/状态真变化时作废全部旧凭证: 降级后的 admin Access Token 与禁用账号的 Refresh
+        // 此前靠 token 里的旧 role claim 一直有效到自然过期 —— 版本递增 + 黑名单边界双管齐下立即生效
+        boolean credentialScopeChanged = !java.util.Objects.equals(oldRole, user.getRole())
+                || !java.util.Objects.equals(oldStatus, user.getStatus());
+        if (credentialScopeChanged) {
+            user.setTokenVersion((user.getTokenVersion() == null ? 1 : user.getTokenVersion()) + 1);
+        }
         user.setUpdatedAt(LocalDateTime.now());
         userRepository.save(user);
+        if (credentialScopeChanged) {
+            accessTokenBlacklist.revokeAll(user.getId());
+        }
         log.info("管理员更新用户: {} (role: {}->{}, status: {}->{})",
                 user.getUsername(), oldRole, user.getRole(), oldStatus, user.getStatus());
         auditService.record("admin_update_user", "user", user.getId(),
@@ -86,12 +98,16 @@ public class AdminService {
     /** 管理员重置用户密码 */
     @Transactional
     public void resetPassword(String userId, AdminDtos.ResetPasswordRequest req) {
-        if (req.getNewPassword() == null || req.getNewPassword().length() < 8) {
-            throw new BusinessException(400, "新密码至少 8 位", "INVALID_PASSWORD");
+        if (req.getNewPassword() == null || req.getNewPassword().length() < 8
+                || !req.getNewPassword().matches("^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).*$")) {
+            throw new BusinessException(400, "新密码至少 8 位且需包含小写字母、大写字母和数字", "INVALID_PASSWORD");
         }
         UserEntity user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(404, "用户不存在", "USER_NOT_FOUND"));
         user.setPasswordHash(passwordEncoder.encode(req.getNewPassword()));
+        // 重置即作废旧凭证(与用户自助改密同口径): 管理员重置场景多半意味着账号已被接管
+        user.setTokenVersion((user.getTokenVersion() == null ? 1 : user.getTokenVersion()) + 1);
+        accessTokenBlacklist.revokeAll(user.getId());
         user.setUpdatedAt(LocalDateTime.now());
         userRepository.save(user);
         log.info("管理员重置用户密码: {}", user.getUsername());

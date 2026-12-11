@@ -310,9 +310,17 @@ public class WorkspacePathResolver {
                     || lowerPath.contains("/" + rule + "/");
         }
         for (String segment : segments) {
+            // Windows 归一化后再比对: NTFS/Win32 会把 ".env." / ".env " 当作 ".env" 打开,
+            // 而 ".env::$DATA" 是 ADS 语法 —— 只按字面相等会让这几种写法绕过 deny 名单
+            String normalized = segment;
+            int colon = normalized.indexOf(':');
+            if (colon >= 0) normalized = normalized.substring(0, colon);
+            int end = normalized.length();
+            while (end > 0 && (normalized.charAt(end - 1) == '.' || normalized.charAt(end - 1) == ' ')) end--;
+            normalized = normalized.substring(0, end);
             if (rule.startsWith("*.")) {
-                if (segment.endsWith(rule.substring(1))) return true;
-            } else if (segment.equals(rule)) {
+                if (normalized.endsWith(rule.substring(1))) return true;
+            } else if (normalized.equals(rule)) {
                 return true;
             }
         }

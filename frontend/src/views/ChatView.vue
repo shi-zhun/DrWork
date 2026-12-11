@@ -197,7 +197,7 @@
             :msg="rowMessage(row)"
             :streaming="streaming"
             :retryable="row === rows[rows.length - 1]"
-            :editing="editingSeq === rowMessage(row).seq"
+            :editing="editingMsg === rowMessage(row)"
             :hide-body="row.type === 'ask' && !row.follow"
             :merged-trace="row.type === 'ask' ? askRowTrace(row) : null"
             v-model:editBuffer="editBuffer"
@@ -213,7 +213,7 @@
           >
             <!-- 提问卡片与命令审批卡片插在思考与正文之间: 阅读顺序是"想 → 问你 → 给答案", 同一条时间线 -->
             <template #after-trace>
-              <div v-if="row.type === 'ask' && editingSeq !== rowMessage(row).seq" class="ask-slot">
+              <div v-if="row.type === 'ask' && editingMsg !== rowMessage(row)" class="ask-slot">
                 <AskUserCard
                   :questions="row.questions"
                   :answered="!!row.answer"
@@ -222,7 +222,7 @@
                   @skip="onAskSkip"
                 />
               </div>
-              <div v-else-if="row.type === 'approval' && editingSeq !== rowMessage(row).seq" class="ask-slot">
+              <div v-else-if="row.type === 'approval' && editingMsg !== rowMessage(row)" class="ask-slot">
                 <ExecApprovalCard
                   :items="row.approvals"
                   :busy="approvalBusy"
@@ -276,7 +276,7 @@
               v-if="streamTrace.length && !streamContinuation"
               :segments="streamTrace"
               live
-              :elapsed="thinkSeconds"
+              :started-at="streamStartedAt"
               :has-answer="!!streamContent"
               :live-note="traceLiveNote"
               @undo-op="onUndoOp"
@@ -313,10 +313,12 @@
                 </div>
               </div>
             </div>
-            <!-- 阶段提示: 整个 streaming 期间常驻, 不再随 status / 时间线 / 正文出现而消失 -->
+            <!-- 阶段提示: 时间线出现之前由它承载状态与秒数; 时间线出现后同一信息(实时提示+秒数)
+                 已由 ThinkingTrace 头部与底部提示行承担, 再渲染一行只剩重复的三点动画, 故隐藏 -->
             <StreamingState
-              :hint="streamTrace.length ? '' : statusHint"
-              :seconds="thinkSeconds"
+              v-if="!streamTrace.length"
+              :hint="statusHint"
+              :started-at="streamStartedAt"
               :has-trace="!!streamTrace.length"
               :has-content="!!streamContent"
             />
@@ -653,8 +655,9 @@ const sessionTotalTokens = computed(() =>
     (sum, m) => sum + (m.role === 'assistant' && m.tokenUsage != null ? Number(m.tokenUsage) || 0 : 0),
     0))
 
-// 消息编辑/重试
-const editingSeq = ref(null)
+// 消息编辑/重试。编辑态按消息对象引用判定(不是 seq): 未落库消息没有 seq,
+// 按 seq 比会把所有未落库消息同时判成"正在编辑"; 引用在 seq 回写后也不变。
+const editingMsg = ref(null)
 const editBuffer = ref('')
 
 // 文件相关
@@ -976,15 +979,28 @@ async function switchSession(id) {
  */
 async function onRewind(msg, opts = {}) {
   const sessionId = currentSessionId.value
-  if (!sessionId || msg?.seq == null) return false
+  if (!msg) return false
+  // 未落库轮次(seq==null)没有后端记录可撤、文件改动无从回滚: 确认后本地丢弃该轮即可,
+  // 与 retry()/saveEdit() 对未入库轮次的处理一致, 不能静默返回 false 让按钮点了没反应。
+  const unpersisted = msg.seq == null
+  if (!unpersisted && !sessionId) return false
   try {
     await ElMessageBox.confirm(
-      opts.confirm || '将撤回这条消息之后的所有对话, 并把这一轮产生的文件改动一起回滚（改动会先进回收区，可再恢复）。继续吗？',
+      opts.confirm || (unpersisted
+        ? '这一轮尚未落库，将在本地直接移除，且它产生的文件改动不会回滚。继续吗？'
+        : '将撤回这条消息之后的所有对话, 并把这一轮产生的文件改动一起回滚（改动会先进回收区，可再恢复）。继续吗？'),
       opts.title || '撤回此轮',
       { type: 'warning', confirmButtonText: opts.okText || '撤回', cancelButtonText: '取消' }
     )
   } catch (e) {
     return false
+  }
+  if (unpersisted) {
+    const idx = messages.value.indexOf(msg)
+    if (idx >= 0) messages.value = messages.value.slice(0, idx)
+    resetTodos()
+    ElMessage.success(opts.successPrefix ? `${opts.successPrefix}（该轮尚未落库，已在本地移除）` : '已撤回这一轮（该轮尚未落库，已在本地移除）')
+    return true
   }
   try {
     const rep = await rewindSession(sessionId, msg.id, 'ALL', msg.seq)
@@ -1362,7 +1378,7 @@ const navItems = computed(() => {
  */
 const {
   streaming, streamFailed, streamSessionId, streamContent, streamHtml,
-  streamImages, streamWidgets, statusHint, thinkSeconds,
+  streamImages, streamWidgets, statusHint, streamStartedAt,
   pipeline, streamTrace, traceLiveNote,
   interjecting, send, sendImage, stop, interject, runContinuation
 } = useChatStream({
@@ -1484,13 +1500,13 @@ function onSendClick() {
 
 /** 进入编辑态 */
 function startEdit(msg) {
-  editingSeq.value = msg.seq
+  editingMsg.value = msg
   editBuffer.value = msg.content || ''
 }
 
 /** 取消编辑 */
 function cancelEdit() {
-  editingSeq.value = null
+  editingMsg.value = null
   editBuffer.value = ''
 }
 
@@ -1498,6 +1514,8 @@ function cancelEdit() {
  * 保存编辑后的消息: 截断该消息之后的历史并重新生成。
  * <p>先删后发不可颠倒, 也不能"删失败还继续发": 删不掉就会出现"旧问答 + 新问答"两份,
  * 用户看到的是同一句话反复出现(见 BUGS.md)。所以删除返回 0 条也按失败处理。
+ * <p>未落库轮次(seq==null)没有后端记录可删: 本地截断该轮后当新一轮直接重发即可,
+ * 不必让用户刷新(刷新后这轮本地消息本来就没了, 编辑内容也随之丢)。
  */
 async function saveEdit(msg) {
   const newContent = (editBuffer.value || '').trim()
@@ -1506,20 +1524,18 @@ async function saveEdit(msg) {
   // 确认能发再删: send() 里没选模型会直接 return, 而那时历史已经删了 —— 会话会被删空
   if (!ensureChatModel()) return
   const idx = messages.value.indexOf(msg)
-  if (msg.seq == null) {
-    ElMessage.error('这条消息还没有落库序号，请刷新页面后再编辑')
-    return
-  }
-  try {
-    const rep = await deleteMessages(currentSessionId.value, msg.seq)
-    if (!rep || rep.deleted === 0) throw new Error('没有删除任何历史消息')
-  } catch (e) {
-    ElMessage.error('编辑失败：' + extractMessage(e))
-    return
+  if (msg.seq != null) {
+    try {
+      const rep = await deleteMessages(currentSessionId.value, msg.seq)
+      if (!rep || rep.deleted === 0) throw new Error('没有删除任何历史消息')
+    } catch (e) {
+      ElMessage.error('编辑失败：' + extractMessage(e))
+      return
+    }
   }
   // 清单随被截断的那轮一起作废(后端已清库): 本地立刻收起, 不等下一轮 GET 才发现是旧的
   resetTodos()
-  editingSeq.value = null
+  editingMsg.value = null
   editBuffer.value = ''
   // 截断该消息及其后的所有消息(本地)
   if (idx >= 0) messages.value = messages.value.slice(0, idx)
@@ -1615,7 +1631,7 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
   min-width: 0;
   max-width: none;
   font-size: var(--dcdr-fs-lg);
-  font-weight: 600;
+  font-weight: var(--dcdr-fw-semibold);
   line-height: 1.3;
   color: var(--dcdr-text-1);
   overflow: hidden;
@@ -1719,7 +1735,7 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 /* 欢迎页 */
 .welcome { text-align: center; padding-top: 84px; max-width: 620px; margin: 0 auto; }
 .welcome-icon { width: 64px; height: 64px; border-radius: var(--dcdr-radius-card); object-fit: cover; margin-bottom: 18px; box-shadow: var(--dcdr-shadow-card), 0 0 0 1px var(--dcdr-border); }
-.welcome h2 { font-size: var(--dcdr-fs-4xl); color: var(--dcdr-text-1); margin-bottom: 8px; font-weight: 700; letter-spacing: -0.2px; }
+.welcome h2 { font-size: var(--dcdr-fs-4xl); color: var(--dcdr-text-1); margin-bottom: 8px; font-weight: var(--dcdr-fw-bold); letter-spacing: -0.2px; }
 .welcome p { color: var(--dcdr-text-2); font-size: var(--dcdr-fs-sm); margin-bottom: 28px; }
 
 /* 快捷入口：线性图形 + 双行文案，不用 emoji —— emoji 在深色底上自带彩色描边，
@@ -1734,9 +1750,9 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 .quick-card:active { transform: translateY(0) scale(0.99); }
 .quick-icon { width: 18px; height: 18px; flex: none; color: var(--dcdr-accent); }
 .quick-text { display: flex; flex-direction: column; gap: 2px; }
-.quick-text b { font-size: var(--dcdr-fs-sm); font-weight: 500; color: var(--dcdr-text-1); }
+.quick-text b { font-size: var(--dcdr-fs-sm); font-weight: var(--dcdr-fw-medium); color: var(--dcdr-text-1); }
 .quick-text i { font-size: var(--dcdr-fs-xs); font-style: normal; color: var(--dcdr-text-3); }
-.welcome-hint { margin-top: 22px; font-size: var(--dcdr-fs-xs); letter-spacing: 0.02em; color: var(--dcdr-text-3); }
+.welcome-hint { margin-top: 22px; font-size: var(--dcdr-fs-xs); letter-spacing: var(--dcdr-ls-snug); color: var(--dcdr-text-3); }
 
 /* 提问卡片: 已并入消息正文列(由 MessageBubble 的插槽渲染), 只负责与上下文的间距 */
 .ask-slot { margin: 4px 0 12px; }
@@ -1754,7 +1770,7 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 .msg-item { display: flex; gap: 14px; margin-bottom: 28px; max-width: 900px; margin-left: auto; margin-right: auto; width: 100%; animation: fadeInUp 0.3s ease; }
 @keyframes fadeInUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 .msg-content { flex: 1; min-width: 0; }
-.msg-role { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-3); margin-bottom: 6px; font-weight: 500; }
+.msg-role { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-3); margin-bottom: 6px; font-weight: var(--dcdr-fw-medium); }
 /* V4.0 批 5: 可视化组件容器(组件本体是 WidgetFrame 里的 sandbox iframe) */
 .msg-widgets { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
 /* 思考: 由 ThinkingTrace 承载(思考文本 + 工具步骤同一条时间线) */
@@ -1766,12 +1782,12 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 .search-pipeline { background: linear-gradient(135deg, var(--dcdr-surface) 0%, var(--dcdr-bg-subtle) 100%); border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-inner); padding: 14px 16px; margin-bottom: 4px; }
 .pipeline-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .pipeline-icon { width: 16px; height: 16px; flex: none; }
-.pipeline-title { font-weight: 700; color: var(--dcdr-text-1); font-size: var(--dcdr-fs-md); }
-.pipeline-done { margin-left: auto; font-size: var(--dcdr-fs-xs); color: var(--dcdr-success); background: #2e9e6b1a; padding: 2px 10px; border-radius: 20px; font-weight: 600; }
+.pipeline-title { font-weight: var(--dcdr-fw-bold); color: var(--dcdr-text-1); font-size: var(--dcdr-fs-md); }
+.pipeline-done { margin-left: auto; font-size: var(--dcdr-fs-xs); color: var(--dcdr-success); background: #2e9e6b1a; padding: 2px 10px; border-radius: 20px; font-weight: var(--dcdr-fw-semibold); }
 .pipeline-steps { display: flex; flex-direction: column; gap: 10px; }
 .pstep { display: flex; gap: 12px; align-items: flex-start; opacity: 0.45; transition: 0.3s ease; transition-property: var(--dcdr-transition-props); }
 .pstep.active, .pstep.done { opacity: 1; }
-.pstep-no { flex-shrink: 0; width: 26px; height: 26px; border-radius: 50%; background: var(--dcdr-surface-2); color: var(--dcdr-text-1); font-size: var(--dcdr-fs-sm); font-weight: 700; display: flex; align-items: center; justify-content: center; transition: 0.3s; transition-property: var(--dcdr-transition-props); }
+.pstep-no { flex-shrink: 0; width: 26px; height: 26px; border-radius: 50%; background: var(--dcdr-surface-2); color: var(--dcdr-text-1); font-size: var(--dcdr-fs-sm); font-weight: var(--dcdr-fw-bold); display: flex; align-items: center; justify-content: center; transition: 0.3s; transition-property: var(--dcdr-transition-props); }
 .pstep.active .pstep-no { background: linear-gradient(135deg, var(--dcdr-accent) 0%, var(--dcdr-accent-2) 100%); box-shadow: 0 0 0 4px var(--dcdr-accent-wash); }
 .pstep.done .pstep-no { background: linear-gradient(135deg, var(--dcdr-success) 0%, color-mix(in srgb, var(--dcdr-success) 70%, #000) 100%); }
 .pstep-text { display: flex; flex-direction: column; line-height: 1.35; }
@@ -1782,7 +1798,7 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 .context-warning { max-width: 900px; margin: 12px auto 0; display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: linear-gradient(135deg, var(--dcdr-surface) 0%, var(--dcdr-surface) 100%); border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-inner); font-size: var(--dcdr-fs-sm); color: var(--dcdr-warning); animation: fadeInUp 0.3s ease; }
 .context-warning .cw-icon { width: 15px; height: 15px; flex: none; }
 .context-warning .cw-text { flex: 1; line-height: 1.5; }
-.context-warning .cw-new { border: none; background: linear-gradient(135deg, var(--dcdr-warning) 0%, color-mix(in srgb, var(--dcdr-warning) 78%, #fff) 100%); color: #fff; padding: 6px 14px; border-radius: 8px; cursor: pointer; font-size: var(--dcdr-fs-sm); font-weight: 500; flex-shrink: 0; transition: 0.2s; transition-property: var(--dcdr-transition-props); }
+.context-warning .cw-new { border: none; background: linear-gradient(135deg, var(--dcdr-warning) 0%, color-mix(in srgb, var(--dcdr-warning) 78%, #fff) 100%); color: #fff; padding: 6px 14px; border-radius: 8px; cursor: pointer; font-size: var(--dcdr-fs-sm); font-weight: var(--dcdr-fw-medium); flex-shrink: 0; transition: 0.2s; transition-property: var(--dcdr-transition-props); }
 .context-warning .cw-new:hover { box-shadow: 0 3px 10px rgba(250,140,22,0.35); }
 .context-warning .cw-close { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border: none; background: transparent; color: var(--dcdr-warning); cursor: pointer; padding: 0; border-radius: 6px; flex-shrink: 0; transition: 0.2s; transition-property: var(--dcdr-transition-props); }
 .context-warning .cw-close svg { width: 13px; height: 13px; }

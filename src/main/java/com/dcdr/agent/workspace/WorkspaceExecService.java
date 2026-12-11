@@ -132,8 +132,7 @@ public class WorkspaceExecService {
         // 自动链路不例外 —— 那恰恰是最不该获得额外权限的路径。凭证一次性, 取走即失效。
         if (ExecApprovalGate.requiresApproval(config.isRequireApproval(),
                 !Boolean.FALSE.equals(workspace.getExecRequireApproval()))) {
-            String hash = ExecApprovalGate.hash(cmd, workspace.getRootPath());
-            if (!ExecApprovalHolder.consume(hash)) {
+            if (!ExecApprovalHolder.consumePresented(cmd, workspace.getRootPath())) {
                 throw new BusinessException(403,
                         "该命令需要用户先确认（命令造成的改动不可撤回）。请在会话里由用户批准后再执行");
             }

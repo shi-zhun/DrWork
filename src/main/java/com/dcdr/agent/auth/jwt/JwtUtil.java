@@ -47,24 +47,28 @@ public class JwtUtil {
                 AuthProperties.Jwt.DEFAULT_SECRET, jwt.isAllowDefaultSecret());
 
         byte[] keyBytes = jwt.getSecret().getBytes(StandardCharsets.UTF_8);
-        // HMAC-SHA256 要求密钥 >= 256 bit (32 字节); 不足则补齐避免 WeakKeyException
+        // HMAC-SHA256 要求密钥 >= 256 bit (32 字节)。不足直接拒绝启动: 补零只是凑够长度, 不增加熵 ——
+        // JWT_SECRET=test 这类低熵值能通过 SecretGuard(只拒空/公开默认值), 补零后照样可爆破伪造任意 Token。
         if (keyBytes.length < 32) {
-            byte[] padded = new byte[32];
-            System.arraycopy(keyBytes, 0, padded, 0, keyBytes.length);
-            keyBytes = padded;
-            log.warn("JWT 密钥长度不足 32 字节, 已自动补齐(生产环境请配置足够长度的密钥)");
+            throw new IllegalStateException(
+                    "JWT 密钥长度不足 32 字节(当前 " + keyBytes.length + " 字节), 请通过 JWT_SECRET 配置至少 32 字节的随机密钥");
         }
         this.signingKey = Keys.hmacShaKeyFor(keyBytes);
     }
 
     /** 签发 Access Token (用于 API 鉴权) */
     public String issueAccessToken(String userId, String username, String role) {
-        return issueToken(userId, username, role, "access", properties.getJwt().getAccessTtl());
+        return issueToken(userId, username, role, "access", properties.getJwt().getAccessTtl(), null);
     }
 
-    /** 签发 Refresh Token (用于续签, 不能直接访问 API) */
-    public String issueRefreshToken(String userId, String username, String role) {
-        return issueToken(userId, username, role, "refresh", properties.getJwt().getRefreshTtl());
+    /** 签发带用户 Token 版本的 Access Token(tv 声明仅作审计/排查, 即时失效仍走黑名单边界) */
+    public String issueAccessToken(String userId, String username, String role, int tokenVersion) {
+        return issueToken(userId, username, role, "access", properties.getJwt().getAccessTtl(), tokenVersion);
+    }
+
+    /** 签发 Refresh Token (用于续签, 不能直接访问 API); tv 与用户表 token_version 比对, 不一致即整体作废 */
+    public String issueRefreshToken(String userId, String username, String role, int tokenVersion) {
+        return issueToken(userId, username, role, "refresh", properties.getJwt().getRefreshTtl(), tokenVersion);
     }
 
     /**
@@ -75,12 +79,13 @@ public class JwtUtil {
      * 用别的 type 反而会让它被当成 Refresh Token 的语义, 徒增混淆。
      */
     public String issueAccessTokenWithTtl(String userId, String username, String role, Duration ttl) {
-        return issueToken(userId, username, role, "access", ttl);
+        return issueToken(userId, username, role, "access", ttl, null);
     }
 
-    private String issueToken(String userId, String username, String role, String type, Duration ttl) {
+    private String issueToken(String userId, String username, String role, String type, Duration ttl,
+                              Integer tokenVersion) {
         Instant now = Instant.now();
-        return Jwts.builder()
+        var builder = Jwts.builder()
                 .issuer(properties.getJwt().getIssuer())
                 .subject(userId)
                 .claim("username", username)
@@ -89,9 +94,17 @@ public class JwtUtil {
                 // F-40.9 毫秒级签发时刻: 用于 Access Token 黑名单(登出/换发即失效)作废边界比较
                 .claim("iatMs", now.toEpochMilli())
                 .issuedAt(Date.from(now))
-                .expiration(Date.from(now.plus(ttl)))
-                .signWith(signingKey)
-                .compact();
+                .expiration(Date.from(now.plus(ttl)));
+        if (tokenVersion != null) {
+            builder.claim("tv", tokenVersion);
+        }
+        return builder.signWith(signingKey).compact();
+    }
+
+    /** 取 Refresh Token 的版本声明; 升级前签发的老 Token 没有 tv, 按 1 解读(与存量用户版本号缺省对齐) */
+    public int tokenVersionOf(Claims claims) {
+        Integer tv = claims.get("tv", Integer.class);
+        return tv == null ? 1 : tv;
     }
 
     /**

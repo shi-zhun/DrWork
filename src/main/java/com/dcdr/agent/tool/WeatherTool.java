@@ -1,5 +1,6 @@
 package com.dcdr.agent.tool;
 
+import com.dcdr.agent.common.util.WebClientFactory;
 import com.dcdr.agent.config.ToolsProperties;
 import dev.langchain4j.model.chat.request.json.JsonObjectSchema;
 import dev.langchain4j.model.chat.request.json.JsonStringSchema;
@@ -27,7 +28,8 @@ public class WeatherTool extends AbstractTool {
         this.apiKey = weatherConfig.getApiKey();
         this.baseUrl = weatherConfig.getBaseUrl();
         this.enabled = weatherConfig.isEnabled();
-        this.webClient = WebClient.builder().baseUrl(baseUrl).build();
+        // 走统一工厂(连接池治理)并给响应总超时: 此前裸 builder 无任何超时, 慢响应能无限占用工具线程
+        this.webClient = WebClientFactory.build(baseUrl, java.time.Duration.ofSeconds(10), null);
     }
 
     @Override
@@ -68,10 +70,11 @@ public class WeatherTool extends AbstractTool {
                             .build())
                     .retrieve()
                     .bodyToMono(String.class)
-                    .block();
+                    .block(java.time.Duration.ofSeconds(15));
             return "天气查询结果(" + city + "): " + response;
         } catch (Exception e) {
-            log.error("天气查询失败: {}", e.getMessage());
+            // 不打 getMessage(): WebClientResponseException 的消息含完整 URI, key 在 query 参数里会进日志
+            log.error("天气查询失败: {}", e.getClass().getSimpleName());
             return simulateWeather(city);
         }
     }

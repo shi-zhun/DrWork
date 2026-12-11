@@ -40,6 +40,33 @@ const appVersionPlugin = {
   }
 }
 
+let resolvedBase = '/'
+/**
+ * 构建期把自托管的 JetBrains Mono 400 预加载进 index.html。
+ * <p>文件名带 hash, 静态写在 index.html 里引用不到; 生成后按文件名匹配把 <link> 注进 <head>。
+ * 只预加载 400(代码正文最常用的字重, 约 21KB): 500/700 仍走 font-display: swap 按需加载。
+ */
+const fontPreloadPlugin = {
+  name: 'font-preload',
+  // post: 必须晚于 Vite 的 build-html 生成 index.html 资产, 否则 bundle 里还没有这个文件
+  enforce: 'post',
+  configResolved(config) {
+    resolvedBase = config.base || '/'
+  },
+  generateBundle(_options, bundle) {
+    const font = Object.values(bundle).find(
+      (f) => f.type === 'asset' && /jetbrains-mono-latin-400-normal.*\.woff2$/.test(f.fileName)
+    )
+    const html = bundle['index.html']
+    if (!font || !html || html.type !== 'asset') return
+    const href = `${resolvedBase}${font.fileName}`
+    html.source = String(html.source).replace(
+      '</head>',
+      `<link rel="preload" as="font" type="font/woff2" crossorigin href="${href}">\n</head>`
+    )
+  }
+}
+
 /**
  * 第三方依赖分包(见 docs/04-测试与质量/04-前端优化清单.md 第 14 项)。
  * <p>
@@ -75,12 +102,14 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     vue(),
     appVersionPlugin,
-    // Element Plus 按需引入: 编译期把模板里的 el-* 组件 / v-loading 指令改写成具名 import。
-    // importStyle: false —— 样式由 main.js 整包引入, 保证 element.css 的覆盖顺序不变。
+    fontPreloadPlugin,
+    // Element Plus 按需引入: 编译期把模板里的 el-* 组件 / v-loading 指令改写成具名 import,
+    // 样式同组件按需注入(importStyle: 'css'), 不再整包引 dist/index.css。
+    // 覆盖顺序不再依赖加载先后: styles/element.css 的选择器都加了 :root 前缀提特异性(见该文件头)。
     // dirs: [] —— 只解析 EP, 不扫描 src/components 自动注册本地组件(本项目都是显式 import)。
     // dts: false —— 纯 JS 项目, 不生成 components.d.ts。
     Components({
-      resolvers: [ElementPlusResolver({ importStyle: false })],
+      resolvers: [ElementPlusResolver({ importStyle: 'css' })],
       dirs: [],
       dts: false
     }),

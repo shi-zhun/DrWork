@@ -29,8 +29,7 @@ public class AuthProperties {
             "/api/auth/captcha",
             "/api/auth/refresh",
 //            "/api/models",
-            "/v3/api-docs",
-            "/swagger-ui",
+            // /v3/api-docs 与 /swagger-ui 不再匿名: 由 SecurityConfig 收紧为管理员权限(yml 同步)
             // 上传文件匿名访问: 用 Ant 通配 /** 放行所有子路径(图片 URL 如 /api/files/uploads/2026/08/31/xxx.png)。
             // 需与 SecurityConfig.authorizeExchange 的 Ant pathMatchers 语义一致;
             // isPermitted 已支持把结尾 "/**" 还原为前缀做 startsWith, 两处匹配口径统一。
@@ -45,6 +44,9 @@ public class AuthProperties {
 
     /** 注册接口按 IP 限频配置 */
     private RegisterLimit registerLimit = new RegisterLimit();
+
+    /** 用户自定义模型配置 */
+    private UserModel userModel = new UserModel();
 
     /** 跨域(CORS)配置 —— 全站唯一一处来源, 不再另建 CorsWebFilter Bean */
     private Cors cors = new Cors();
@@ -94,6 +96,8 @@ public class AuthProperties {
         private int sliderTolerance = 6;
         /** 验证码有效期; 过期或已被用过一次后必须重新获取 */
         private Duration ttl = Duration.ofMinutes(5);
+        /** 每 IP 每小时最多签发次数(防无限刷题面做离线定位/代解农场预热); 真人刷新远达不到 */
+        private int maxIssuesPerHour = 60;
     }
 
     /**
@@ -108,6 +112,18 @@ public class AuthProperties {
         private int maxAttempts = 10;
         /** 限频窗口 */
         private Duration window = Duration.ofHours(1);
+    }
+
+    /**
+     * 用户自定义模型(baseUrl 指向用户自填的服务地址, 服务端会拿着用户 Key 向它发请求)。
+     * <p>默认拦环回/私网/链路本地地址: 否则任意登录用户可把服务端当跳板打内网服务(盲 SSRF)。
+     * 本地 Ollama 等合法本地模型场景需部署方显式打开 allowPrivateBaseUrl 并自行承担该口子 ——
+     * 打开后等于把这个能力交给所有能建自定义模型的用户, 只应在信任注册人群的实例上开。
+     */
+    @Data
+    public static class UserModel {
+        /** 是否允许自定义模型 baseUrl 指向环回/私网地址(默认否) */
+        private boolean allowPrivateBaseUrl = false;
     }
 
     @Data

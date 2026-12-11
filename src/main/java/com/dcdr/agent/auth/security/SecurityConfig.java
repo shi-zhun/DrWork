@@ -94,6 +94,13 @@ public class    SecurityConfig {
                 .authorizeExchange(exchange -> exchange
                         // 白名单: 认证相关 + 模型列表
                         .pathMatchers(permitPaths).permitAll()
+                        // Actuator 运维端点仅管理员: 此前 metrics/info 落到 anyExchange().permitAll() 等于匿名可达,
+                        // 暴露 JVM/路由耗时等侦察信息; health 类探针在 permitPaths 内仍匿名(详情 when_authorized)
+                        .pathMatchers("/actuator/info", "/actuator/metrics/**", "/actuator/prometheus")
+                        .hasAuthority(Permission.USER_MANAGE)
+                        // API 文档仅管理员: 全量 schema 匿名可拉等于把攻击面画给扫描器
+                        .pathMatchers("/v3/api-docs", "/v3/api-docs/**", "/swagger-ui", "/swagger-ui/**")
+                        .hasAuthority(Permission.USER_MANAGE)
                         // 对话: chat:chat
                         .pathMatchers("/api/chat/**").hasAuthority(Permission.CHAT_CHAT)
                         // 会话读取 (GET): session:read

@@ -332,7 +332,7 @@ function onSelect(value) {
 .cu-close:hover { color: var(--dcdr-text-1); }
 
 .cu-stats { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
-.cu-percent { font-size: var(--dcdr-fs-2xl); font-weight: 700; line-height: 28px; color: var(--dcdr-text-1); }
+.cu-percent { font-size: var(--dcdr-fs-2xl); font-weight: var(--dcdr-fw-bold); line-height: 28px; color: var(--dcdr-text-1); }
 .cu-used-info { display: flex; align-items: center; gap: 4px; }
 .cu-used-label, .cu-used-value { font-size: var(--dcdr-fs-xs); line-height: 20px; color: var(--dcdr-text-3); }
 
@@ -351,7 +351,7 @@ function onSelect(value) {
 }
 .cu-session-label { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-2); }
 .cu-session-value {
-  font-size: var(--dcdr-fs-sm); font-weight: 600; color: var(--dcdr-text-1);
+  font-size: var(--dcdr-fs-sm); font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-text-1);
   font-variant-numeric: tabular-nums;
 }
 .cu-note { margin-top: 8px; font-size: var(--dcdr-fs-2xs); line-height: 1.5; color: var(--dcdr-text-3); }

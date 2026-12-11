@@ -35,6 +35,8 @@ class V40SchemaMigrationTest {
             statement.execute("CREATE TABLE user_model_configs (id VARCHAR(64) PRIMARY KEY)");
             // 脚本末尾给知识库补默认向量模型: 这张表由 v2.0 建, 同样补齐最小列
             statement.execute("CREATE TABLE knowledge_bases (id VARCHAR(64) PRIMARY KEY, embedding_model VARCHAR(64))");
+            // 安全加固段给 users 补 token_version 列: 这张表由 v2.0 建, 同样补齐最小形态
+            statement.execute("CREATE TABLE users (id VARCHAR(64) PRIMARY KEY)");
             statement.execute("INSERT INTO sessions(id, workspace_id) VALUES ('legacy_agent', 'ws_1'), ('legacy_chat', NULL)");
             statement.execute("INSERT INTO workspaces(id, access_level) VALUES ('ws_1', 'WRITE')");
 

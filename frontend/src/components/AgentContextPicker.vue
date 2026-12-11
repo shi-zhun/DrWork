@@ -196,7 +196,7 @@ function toggleSkill(name) {
 
 .pop-sec { margin-bottom: 10px; }
 .sec-head { display: flex; align-items: baseline; gap: 6px; margin-bottom: 4px; }
-.sec-title { font-size: var(--dcdr-fs-2xs); letter-spacing: 0.3px; color: var(--dcdr-text-3); }
+.sec-title { font-size: var(--dcdr-fs-2xs); letter-spacing: var(--dcdr-ls-snug); color: var(--dcdr-text-3); }
 .sec-hint { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); opacity: 0.75; }
 /* 三个分组各有上限: 技能动辄十几个, 不限高会把面板顶出屏幕 */
 .sec-list { display: flex; flex-direction: column; gap: 1px; max-height: 148px; overflow-y: auto; }

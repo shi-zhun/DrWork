@@ -306,7 +306,7 @@ async function handleGuest() {
 }
 .auth-header { display: flex; align-items: center; gap: 14px; margin-bottom: 28px; }
 .auth-logo { width: 48px; height: 48px; border-radius: 12px; object-fit: cover; }
-.auth-title { font-size: var(--dcdr-fs-4xl); font-weight: 600; color: var(--dcdr-text-1); margin: 0; }
+.auth-title { font-size: var(--dcdr-fs-4xl); font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-text-1); margin: 0; }
 .auth-subtitle { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-2); margin: 4px 0 0; }
 .auth-tabs :deep(.el-tabs__header) { margin-bottom: 20px; }
 .auth-submit { width: 100%; margin-top: 8px; }

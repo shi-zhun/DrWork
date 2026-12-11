@@ -21,7 +21,7 @@
         <div class="source-card-head">
           <span class="source-index">{{ s.index || (idx + 1) }}</span>
           <img v-if="faviconOf(s.url)" :src="faviconOf(s.url)" class="source-favicon" loading="lazy" @error="hideBrokenFavicon" />
-          <a v-if="s.url" class="source-title" :href="s.url" target="_blank" rel="noopener noreferrer"
+          <a v-if="safeHttpUrl(s.url)" class="source-title" :href="safeHttpUrl(s.url)" target="_blank" rel="noopener noreferrer"
              v-html="sourceHtml[idx]?.title"></a>
           <span v-else class="source-title source-title-plain" v-html="sourceHtml[idx]?.title"></span>
           <span class="source-host">{{ hostOf(s.url) }}</span>
@@ -38,6 +38,7 @@
 import { computed, onBeforeUpdate, ref } from 'vue'
 import { useMarkdown } from '@/composables/useMarkdown'
 import { faviconOf, hideBrokenFavicon, hostOf, topFavicons } from '@/utils/sources'
+import { safeHttpUrl } from '@/utils/url'
 
 /**
  * 引用来源区（从 MessageBubble 拆出，第 4 批）。
@@ -139,7 +140,7 @@ defineExpose({ highlightCite })
 .favicon-stack .favicon-img { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--dcdr-border); background: var(--dcdr-bg-subtle); object-fit: cover; margin-left: -6px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
 .favicon-stack .favicon-img:first-child { margin-left: 0; }
 .summary-count { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-3); }
-.sources-toggle-mini { border: 1px solid var(--dcdr-border); background: var(--dcdr-surface); color: var(--dcdr-text-2); font-size: var(--dcdr-fs-sm); font-weight: 500; padding: 3px 10px; border-radius: 16px; cursor: pointer; transition: 0.2s ease; transition-property: var(--dcdr-transition-props); }
+.sources-toggle-mini { border: 1px solid var(--dcdr-border); background: var(--dcdr-surface); color: var(--dcdr-text-2); font-size: var(--dcdr-fs-sm); font-weight: var(--dcdr-fw-medium); padding: 3px 10px; border-radius: 16px; cursor: pointer; transition: 0.2s ease; transition-property: var(--dcdr-transition-props); }
 .sources-toggle-mini:hover { border-color: var(--dcdr-accent); color: var(--dcdr-accent); background: var(--dcdr-accent-wash); }
 
 /* 引用来源卡片列表 */
@@ -148,9 +149,9 @@ defineExpose({ highlightCite })
 .source-card.highlight { border-color: var(--dcdr-accent); box-shadow: 0 0 0 2px var(--dcdr-accent-wash), 0 2px 12px var(--dcdr-accent-wash); animation: citeFlash 1.2s ease; }
 @keyframes citeFlash { 0% { background: var(--dcdr-accent-wash); } 100% { background: var(--dcdr-surface); } }
 .source-card-head { display: flex; align-items: center; gap: 8px; }
-.source-index { flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%; background: var(--dcdr-accent); color: #fff; font-size: var(--dcdr-fs-xs); font-weight: 600; display: flex; align-items: center; justify-content: center; }
+.source-index { flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%; background: var(--dcdr-accent); color: #fff; font-size: var(--dcdr-fs-xs); font-weight: var(--dcdr-fw-semibold); display: flex; align-items: center; justify-content: center; }
 .source-favicon { width: 16px; height: 16px; border-radius: 50%; flex-shrink: 0; background: var(--dcdr-bg-subtle); }
-.source-title { font-size: var(--dcdr-fs-md); font-weight: 600; color: var(--dcdr-text-1); line-height: 1.5; text-decoration: none; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.source-title { font-size: var(--dcdr-fs-md); font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-text-1); line-height: 1.5; text-decoration: none; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .source-title:hover { color: var(--dcdr-accent); text-decoration: underline; }
 .source-title-plain { cursor: default; }
 .source-title-plain:hover { color: var(--dcdr-text-1); text-decoration: none; }

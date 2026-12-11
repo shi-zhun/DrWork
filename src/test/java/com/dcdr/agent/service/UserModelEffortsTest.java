@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class UserModelEffortsTest {
 
     /** 只用到 toModelInfo, 依赖不参与 —— 传 null 即可(方法内不触发任何仓库/加密调用) */
-    private final UserModelService service = new UserModelService(null, null, null, null, null);
+    private final UserModelService service = new UserModelService(null, null, null, null, null, new com.dcdr.agent.auth.config.AuthProperties());
 
     private static UserModelConfigEntity entity(String baseUrl, String efforts) {
         UserModelConfigEntity e = new UserModelConfigEntity();

@@ -175,7 +175,9 @@ public class McpTool implements Tool {
             Object text = res.get("text");
             String title = res.get("name") != null ? res.get("name").toString()
                     : (uri != null ? uri.toString() : "来源");
-            String url = uri != null ? uri.toString() : "";
+            // MCP server 是第三方进程, 它返回的 uri 不可信: 非 http/https 的不进来源卡片
+            // (javascript: 之类进前端 href 就是点击型 XSS), 与搜索来源同一白名单口径
+            String url = uri != null ? safeHttpUrl(uri.toString()) : "";
             String snippet = text != null ? clip(text.toString(), SNIPPET_MAX) : "";
             if (uri != null || text != null) {
                 sources.add(buildSource(sources.size() + 1, title, url, snippet));
@@ -392,6 +394,14 @@ public class McpTool implements Tool {
             i++;
         }
         return sb.toString();
+    }
+
+    /** 只放行 http/https 的 uri(大小写不敏感), 其余(含 javascript:/data:)一律置空 */
+    private static String safeHttpUrl(String raw) {
+        if (raw == null) return "";
+        String u = raw.trim();
+        String lower = u.toLowerCase(java.util.Locale.ROOT);
+        return (lower.startsWith("http://") || lower.startsWith("https://")) ? u : "";
     }
 
     private static String clip(String s, int max) {

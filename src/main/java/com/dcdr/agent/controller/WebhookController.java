@@ -69,6 +69,24 @@ public class WebhookController {
     private final LlmCircuitBreaker circuitBreaker;
     private final V3Properties v3Properties;
 
+    /** secret 哈希存储前缀: 无前缀的存量行是历史明文, 触发成功时透明升级(见 doTrigger) */
+    private static final String HASH_PREFIX = "sha256:";
+
+    private static String hashSecret(String secret) {
+        return HASH_PREFIX + hashSecretValue(secret);
+    }
+
+    private static String hashSecretValue(String secret) {
+        return com.dcdr.agent.auth.service.CaptchaService.sha256Hex(secret == null ? "" : secret);
+    }
+
+    /** 恒时比较: 普通 equals 在首个不同字符就提前返回, 时序上泄漏 secret 的匹配长度 */
+    private static boolean constantTimeEquals(String a, String b) {
+        return java.security.MessageDigest.isEqual(
+                a.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                b.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
     // ===== 管理 API (需登录 + workflow:execute 权限) =====
 
     @Operation(summary = "Webhook 列表", description = "返回当前用户创建的 Webhook 端点")
@@ -108,13 +126,17 @@ public class WebhookController {
             // 关联资源校验: 只能绑定自己的工作流(模板不可绑定) —— 越权统一 404, 防资源枚举
             WorkflowDefinitionEntity wf = requireOwnWorkflow(req.getWorkflowId(), userId);
 
+            // secret 必填且只存哈希: 此前可选填+明文落库, token 泄漏到日志/聊天记录时无第二道因子可拦
+            if (req.getSecret() == null || req.getSecret().isBlank()) {
+                throw new BusinessException(400, "secret 不能为空(触发时需在 X-Webhook-Secret 头携带相同的值)");
+            }
             WebhookEndpointEntity e = new WebhookEndpointEntity();
             e.setId("wh_" + UUID.randomUUID().toString().replace("-", ""));
             e.setUserId(userId);
             e.setWorkflowId(wf.getId());
             e.setName(req.getName());
             e.setToken(UUID.randomUUID().toString().replace("-", ""));
-            e.setSecret(req.getSecret());
+            e.setSecret(hashSecret(req.getSecret()));
             e.setEnabled(req.getEnabled() == null ? true : req.getEnabled());
             e.setTriggerCount(0);
             e.setCreatedAt(LocalDateTime.now());
@@ -140,7 +162,14 @@ public class WebhookController {
                 e.setWorkflowId(requireOwnWorkflow(req.getWorkflowId(), userId).getId());
             }
             if (req.getName() != null) e.setName(req.getName());
-            if (req.getSecret() != null) e.setSecret(req.getSecret());
+            // secret: null = 不修改; 空串 = 拒绝(防前端/调用方误传空值把已设的 secret 悄悄撤掉降级为无验证);
+            // 非空 = 轮换为新值(哈希落库)。存量明文 secret 在下次触发成功时透明升级为哈希(见 doTrigger)
+            if (req.getSecret() != null) {
+                if (req.getSecret().isBlank()) {
+                    throw new BusinessException(400, "secret 不能为空(不修改请不要传该字段)");
+                }
+                e.setSecret(hashSecret(req.getSecret()));
+            }
             if (req.getEnabled() != null) e.setEnabled(req.getEnabled());
             webhookRepository.save(e);
             log.info("更新 Webhook: id={}", e.getId());
@@ -188,11 +217,25 @@ public class WebhookController {
         if (!e.isEnabled()) {
             throw new BusinessException(403, "Webhook 已禁用", "WEBHOOK_DISABLED");
         }
-        if (e.getSecret() != null && !e.getSecret().isBlank()) {
-            if (secret == null || !e.getSecret().equals(secret)) {
+        String storedSecret = e.getSecret();
+        if (storedSecret != null && !storedSecret.isBlank()) {
+            boolean ok;
+            if (storedSecret.startsWith(HASH_PREFIX)) {
+                ok = secret != null && constantTimeEquals(
+                        storedSecret.substring(HASH_PREFIX.length()), hashSecretValue(secret));
+            } else {
+                // 存量明文行(本次升级前创建): 恒时比对通过后立即升级为哈希落库, 明文只在这一次过渡中存在
+                ok = secret != null && constantTimeEquals(storedSecret, secret);
+                if (ok) {
+                    e.setSecret(HASH_PREFIX + hashSecretValue(secret));
+                }
+            }
+            if (!ok) {
                 throw new BusinessException(401, "Webhook secret 校验失败", "WEBHOOK_SECRET_INVALID");
             }
         }
+        // 存量未设 secret 的端点(本次升级前创建)仍可仅凭 token 触发 —— token 本身是 122 位随机凭据;
+        // 新建必须设 secret(见 create), 建议存量端点在界面上补设。
         // 从请求体提取 input; 兼容 {input: "..."} 或裸字符串或整个 body 序列化
         String input = extractInput(body);
         // 更新触发统计
@@ -287,7 +330,10 @@ public class WebhookController {
         v.setName(e.getName());
         v.setToken(e.getToken());
         v.setUrl(buildUrl(e.getToken()));
-        v.setSecret(e.getSecret());
+        // secret 只存哈希且永不回显: 界面编辑时留空 = 不修改(见 update), 需要变更就填新值 ——
+        // 此前明文回显等于把第二道因子写进每一次详情响应
+        v.setSecret(null);
+        v.setHasSecret(e.getSecret() != null && !e.getSecret().isBlank());
         v.setEnabled(e.isEnabled());
         v.setLastTriggered(e.getLastTriggered());
         v.setTriggerCount(e.getTriggerCount());

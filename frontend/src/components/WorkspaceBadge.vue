@@ -161,7 +161,7 @@ watch(() => props.refreshKey, refreshWorkspaces)
   display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px;
   border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-pill);
   background: var(--dcdr-surface-faint);
-  color: var(--dcdr-text-2); font-size: var(--dcdr-fs-xs); font-weight: 500;
+  color: var(--dcdr-text-2); font-size: var(--dcdr-fs-xs); font-weight: var(--dcdr-fw-medium);
 }
 .ws-badge svg { width: 14px; height: 14px; }
 .ws-badge[disabled] { opacity: .6; }
@@ -219,6 +219,6 @@ watch(() => props.refreshKey, refreshWorkspaces)
 .ws-primary {
   height: 30px; padding: 0 14px; border-radius: 6px; border: none;
   background-image: var(--dcdr-accent-grad); color: var(--dcdr-text-inverse);
-  font-size: var(--dcdr-fs-xs); font-weight: 600; cursor: pointer;
+  font-size: var(--dcdr-fs-xs); font-weight: var(--dcdr-fw-semibold); cursor: pointer;
 }
 </style>

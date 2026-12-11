@@ -149,9 +149,10 @@ async function submitChangePassword() {
   align-items: center;
   gap: 16px;
   padding: 0 20px;
+  /* 常驻顶栏用实色底(--dcdr-header-bg 已是实色值): 不配 backdrop-filter,
+     它常年悬在滚动区上方, 每帧重算模糊是集显上最明显的掉帧源之一(清单 R4) */
   background: var(--dcdr-header-bg);
   border-bottom: 1px solid var(--dcdr-border);
-  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
 }
 
 /* ---------- 全局命令入口（UI Demo 的顶栏搜索框） ---------- */
@@ -193,7 +194,7 @@ async function submitChangePassword() {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 13px;
+  font-size: var(--dcdr-fs-xs);
 }
 
 .cmd-trigger__keys {
@@ -237,13 +238,13 @@ async function submitChangePassword() {
 .brand-name {
   font-family: var(--dcdr-font-mono);
   font-size: var(--dcdr-fs-lg);
-  font-weight: 700;
-  letter-spacing: 0.5px;
+  font-weight: var(--dcdr-fw-bold);
+  letter-spacing: var(--dcdr-ls-snug);
   color: var(--dcdr-text-1);
 }
 
 .brand-agent {
-  font-weight: 500;
+  font-weight: var(--dcdr-fw-medium);
   color: var(--dcdr-text-2);
 }
 
@@ -283,7 +284,7 @@ async function submitChangePassword() {
 .user-avatar {
   background: linear-gradient(135deg, var(--dcdr-accent-2) 0%, var(--dcdr-accent) 100%);
   color: #fff;
-  font-weight: 600;
+  font-weight: var(--dcdr-fw-semibold);
   font-size: var(--dcdr-fs-sm);
 }
 
@@ -305,16 +306,9 @@ async function submitChangePassword() {
   color: var(--dcdr-danger);
 }
 
-/* 窄屏 / 减少透明度时 base.css 会全局关掉 backdrop-filter(见第 2 项), 而 --dcdr-header-bg
-   在深色下只有 3% 白 —— 没了模糊就几乎全透明, 消息会贴着顶栏文字后面滚过去。
-   这里补回实色底。 */
 @media (max-width: 860px) {
   .cmd-trigger {
     display: none;
   }
-}
-
-@media (max-width: 768px) {
-  .app-header { background: var(--dcdr-surface); }
 }
 </style>

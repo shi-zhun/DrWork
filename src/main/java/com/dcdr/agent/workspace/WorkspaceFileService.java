@@ -93,6 +93,10 @@ public class WorkspaceFileService {
                             if (!d.equals(dir) && ignored.contains(d.getFileName().toString())) {
                                 return FileVisitResult.SKIP_SUBTREE;
                             }
+                            // deny 目录不回显(连存在性): .ssh/.aws 出现与否本身就是可侦察信息
+                            if (!d.equals(dir) && isDenied(dir, d)) {
+                                return FileVisitResult.SKIP_SUBTREE;
+                            }
                             // 目录行在这里输出而不是 postVisit: 后置会让子内容排在父目录之前,
                             // 打印出来不像一棵树, 模型也难判断层级
                             if (!d.equals(dir)) {
@@ -111,6 +115,9 @@ public class WorkspaceFileService {
                             if (counter[0] >= maxEntries) {
                                 truncated[0] = true;
                                 return FileVisitResult.TERMINATE;
+                            }
+                            if (isDenied(dir, f)) {
+                                return FileVisitResult.CONTINUE;
                             }
                             String rel = dir.relativize(f).toString().replace('\\', '/');
                             lines.add("f  " + rel + "  (" + humanSize(attrs.size()) + ")");
@@ -370,6 +377,11 @@ public class WorkspaceFileService {
                             if (!d.equals(base) && ignored.contains(d.getFileName().toString())) {
                                 return FileVisitResult.SKIP_SUBTREE;
                             }
+                            // deny 名单目录整棵跳过(.ssh/.aws 等): 不跳过的话其下文件虽会被逐个拦,
+                            // 但目录本身的存在仍随搜索范围被遍历(逐文件校验在 visitFile)
+                            if (!d.equals(base) && isDenied(base, d)) {
+                                return FileVisitResult.SKIP_SUBTREE;
+                            }
                             return FileVisitResult.CONTINUE;
                         }
 
@@ -384,6 +396,20 @@ public class WorkspaceFileService {
                                 return FileVisitResult.CONTINUE;
                             }
                             if (attrs.size() > maxFile || looksBinary(f)) {
+                                return FileVisitResult.CONTINUE;
+                            }
+                            // 逐文件过 denyRead: 此前只有搜索起点过了一次校验, 遍历到的 .env/.ssh 内部文件
+                            // 从不复检 —— READ 档靠一条正则即可捞出 .env 的密钥行(与 workspace_read 的拦截不一致)
+                            if (isDenied(base, f)) {
+                                return FileVisitResult.CONTINUE;
+                            }
+                            // 符号链接逃逸: walkFileTree 不跟随链接目录, 但链接文件本身仍会被读穿。
+                            // 真实路径必须仍在搜索根内(与 Resolver 闸3 同口径, 这里只读场景从严到搜索根)
+                            try {
+                                if (!f.toRealPath().startsWith(base)) {
+                                    return FileVisitResult.CONTINUE;
+                                }
+                            } catch (IOException e) {
                                 return FileVisitResult.CONTINUE;
                             }
                             scanned[0]++;
@@ -1021,6 +1047,20 @@ public class WorkspaceFileService {
     }
 
     // ===== 内部: 杂项 =====
+
+    /**
+     * 遍历场景的 denyRead 预检: 用相对搜索根的路径段走 Resolver 同一规则。
+     * 命中即视为不存在(调用方跳过) —— 搜索/列表不回显被拒原因, 避免把拒绝规则本身当信息泄漏面。
+     */
+    private boolean isDenied(Path base, Path target) {
+        String rel = base.relativize(target).toString().replace('\\', '/');
+        try {
+            resolver.assertNotDeniedFor(rel, WorkspaceIntent.READ);
+            return false;
+        } catch (BusinessException denied) {
+            return true;
+        }
+    }
 
     private boolean looksBinary(Path file) {
         byte[] probe = new byte[BINARY_PROBE_BYTES];

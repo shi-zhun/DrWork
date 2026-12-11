@@ -288,7 +288,7 @@ onMounted(() => {
 }
 .lt-head {
   position: sticky; top: 0; z-index: 1;
-  height: 34px; font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: 0.6px;
+  height: 34px; font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: var(--dcdr-ls-mid);
   color: var(--dcdr-text-3);
   border-bottom: 1px solid var(--dcdr-border); background: var(--dcdr-bg-subtle);
 }
@@ -311,7 +311,7 @@ onMounted(() => {
 .lt-msg { color: var(--dcdr-text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lt-num { font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-2); text-align: right; white-space: nowrap; }
 .lt-sep { font-style: normal; color: var(--dcdr-text-3); margin: 0 2px; }
-.lt-state { font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: 0.4px; text-align: right; }
+.lt-state { font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: var(--dcdr-ls-snug); text-align: right; }
 .lt-state.is-ok { color: var(--dcdr-success); }
 .lt-state.is-warn { color: var(--dcdr-warning); }
 .lt-state.is-err { color: var(--dcdr-danger); }
@@ -319,7 +319,7 @@ onMounted(() => {
 .lt-src {
   display: inline-flex; align-items: center; justify-content: center;
   height: 18px; padding: 0 6px; border-radius: 4px;
-  font-size: var(--dcdr-fs-2xs); font-family: var(--dcdr-font-mono); letter-spacing: 0.2px;
+  font-size: var(--dcdr-fs-2xs); font-family: var(--dcdr-font-mono); letter-spacing: var(--dcdr-ls-snug);
   border: 1px solid transparent; overflow: hidden; white-space: nowrap;
 }
 /* 用户对话不标色: 它是绝对多数, 每条都染色等于没有信息量 */
@@ -333,7 +333,7 @@ onMounted(() => {
   background: var(--dcdr-surface); display: flex; flex-direction: column; gap: 9px;
 }
 .ld-row { display: flex; gap: 10px; align-items: baseline; }
-.ld-k { flex: none; width: 56px; font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: 0.5px; color: var(--dcdr-text-3); }
+.ld-k { flex: none; width: 56px; font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: var(--dcdr-ls-snug); color: var(--dcdr-text-3); }
 .ld-chain { font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-2); }
 .ld-out {
   flex: 1; min-width: 0; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-1); line-height: 1.6;

@@ -155,8 +155,15 @@ public class SecurityContextWebFilter implements WebFilter {
         List<String> permits = authProperties.getPermitPaths();
         if (permits == null || permits.isEmpty()) return false;
         for (String p : permits) {
-            String prefix = p.endsWith("/**") ? p.substring(0, p.length() - 3) : p;
-            if (path.startsWith(prefix)) return true;
+            if (p.endsWith("/**")) {
+                String prefix = p.substring(0, p.length() - 3);
+                // /** 通配只放行该路径本身与其子路径(带分隔符): 旧写法裸 startsWith 会把
+                // /api/auth/loginXYZ 也当白名单放行(不解析 Token), 与 SecurityConfig 的 Ant 语义不一致,
+                // 将来该前缀下新增子端点可能被误放行 —— 两层口径必须一致
+                if (path.equals(prefix) || path.startsWith(prefix + "/")) return true;
+            } else if (path.equals(p)) {
+                return true;
+            }
         }
         return false;
     }

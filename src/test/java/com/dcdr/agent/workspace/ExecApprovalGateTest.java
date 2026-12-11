@@ -102,6 +102,32 @@ class ExecApprovalGateTest {
     }
 
     @Test
+    @DisplayName("token: 服务端签发的能验过, 自算/篡改/过期/换命令目录的验不过")
+    void tokenVerifiesOnlyWhenServerIssued() {
+        ExecApprovalGate.initSecret("test-secret-seed");
+        try {
+            String token = ExecApprovalGate.issueToken("npm run build", ROOT);
+            assertTrue(ExecApprovalGate.matchesPresented("npm run build", ROOT, token));
+            assertFalse(ExecApprovalGate.matchesPresented("npm run test", ROOT, token), "命令变了验不过");
+            assertFalse(ExecApprovalGate.matchesPresented("npm run build", "D:/other", token), "目录变了验不过");
+
+            // 攻击者按公开算法自算的旧式哈希(无密钥)不是合法 token
+            assertFalse(ExecApprovalGate.matchesPresented("npm run build", ROOT, "0123456789abcdef"));
+            // 篡改签发时间验不过(哈希把时间一起签了)
+            String tampered = token.substring(0, token.lastIndexOf('.') + 1) + "1";
+            assertFalse(ExecApprovalGate.matchesPresented("npm run build", ROOT, tampered));
+
+            // 用另一把密钥签发的 token 在本密钥下验不过(密钥轮换即全部旧凭证失效)
+            String tokenHashPart = token.substring(0, token.lastIndexOf('.'));
+            ExecApprovalGate.initSecret("rotated-secret-seed");
+            assertFalse(ExecApprovalGate.matchesPresented("npm run build", ROOT, token));
+            assertFalse(tokenHashPart.isEmpty());
+        } finally {
+            ExecApprovalGate.initSecret("test-secret-seed");
+        }
+    }
+
+    @Test
     @DisplayName("空结果与 null 安全")
     void handlesEmpty() {
         assertNull(ExecApprovalGate.parsePending(null));

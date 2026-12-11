@@ -21,7 +21,7 @@ public class WebhookDtos {
         private String workflowId;
         @Schema(description = "端点名称")
         private String name;
-        @Schema(description = "可选 secret (用于签名验证)")
+        @Schema(description = "secret(新建必填; 更新时 null=不修改, 非空=轮换为新值; 服务端只存哈希不回显)")
         private String secret;
         @Schema(description = "是否启用")
         private Boolean enabled;
@@ -38,7 +38,9 @@ public class WebhookDtos {
         private String name;
         private String token;
         private String url;
+        /** 恒为 null: secret 只存哈希永不回显; 界面需要"是否已设置"时看 hasSecret */
         private String secret;
+        private boolean hasSecret;
         private boolean enabled;
         private LocalDateTime lastTriggered;
         private int triggerCount;

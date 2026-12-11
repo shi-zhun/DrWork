@@ -50,7 +50,7 @@ const srcdoc = computed(() => (sanitized.value.ok ? buildWidgetSrcdoc(sanitized.
 <style scoped>
 .widget-frame { margin: 10px 0; border: 1px solid var(--dcdr-border); border-radius: 12px; overflow: hidden; background: var(--dcdr-surface); }
 .widget-head { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--dcdr-bg-subtle); border-bottom: 1px solid var(--dcdr-border); }
-.widget-title { font-size: var(--dcdr-fs-xs); font-weight: 600; color: var(--dcdr-text-2); }
+.widget-title { font-size: var(--dcdr-fs-xs); font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-text-2); }
 .widget-tip { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); margin-left: auto; }
 /* 高度给一个够看一屏的默认值, 允许用户纵向拖拽 —— 组件自己撑不出高度(iframe 不会自动长) */
 .widget-body { display: block; width: 100%; height: 240px; border: 0; background: #fff; resize: vertical; overflow: auto; }

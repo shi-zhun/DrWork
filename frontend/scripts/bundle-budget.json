@@ -1,6 +1,6 @@
 {
-  "_comment": "第 21 项的包体积预算(gzip KB)。数值 = 2026-11-26 实测值 + 约 10% 余量，改大之前先想清楚是哪个 chunk 涨的。用 `npm run size` 校验，需先 `npm run build`。",
-  "_measured_at": "2026-11-26",
+  "_comment": "第 21 项的包体积预算(gzip KB)。数值 = 实测值 + 约 10% 余量，改大之前先想清楚是哪个 chunk 涨的。用 `npm run size` 校验，需先 `npm run build`。2026-12-11: Hub 二级页签改异步拆包后加载画面样式在各子 chunk 里各一份，CSS 总量实测 118.7KB，故 totalCss 由 115 调至 130（实测+约10%）；同日 EP 样式切按需引入后 CSS 实测回落到 98.0KB，totalCss 收紧到 108；JS 总量 1820KB 仍在原上限内未动。",
+  "_measured_at": "2026-12-11",
   "entryJs": 100,
   "entryCss": 26,
   "chunks": {
@@ -10,5 +10,5 @@
     "axios": 22
   },
   "totalJs": 1930,
-  "totalCss": 115
+  "totalCss": 108
 }

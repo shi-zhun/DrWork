@@ -142,7 +142,7 @@ defineExpose({ reload: load })
 <style scoped>
 .fv-host { margin: 8px 0 10px 30px; border: 1px solid var(--dcdr-border); border-radius: 9px; overflow: hidden; }
 .fv-head { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--dcdr-bg-subtle); border-bottom: 1px solid var(--dcdr-border); }
-.fv-title { font-size: var(--dcdr-fs-xs); font-weight: 600; color: var(--dcdr-text-2); }
+.fv-title { font-size: var(--dcdr-fs-xs); font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-text-2); }
 .fv-sub { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
 .fv-error { padding: 10px; font-size: var(--dcdr-fs-xs); color: var(--dcdr-danger); }
 .fv-list { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; }
@@ -156,7 +156,7 @@ defineExpose({ reload: load })
 .fv-rewind { border: 0; background: transparent; color: var(--dcdr-accent); font-size: var(--dcdr-fs-2xs); font-family: inherit; cursor: pointer; padding: 2px 4px; border-radius: 5px; }
 .fv-rewind:hover:not(:disabled) { background: var(--dcdr-accent-wash); }
 .fv-rewind:disabled { opacity: 0.5; cursor: default; }
-.fv-ver { font-weight: 600; }
+.fv-ver { font-weight: var(--dcdr-fw-semibold); }
 .fv-time { color: var(--dcdr-text-3); }
 .fv-type { color: var(--dcdr-text-3); }
 .fv-na { color: var(--dcdr-warning); }

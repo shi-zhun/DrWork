@@ -23,6 +23,15 @@ import java.util.Map;
  * {@link ExecApprovalHolder#consume(String)} 取走即失效: 同一份批准不能执行两条命令,
  * 也不能支撑模型下一轮再"复用"一次。
  *
+ * <h2>凭证必须密钥化且带过期(2026-12 安全审查后)</h2>
+ * 旧版凭证是无密钥的公开哈希 {@code sha256(命令+目录)}: 算法与材料(目录可从工作区 DTO 拿到)
+ * 都公开, 任何持登录令牌者都能自算任意命令的"批准"直接提交, 界面上的确认形同虚设。
+ * 现在哈希材料混入服务端密钥(由 {@code ExecApprovalSecretInitializer} 从 JWT 密钥派生注入),
+ * 前端只能转交服务端在待确认载荷里签发的 token; token 还带签发时间, 超过 {@link #TOKEN_TTL_MS}
+ * 即失效 —— 历史对话里被翻出来的旧凭证不能在数月后被重放。B 形态(落库行)不走 token,
+ * 其行内 hash 仍用同一密钥化算法以便重启后复验(密钥源 JWT_SECRET 重启不变)。
+ * 未注入密钥时(单元测试)退化为无密钥确定性哈希, 仅供测试。
+ *
  * <h2>为什么拒绝也记哈希</h2>
  * 用户拒绝后, 模型可能换个写法重试同一意图（把 {@code rm -rf x} 写成 {@code find x -delete}）。
  * 换写法后哈希自然不同、会重新进入审批 —— 这是想要的; 而**同一命令**再发一次则直接拒绝,
@@ -40,18 +49,60 @@ public final class ExecApprovalGate {
     /** 凭证哈希的十六进制长度(与审计里的命令摘要同口径) */
     private static final int HASH_LEN = 16;
 
+    /** A 形态 token 有效期: 用户在界面上点确认通常在数分钟内, 30 分钟足够宽容且不给陈年凭证留窗口 */
+    static final long TOKEN_TTL_MS = 30 * 60 * 1000L;
+
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
+    /** 服务端密钥(由初始化器从 JWT 密钥派生); 空 = 测试模式退化无密钥 */
+    private static volatile String approvalSecret = "";
+
+    /** 注入审批密钥(应用启动时调用一次); 派生值不回写配置, 重启后由同一 JWT 密钥复现 */
+    public static void initSecret(String secretSeed) {
+        approvalSecret = secretSeed == null ? "" : sha256Hex(secretSeed);
+    }
+
+    private static String keyedMaterial(String command, String workspaceRoot, String extra) {
+        return approvalSecret + "\n" + (command == null ? "" : command.strip()) + "\n"
+                + (workspaceRoot == null ? "" : workspaceRoot) + (extra == null ? "" : "\n" + extra);
+    }
+
     /**
-     * 计算凭证哈希。
+     * 计算凭证哈希(B 形态行内校验与审计摘要用; A 形态的用户凭证走 {@link #issueToken})。
      *
      * @param command       命令原文(先 strip, 首尾空白不影响语义)
      * @param workspaceRoot 执行目录的绝对路径 —— 同一条命令在不同目录里后果不同, 必须一起哈希
      */
     public static String hash(String command, String workspaceRoot) {
-        String material = (command == null ? "" : command.strip()) + "\n"
-                + (workspaceRoot == null ? "" : workspaceRoot);
-        return sha256Hex(material).substring(0, HASH_LEN);
+        return sha256Hex(keyedMaterial(command, workspaceRoot, null)).substring(0, HASH_LEN);
+    }
+
+    /** 签发 A 形态用户凭证: {@code <哈希>.<签发毫秒>}, 哈希把签发时刻一起 HMAC 化, 过期/篡改都验不过 */
+    public static String issueToken(String command, String workspaceRoot) {
+        long issuedAt = System.currentTimeMillis();
+        String tokenHash = sha256Hex(keyedMaterial(command, workspaceRoot, String.valueOf(issuedAt)))
+                .substring(0, HASH_LEN);
+        return tokenHash + "." + issuedAt;
+    }
+
+    /** 校验用户回传的凭证是否确实是服务端为这条命令/目录签发的且在有效期内 */
+    public static boolean matchesPresented(String command, String workspaceRoot, String presented) {
+        if (presented == null) return false;
+        int dot = presented.lastIndexOf('.');
+        if (dot <= 0 || dot == presented.length() - 1) return false;
+        long issuedAt;
+        try {
+            issuedAt = Long.parseLong(presented.substring(dot + 1));
+        } catch (NumberFormatException e) {
+            return false;
+        }
+        long now = System.currentTimeMillis();
+        if (issuedAt > now + 60_000 || now - issuedAt > TOKEN_TTL_MS) return false;
+        String expected = sha256Hex(keyedMaterial(command, workspaceRoot, String.valueOf(issuedAt)))
+                .substring(0, HASH_LEN);
+        return MessageDigest.isEqual(
+                expected.getBytes(StandardCharsets.UTF_8),
+                presented.substring(0, dot).getBytes(StandardCharsets.UTF_8));
     }
 
     /**

@@ -157,7 +157,7 @@ const resetCtx = () => modelStore.setContextWindow(props.model?.name, null)
 
 .md-title {
   font-size: var(--dcdr-fs-sm);
-  font-weight: 600;
+  font-weight: var(--dcdr-fw-semibold);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -200,7 +200,7 @@ const resetCtx = () => modelStore.setContextWindow(props.model?.name, null)
 
 .md-v {
   color: var(--dcdr-accent);
-  font-weight: 600;
+  font-weight: var(--dcdr-fw-semibold);
 }
 
 .md-off {

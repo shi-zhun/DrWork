@@ -323,7 +323,13 @@ public abstract class OpenAiCompatibleChatProvider implements ChatModelProvider 
         // 函数调用累积器: 跨 SSE chunk 拼接 tool_calls
         Map<Integer, ToolCallState> toolCallMap = new LinkedHashMap<>();
         List<ToolCallState> toolCalls = new ArrayList<>();
-        log.info("{} 发起流式请求, body={}", name, json);
+        // 不打请求体全文: 它含系统提示+全部历史+工具回灌的网页正文, INFO 级落盘=对话明文留存 30 天。
+        // 排障需要看体时用 DEBUG 自行开启并在受控环境使用。
+        if (log.isDebugEnabled()) {
+            log.debug("{} 流式请求体: {}", name, json);
+        } else {
+            log.info("{} 发起流式请求, bodyBytes={}, messages={}", name, json.length(), history.size());
+        }
         return webClient.post().uri(getChatPath()).bodyValue(json)
                 .retrieve().bodyToFlux(String.class)
                 .timeout(STREAM_TIMEOUT)

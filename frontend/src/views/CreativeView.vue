@@ -114,7 +114,7 @@
           <div v-if="!generating && (currentImg || currentSel)" class="stage-actions">
             <button class="act primary" @click="regenerate">重新生成</button>
             <button class="act secondary" @click="openDetail(currentSel)">查看详情</button>
-            <a v-if="currentImg" class="act secondary" :href="currentImg" download>下载</a>
+            <a v-if="safeHttpUrl(currentImg)" class="act secondary" :href="safeHttpUrl(currentImg)" download>下载</a>
           </div>
         </template>
 
@@ -155,7 +155,7 @@
           </div>
           <video v-else :src="currentVideo || resultVideo" class="result-img" controls autoplay loop></video>
           <div v-if="(currentVideo || resultVideo || currentVideoSelFailed) && !videoGenerating" class="stage-actions">
-            <a v-if="currentVideo || resultVideo" class="act secondary" :href="currentVideo || resultVideo" download>下载</a>
+            <a v-if="safeHttpUrl(currentVideo || resultVideo)" class="act secondary" :href="safeHttpUrl(currentVideo || resultVideo)" download>下载</a>
             <button class="act secondary" @click="openDetail(currentVideoSelFailed || videos[videoSelIdx])">查看详情</button>
           </div>
         </template>
@@ -201,10 +201,12 @@ import { usePolling } from '@/composables/usePolling'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   getProjects, createProject, generateImage, getGeneration, getGenerations,
-  getThreadPoolStats, deleteProject, renameProject
+  getThreadPoolStats, deleteProject, renameProject, extractMessage
 } from '@/api'
 import { generateVideo as submitVideoTask, getVideoStatus } from '@/api/video'
 import { buildZip, downloadBlob } from '@/utils/zip'
+import { safeHttpUrl } from '@/utils/url'
+import { fmtDurationSec } from '@/utils/format'
 import logoUrl from '@/assets/dcdr-logo.png'
 import GenerationDetailDialog from '@/components/GenerationDetailDialog.vue'
 import CreativeImagePanel from '@/components/CreativeImagePanel.vue'
@@ -402,13 +404,9 @@ const videoRenderMs = computed(() => {
   if (videoDurationMs.value) return videoDurationMs.value
   return Math.max(0, videoNow.value - videoStartedAtMs.value)
 })
-const videoQueueText = computed(() => fmtDuration(Math.floor(videoQueueMs.value / 1000)))
-const videoRenderText = computed(() => fmtDuration(Math.floor(videoRenderMs.value / 1000)))
+const videoQueueText = computed(() => fmtDurationSec(Math.floor(videoQueueMs.value / 1000)))
+const videoRenderText = computed(() => fmtDurationSec(Math.floor(videoRenderMs.value / 1000)))
 const videoStageLabel = computed(() => ['排队中...', '渲染中...', '收尾处理中...', '即将完成'][videoStageIndex.value] || '排队中...')
-function fmtDuration(sec) {
-  const m = Math.floor(sec / 60), s = sec % 60
-  return m > 0 ? `${m}分${s}秒` : `${s}秒`
-}
 // 视频历史(按 type==='video' 区分, 与图片互不混入, 后端分页)
 const videos = ref([])         // 当前页的视频 generation 对象数组
 const videoSelIdx = ref(-1)
@@ -431,12 +429,7 @@ function parseParams(g) {
   try { return JSON.parse(g.paramsJson) || {} } catch (e) { return {} }
 }
 function pad2(v) { return String(v).padStart(2, '0') }
-// 错误信息兜底提取(接口异常时 e 可能是 Error / {message} / 字符串)
-function extractMessage(e) {
-  if (!e) return ''
-  if (typeof e === 'string') return e
-  return e.message || e.error || ''
-}
+// 错误文案统一走 @/api 的 extractMessage(本地旧版对 HTTP 错误只会返回英文原生 message)
 
 // ===== 胶片条 =====
 // 生成中: 展示实时任务格(完成一张填一张); 空闲: 展示当前历史页
@@ -1025,13 +1018,13 @@ onUnmounted(() => { stopVideoPolling() })
 }
 .thread-status.busy .ts-dot { background: var(--dcdr-warning); box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.18); }
 .thread-status .ts-text { line-height: 1.2; }
-.thread-status .ts-text b { color: var(--dcdr-accent); font-weight: 600; font-variant-numeric: tabular-nums; }
+.thread-status .ts-text b { color: var(--dcdr-accent); font-weight: var(--dcdr-fw-semibold); font-variant-numeric: tabular-nums; }
 @keyframes pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
 
 .gen-btn {
   width: 100%; height: 44px; border: none;
-  border-radius: var(--dcdr-radius-pill); font-size: var(--dcdr-fs-sm); font-weight: 600;
-  color: #fff; cursor: pointer; letter-spacing: 0.02em;
+  border-radius: var(--dcdr-radius-pill); font-size: var(--dcdr-fs-sm); font-weight: var(--dcdr-fw-semibold);
+  color: #fff; cursor: pointer; letter-spacing: var(--dcdr-ls-snug);
   box-shadow: 0 6px 22px rgba(46, 167, 255, 0.26);
   transition: 0.2s var(--cv-ease); transition-property: var(--dcdr-transition-props);
 }
@@ -1054,7 +1047,7 @@ onUnmounted(() => { stopVideoPolling() })
 .pv-title-wrap { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .proj-select { width: 220px; flex: none; }
 .pv-tag {
-  font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: 1px;
+  font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: var(--dcdr-ls-wide);
   color: var(--dcdr-text-3); text-transform: uppercase; white-space: nowrap;
 }
 .pv-actions { display: flex; align-items: center; gap: 8px; flex: none; }
@@ -1093,8 +1086,8 @@ onUnmounted(() => { stopVideoPolling() })
   margin-bottom: 18px; opacity: 0.4; filter: grayscale(0.3);
   animation: float 4s ease-in-out infinite;
 }
-.empty p { color: var(--dcdr-text-2); font-size: var(--dcdr-fs-md); font-weight: 500; margin: 0; }
-.hint { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-3); margin-top: 4px; font-weight: 400 !important; }
+.empty p { color: var(--dcdr-text-2); font-size: var(--dcdr-fs-md); font-weight: var(--dcdr-fw-medium); margin: 0; }
+.hint { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-3); margin-top: 4px; font-weight: var(--dcdr-fw-regular) !important; }
 @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
 
 .result-img {
@@ -1117,7 +1110,7 @@ onUnmounted(() => { stopVideoPolling() })
   filter: drop-shadow(0 0 18px rgba(248, 113, 113, 0.15));
 }
 .failed-preview-icon svg { width: 100%; height: 100%; }
-.failed-preview-title { font-size: var(--dcdr-fs-lg); font-weight: 600; color: var(--dcdr-danger); margin: 0; }
+.failed-preview-title { font-size: var(--dcdr-fs-lg); font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-danger); margin: 0; }
 .failed-preview-msg {
   font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-2); margin: 0; max-width: 420px;
   word-break: break-all; line-height: 1.6;
@@ -1130,7 +1123,7 @@ onUnmounted(() => { stopVideoPolling() })
   gap: 14px; width: 100%; max-width: 420px; padding: 24px;
 }
 @keyframes vp-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
-.vp-status { font-size: var(--dcdr-fs-lg); font-weight: 600; color: var(--dcdr-text-1); letter-spacing: 0.02em; }
+.vp-status { font-size: var(--dcdr-fs-lg); font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-text-1); letter-spacing: var(--dcdr-ls-snug); }
 .vp-bar {
   width: 100%; height: 8px; border-radius: var(--dcdr-radius-pill);
   background: rgba(255, 255, 255, 0.08); overflow: hidden; border: 1px solid var(--dcdr-border);
@@ -1146,7 +1139,7 @@ onUnmounted(() => { stopVideoPolling() })
 .vp-metrics { display: flex; gap: 10px; margin-top: 4px; width: 100%; }
 .vp-metric { flex: 1; background: var(--cv-accent-glow); border: 1px solid var(--dcdr-border); border-radius: 8px; padding: 4px 8px; display: flex; flex-direction: column; gap: 2px; }
 .vp-metric-label { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-2); }
-.vp-metric-value { font-size: var(--dcdr-fs-sm); font-weight: 600; color: var(--dcdr-accent); font-variant-numeric: tabular-nums; }
+.vp-metric-value { font-size: var(--dcdr-fs-sm); font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-accent); font-variant-numeric: tabular-nums; }
 .vp-stage-track { display: flex; gap: 10px; margin-top: 4px; }
 .vp-stage {
   font-size: var(--dcdr-fs-xs); padding: 4px 12px; border-radius: var(--dcdr-radius-pill);
@@ -1161,7 +1154,7 @@ onUnmounted(() => { stopVideoPolling() })
 .pv-info {
   flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 9px 20px; border-top: 1px solid var(--dcdr-border);
-  font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: 0.04em;
+  font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: var(--dcdr-ls-mid);
   color: var(--dcdr-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .pv-info .pi-variant { color: var(--dcdr-text-2); flex: none; }
@@ -1173,7 +1166,7 @@ onUnmounted(() => { stopVideoPolling() })
 .act {
   padding: 9px 20px; border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-pill);
   font-size: var(--dcdr-fs-sm); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center;
-  font-weight: 500; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  font-weight: var(--dcdr-fw-medium); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
   transition: 0.2s var(--cv-ease); transition-property: var(--dcdr-transition-props);
 }
 .act.primary {

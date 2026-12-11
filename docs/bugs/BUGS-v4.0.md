@@ -151,6 +151,11 @@ R1「挂起后没有短路本轮」**是我看漏了**：`AgentOrchestrator` 已
   前端 `rewindSession` 透传 `seq`，`ChatView` 用 `msg.seq`（后端收尾已回填、稳定）。
   原 `messageId` 路径保留给文件版本列表（它拿到的是 `checkpoints` 返回的真实数据库 id）。
   教训：**消息列表的 id 不能当数据库主键用**，跨前后端传 id 前先确认它是不是运行时合成值。
+- **未落库轮次的编辑/撤回（2026-12-11）**：流式收尾后 seq 是异步回写到本地消息的，回写完成前点「编辑 →
+  保存并重新生成」会报"还没有落库序号，请刷新页面"，点「撤回」则是静默无反应（`onRewind` 对
+  `seq == null` 直接 return false）。口径统一为：没落库就没有后端记录可删/可撤，本地截断该轮后当新一轮
+  普通发送（编辑）或直接移除（撤回），与 `retry` 早先的未入库分支一致。编辑态判定同步从 seq 改为消息对象
+  引用：seq 为空时 `undefined === undefined` 会把所有未落库消息同时判成正在编辑，跨会话切换时 seq 撞车也会误判。
 - **排查口径**：`llm_call_logs` 不随消息删除（删会话只 `detachSession`），按 `session_id` 数它的条数
   就是"实际调用了几次模型"；与 `messages` 里 user 条数一比即可判断删除是否生效。
   `/api/llm-calls/logs?sessionId=...` 已支持按会话筛选。

@@ -21,11 +21,36 @@
  *
  * 安全性：图的内容来自模型输出，属于不可信输入，`securityLevel` 固定为 `strict`
  * （禁用图内 HTML 标签、click 绑定与内联脚本），不要为了「图更好看」改成 loose。
+ * strict 之外再叠一层 DOMPurify 净化后才写 innerHTML（见 sanitizeSvg）：strict 是 mermaid
+ * 自己的输出编码惯例、不是 DOM 级隔离，历史上出过 strict 下仍可达的注入面，多一层净化兜底。
  */
 
 import { copyText } from './useCodeBlock'
 
 let mermaidPromise = null
+/** DOMPurify 动态 import 缓存(与 mermaid 同属图表专用, 不进主包) */
+let dompurifyPromise = null
+
+/**
+ * 写 innerHTML 前的净化: 默认档允许 html+svg 标签/属性, 剥 script/事件属性/javascript: 跳转等危险面;
+ * 显式放行 <style>(mermaid 图块靠它带主题配色)并禁掉脚本类容器标签。
+ * DOMPurify 本体加载失败时退回未经净化的 svg —— strict 模式仍在, 且这比整图渲染失败的代价小,
+ * 但要在控制台留痕而不是静默, 免得兜底长期掩盖依赖问题。
+ */
+async function sanitizeSvg(svg) {
+  try {
+    dompurifyPromise ??= import('dompurify')
+    const mod = await dompurifyPromise
+    const purify = mod.default || mod
+    return purify.sanitize(svg, {
+      ADD_TAGS: ['style'],
+      FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form', 'base']
+    })
+  } catch (e) {
+    console.warn('DOMPurify 加载失败, 本次图表未经第二层净化:', e)
+    return svg
+  }
+}
 /** 渲染实例序号：mermaid 用 id 在内部建临时 DOM，id 撞车会拿到上一张图的残留 */
 let renderSeq = 0
 /** 上一次 initialize 用的主题：主题切换后必须重新初始化，否则新画的图仍是旧配色 */
@@ -198,7 +223,7 @@ export async function renderMermaidTo(el, code) {
     applyTheme(mermaid)
     await mermaid.parse(src)
     const { svg } = await mermaid.render('mmd-' + (++renderSeq), src)
-    el.innerHTML = svg
+    el.innerHTML = await sanitizeSvg(svg)
     // 打上占位标记: 主题再切换时, 全屏预览里的图也能被 rerenderAll 一起重画
     el.dataset.mermaidSrc = encodeURIComponent(src)
     el.dataset.mermaidRendered = 'ok'
@@ -260,7 +285,7 @@ export async function renderMermaidBlocks(root) {
       await mermaid.parse(code)
       const { svg } = await mermaid.render('mmd-' + (++renderSeq), code)
       const chart = chartOf(el)
-      chart.innerHTML = svg
+      chart.innerHTML = await sanitizeSvg(svg)
       attachPanZoom(chart)
       el.dataset.mermaidRendered = 'ok'
     } catch (e) {

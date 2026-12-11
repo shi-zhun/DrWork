@@ -264,7 +264,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import SkeletonState from '@/components/SkeletonState.vue'
 import { useLoadError } from '@/composables/useLoadError'
-import { fmtDateTimeSec } from '@/utils/format'
+import { fmtCost, fmtDateTimeSec } from '@/utils/format'
 
 // ECharts 按需引入: 只注册用到的图表与组件, 避免整包进入产物
 import * as echarts from 'echarts/core'
@@ -320,15 +320,6 @@ const searchCostTotal = computed(() => {
   if (!costs.length) return null
   return costs.reduce((sum, v) => sum + Number(v), 0)
 })
-
-/** 费用可能小到 0.005, 两位小数会全变成 0.01/0; 按金额大小切换精度 */
-function fmtCost(v) {
-  if (v == null) return '—'
-  const n = Number(v)
-  if (!Number.isFinite(n)) return '—'
-  if (n === 0) return '¥ 0'
-  return '¥ ' + n.toFixed(n < 0.01 ? 4 : 2)
-}
 
 async function load() {
   loading.value = true
@@ -448,7 +439,7 @@ watch(days, () => {
   padding: 16px; text-align: center; transition: border-color 0.2s;
 }
 .stat-card.warn { border-color: var(--dcdr-danger); background: var(--dcdr-bg-subtle); }
-.stat-card .s-value { font-size: var(--dcdr-fs-4xl); font-weight: 600; color: var(--dcdr-text-1); }
+.stat-card .s-value { font-size: var(--dcdr-fs-4xl); font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-text-1); }
 .stat-card.warn .s-value { color: var(--dcdr-danger); }
 .stat-card .s-label { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); margin-top: 6px; }
 .stat-card .s-sub { display: block; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); margin-top: 2px; }
@@ -462,17 +453,17 @@ watch(days, () => {
 }
 
 .wh-card { border-radius: 10px; }
-.card-title { font-weight: 600; color: var(--dcdr-text-1); }
+.card-title { font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-text-1); }
 .card-hint { margin-left: 12px; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); }
 .ub-block { margin: 6px 0 18px; padding: 14px 16px; border: 1px solid var(--dcdr-border);
   border-radius: 8px; background: var(--dcdr-bg-subtle); }
 .ub-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
-.ub-title { font-size: var(--dcdr-fs-xs); font-weight: 600; color: var(--dcdr-text-1); }
+.ub-title { font-size: var(--dcdr-fs-xs); font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-text-1); }
 .ub-sub { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
 .ub-cards { display: flex; gap: 10px; margin-bottom: 12px; }
 .ub-table { width: 100%; border-collapse: collapse; font-size: var(--dcdr-fs-xs); }
 .ub-table th, .ub-table td { padding: 6px 10px; border-bottom: 1px solid var(--dcdr-border); text-align: left; }
-.ub-table th { font-size: var(--dcdr-fs-2xs); font-weight: 500; color: var(--dcdr-text-3); }
+.ub-table th { font-size: var(--dcdr-fs-2xs); font-weight: var(--dcdr-fw-medium); color: var(--dcdr-text-3); }
 .ub-table td { color: var(--dcdr-text-1); font-family: var(--dcdr-font-mono); }
 .ub-table .ta-r { text-align: right; }
 .ub-empty { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); padding: 4px 0; }
@@ -480,12 +471,12 @@ watch(days, () => {
 .ub-daily { margin-top: 16px; }
 .ub-daily-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px;
   margin-bottom: 6px; padding-top: 12px; border-top: 1px dashed var(--dcdr-border); }
-.ub-daily-total { color: var(--dcdr-accent); font-weight: 600; }
-.ub-daily-cost { color: var(--dcdr-accent); font-weight: 600; }
+.ub-daily-total { color: var(--dcdr-accent); font-weight: var(--dcdr-fw-semibold); }
+.ub-daily-cost { color: var(--dcdr-accent); font-weight: var(--dcdr-fw-semibold); }
 
 .wh-chart { height: 300px; }
 .wh-empty { text-align: center; color: var(--dcdr-text-3); padding: 40px 0; }
-.cell-warn { color: var(--dcdr-danger); font-weight: 500; }
+.cell-warn { color: var(--dcdr-danger); font-weight: var(--dcdr-fw-medium); }
 .cell-code {
   margin-left: 8px; font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3);
 }

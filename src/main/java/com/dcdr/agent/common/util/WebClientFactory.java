@@ -48,6 +48,26 @@ public final class WebClientFactory {
      * @param defaultHeaders 默认请求头(可为 null)
      */
     public static WebClient build(String baseUrl, Duration maxResponseTimeout, Map<String, String> defaultHeaders) {
+        return build(baseUrl, maxResponseTimeout, defaultHeaders, null);
+    }
+
+    /**
+     * 同 {@link #build(String, Duration, Map)}, 外加自定义 ExchangeStrategies(为空则用默认)。
+     * 存在理由: Embedding 的批量向量响应可达数 MB, 默认 256KB 缓冲会直接抛 DataBufferLimitException,
+     * 调用方需注入放大过的策略而不能绕开工厂自建客户端。
+     */
+    public static WebClient build(String baseUrl, Duration maxResponseTimeout, Map<String, String> defaultHeaders,
+                                  org.springframework.web.reactive.function.client.ExchangeStrategies exchangeStrategies) {
+        return build(baseUrl, maxResponseTimeout, defaultHeaders, exchangeStrategies, false);
+    }
+
+    /**
+     * 同上, 外加可选的 DNS 绑定校验: 开启时解析器只放行全部地址在公网段的主机名
+     * (见 {@link PublicAddressNameResolver}), 供抓取不可信 URL 的调用方关闭 rebinding 窗口。
+     */
+    public static WebClient build(String baseUrl, Duration maxResponseTimeout, Map<String, String> defaultHeaders,
+                                  org.springframework.web.reactive.function.client.ExchangeStrategies exchangeStrategies,
+                                  boolean dnsGuardEnabled) {
         ConnectionProvider provider = ConnectionProvider.builder("agent-http-pool")
                 .maxConnections(50)
                 .maxIdleTime(MAX_IDLE_TIME)
@@ -59,12 +79,24 @@ public final class WebClientFactory {
         HttpClient httpClient = HttpClient.create(provider)
                 .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, (int) CONNECT_TIMEOUT.toMillis())
                 .compress(true);
+        if (dnsGuardEnabled) {
+            httpClient = httpClient.resolver(new io.netty.resolver.AddressResolverGroup<java.net.InetSocketAddress>() {
+                @Override
+                protected io.netty.resolver.AddressResolver<java.net.InetSocketAddress> newResolver(
+                        io.netty.util.concurrent.EventExecutor executor) {
+                    return new io.netty.resolver.InetSocketAddressResolver(executor, new PublicAddressNameResolver());
+                }
+            });
+        }
         if (maxResponseTimeout != null) {
             httpClient = httpClient.responseTimeout(maxResponseTimeout);
         }
 
         WebClient.Builder builder = WebClient.builder()
                 .clientConnector(new ReactorClientHttpConnector(httpClient));
+        if (exchangeStrategies != null) {
+            builder.exchangeStrategies(exchangeStrategies);
+        }
         if (baseUrl != null && !baseUrl.isBlank()) {
             builder.baseUrl(baseUrl);
         }

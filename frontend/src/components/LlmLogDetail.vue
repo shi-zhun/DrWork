@@ -120,7 +120,7 @@
                         <span class="cd-web-idx">[{{ it.index }}]</span>
                         <span class="cd-web-title">{{ it.title || '(无标题)' }}</span>
                       </div>
-                      <a v-if="it.url" class="cd-web-url" :href="it.url" target="_blank" rel="noreferrer">{{ it.url }}</a>
+                      <a v-if="safeHttpUrl(it.url)" class="cd-web-url" :href="safeHttpUrl(it.url)" target="_blank" rel="noreferrer">{{ it.url }}</a>
                       <p v-if="it.snippet" class="cd-web-text">{{ it.snippet }}</p>
                     </div>
                   </div>
@@ -135,7 +135,7 @@
                           {{ pg.ok ? fmtNumber(pg.chars) + ' 字' : '抓取失败' }}
                         </span>
                       </div>
-                      <a v-if="pg.url" class="cd-web-url" :href="pg.url" target="_blank" rel="noreferrer">{{ pg.url }}</a>
+                      <a v-if="safeHttpUrl(pg.url)" class="cd-web-url" :href="safeHttpUrl(pg.url)" target="_blank" rel="noreferrer">{{ pg.url }}</a>
                       <p v-if="!pg.ok" class="cd-web-fail">{{ pg.reason || '未知原因' }}</p>
                       <!-- 正文默认折叠: 单篇可达数千字, 六篇全展开会把整条链路顶到屏幕外 -->
                       <details v-if="pg.content" class="cd-raw">
@@ -203,6 +203,7 @@ import { getLlmCallLogDetail, extractMessage } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import { useModelStore } from '@/stores/model'
 import { fmtDateTime, fmtDuration, fmtNumber } from '@/utils/format'
+import { safeHttpUrl } from '@/utils/url'
 import { buildStepCard, endClass, endLabel, purposeTitle, stepClass, stepLabel } from '@/utils/llmLogSteps'
 
 /**
@@ -379,9 +380,9 @@ function makeGroup(key, title, steps, round) {
   border-bottom: 1px solid var(--dcdr-border);
 }
 .cd-head-top { display: flex; align-items: center; gap: 10px; }
-.cd-title { font-size: var(--dcdr-fs-sm); font-weight: 600; color: var(--dcdr-text-1); }
+.cd-title { font-size: var(--dcdr-fs-sm); font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-text-1); }
 .cd-turn { font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); color: var(--dcdr-accent-soft); }
-.cd-state { font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: 0.4px; }
+.cd-state { font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: var(--dcdr-ls-snug); }
 .cd-state.is-ok { color: var(--dcdr-success); }
 .cd-state.is-warn { color: var(--dcdr-warning); }
 .cd-state.is-err { color: var(--dcdr-danger); }
@@ -396,7 +397,7 @@ function makeGroup(key, title, steps, round) {
 
 .cd-metrics { display: flex; align-items: baseline; gap: 14px; margin-top: 10px; flex-wrap: wrap; }
 .cd-metric { font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
-.cd-metric b { font-size: var(--dcdr-fs-sm); font-weight: 600; color: var(--dcdr-text-1); margin-right: 2px; }
+.cd-metric b { font-size: var(--dcdr-fs-sm); font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-text-1); margin-right: 2px; }
 .cd-time { margin-left: auto; font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
 
 .cd-msg {
@@ -419,7 +420,7 @@ function makeGroup(key, title, steps, round) {
 .ph-other { background: var(--dcdr-border-strong); }
 .cd-phase-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 7px; }
 .cd-phase-item { display: inline-flex; align-items: center; gap: 5px; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
-.cd-phase-item b { font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); font-weight: 600; color: var(--dcdr-text-2); }
+.cd-phase-item b { font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-text-2); }
 .cd-phase-item em { font-style: normal; font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
 .cd-phase-dot { flex: none; width: 7px; height: 7px; border-radius: 2px; }
 
@@ -431,10 +432,10 @@ function makeGroup(key, title, steps, round) {
   border: 1px solid color-mix(in srgb, var(--dcdr-danger) 28%, transparent);
 }
 .cd-fail-tag {
-  flex: none; font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: 0.5px;
+  flex: none; font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: var(--dcdr-ls-snug);
   padding: 1px 5px; border-radius: 3px; color: #fff; background: var(--dcdr-danger);
 }
-.cd-fail-step { flex: none; font-weight: 600; }
+.cd-fail-step { flex: none; font-weight: var(--dcdr-fw-semibold); }
 .cd-fail-msg { color: var(--dcdr-text-1); word-break: break-word; }
 
 /* ===== 轮次分组 ===== */
@@ -447,7 +448,7 @@ function makeGroup(key, title, steps, round) {
 }
 .cd-group-caret { flex: none; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); transition: transform 0.16s var(--dcdr-ease); }
 .cd-group-caret.open { transform: rotate(90deg); color: var(--dcdr-accent-soft); }
-.cd-group-title { flex: none; font-weight: 600; color: var(--dcdr-text-1); }
+.cd-group-title { flex: none; font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-text-1); }
 .cd-group-tag {
   flex: none; font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3);
   background: var(--dcdr-hover); padding: 1px 6px; border-radius: 4px;
@@ -536,17 +537,17 @@ function makeGroup(key, title, steps, round) {
 /* 字段: 行内紧凑排布, 一个字段一处, 不铺两列大网格 */
 .cd-fields { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 9px; }
 .cf { display: inline-flex; align-items: baseline; gap: 5px; }
-.cf i { font-style: normal; font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: 0.4px; color: var(--dcdr-text-3); }
-.cf b { font-weight: 500; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-1); }
+.cf i { font-style: normal; font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: var(--dcdr-ls-snug); color: var(--dcdr-text-3); }
+.cf b { font-weight: var(--dcdr-fw-medium); font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-1); }
 .cf b.mono { font-family: var(--dcdr-font-mono); }
 
 .cd-tool { margin-top: 10px; }
-.cd-tool-head { font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: 0.4px; color: var(--dcdr-text-3); margin-bottom: 4px; }
+.cd-tool-head { font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: var(--dcdr-ls-snug); color: var(--dcdr-text-3); margin-bottom: 4px; }
 
 /* 联网内容明细(搜索条目 / 抓取页面): 每条一段, 标题与 URL 一行、摘要/正文另起 ——
    排查时是"扫一遍标题找可疑项", 挤成一坨反而看不出哪条是哪条 */
 .cd-web { margin-top: 10px; }
-.cd-web-head { font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: 0.4px; color: var(--dcdr-text-3); margin-bottom: 4px; }
+.cd-web-head { font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: var(--dcdr-ls-snug); color: var(--dcdr-text-3); margin-bottom: 4px; }
 .cd-web-item { padding: 7px 9px; margin-bottom: 5px; border: 1px solid var(--dcdr-border); border-radius: 6px; background: var(--dcdr-surface); }
 .cd-web-item-head { display: flex; align-items: baseline; gap: 6px; }
 .cd-web-idx { font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); flex: none; }
@@ -568,7 +569,7 @@ function makeGroup(key, title, steps, round) {
 .cd-ask-opt { font-size: var(--dcdr-fs-2xs); padding: 1px 6px; border-radius: 4px; color: var(--dcdr-text-2); background: var(--dcdr-hover); }
 
 .cd-out { margin-top: 10px; }
-.cd-out-head { display: flex; align-items: baseline; gap: 8px; font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: 0.4px; color: var(--dcdr-text-3); margin-bottom: 4px; }
+.cd-out-head { display: flex; align-items: baseline; gap: 8px; font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: var(--dcdr-ls-snug); color: var(--dcdr-text-3); margin-bottom: 4px; }
 .cd-hint { font-family: var(--dcdr-font-sans); font-size: var(--dcdr-fs-2xs); letter-spacing: 0; }
 
 .cd-pre {
@@ -585,7 +586,7 @@ function makeGroup(key, title, steps, round) {
 .cd-raw { border-top: 1px dashed var(--dcdr-border); padding-top: 6px; }
 .cd-raw > summary {
   display: flex; align-items: center; gap: 6px;
-  font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: 0.4px;
+  font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: var(--dcdr-ls-snug);
   color: var(--dcdr-text-3); cursor: pointer; user-select: none; list-style: none;
   padding: 3px 0; transition: color 0.16s var(--dcdr-ease);
 }
@@ -601,7 +602,7 @@ function makeGroup(key, title, steps, round) {
 
 .cd-msg-item { margin-top: 6px; }
 .cd-msg-head { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; }
-.cd-role { font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: 0.4px; border-radius: 3px; padding: 1px 5px; }
+.cd-role { font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: var(--dcdr-ls-snug); border-radius: 3px; padding: 1px 5px; }
 .cd-role.role-system { color: var(--dcdr-warning); background: color-mix(in srgb, var(--dcdr-warning) 14%, transparent); }
 .cd-role.role-user { color: var(--dcdr-success); background: color-mix(in srgb, var(--dcdr-success) 14%, transparent); }
 .cd-role.role-assistant { color: var(--dcdr-accent-soft); background: var(--dcdr-accent-wash); }

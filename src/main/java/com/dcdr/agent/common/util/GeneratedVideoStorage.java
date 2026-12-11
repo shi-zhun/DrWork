@@ -32,53 +32,52 @@ public class GeneratedVideoStorage {
     private final Path dir;
     private final HttpClient httpClient;
 
+    /** 生成视频落盘上限(300MB): 覆盖常规生成视频的量级, 防大响应体打爆磁盘 */
+    private static final long MAX_BYTES = 300L * 1024 * 1024;
+
     public GeneratedVideoStorage(@Value("${agent.storage.video-dir:./data/videos}") String videoDir) {
         this.dir = Paths.get(videoDir);
+        // Redirect.NEVER: 重定向逐跳过守卫(见 GuardedDownloader), 自动跟随会绕过 SSRF 校验
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(15))
-                .followRedirects(HttpClient.Redirect.NORMAL)
+                .followRedirects(HttpClient.Redirect.NEVER)
                 .build();
     }
 
     /**
      * 将远程视频 URL 下载到本地, 并返回可访问的内网 URL。
-     * 非 http(s) URL 或下载异常时原样返回。
+     * URL 不在公网段、超限或下载异常时原样返回。
      */
     public String store(String remoteUrl) {
         if (remoteUrl == null || (!remoteUrl.startsWith("http://") && !remoteUrl.startsWith("https://"))) {
             return remoteUrl;
         }
         try {
-            HttpRequest req = HttpRequest.newBuilder()
-                    .uri(URI.create(remoteUrl))
-                    .timeout(Duration.ofMinutes(3))
-                    .header("User-Agent", "Mozilla/5.0")
-                    .GET().build();
-            HttpResponse<InputStream> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofInputStream());
-            if (resp.statusCode() != 200 || resp.body() == null) {
-                log.warn("下载生成视频失败, 状态码={}, url={}", resp.statusCode(), remoteUrl);
-                return remoteUrl;
-            }
-            byte[] data = resp.body().readAllBytes();
-            String ext = resolveExt(remoteUrl, resp.headers().firstValue("Content-Type").orElse(""));
             String dateDir = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy/MM/dd"));
             Path targetDir = dir.resolve(dateDir);
             Files.createDirectories(targetDir);
+            Path tmp = targetDir.resolve(UUID.randomUUID() + ".tmp");
+            GuardedDownloader.Result result = GuardedDownloader.download(
+                    httpClient, remoteUrl, tmp, MAX_BYTES, Duration.ofMinutes(3));
+            if (!result.ok()) {
+                log.warn("下载生成视频被守卫拦截或失败, 回退原始 URL");
+                return remoteUrl;
+            }
+            String ext = resolveExt(remoteUrl, result.contentType());
             String filename = UUID.randomUUID() + "." + ext;
             Path target = targetDir.resolve(filename);
-            Files.write(target, data);
-            String localUrl = "/api/files/videos/" + dateDir + "/" + filename;
-            log.info("生成视频已落盘: {} -> {}", remoteUrl, localUrl);
-            return localUrl;
+            Files.move(tmp, target);
+            log.info("生成视频已落盘: {} 字节, ext={}", result.bytes(), ext);
+            return "/api/files/videos/" + dateDir + "/" + filename;
         } catch (IOException e) {
-            log.warn("下载生成视频 IO 异常, 回退为原始 URL: {}", remoteUrl, e);
+            log.warn("下载生成视频 IO 异常, 回退为原始 URL: {}", e.getMessage());
             return remoteUrl;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            log.warn("下载生成视频被中断, 回退为原始 URL: {}", remoteUrl, e);
+            log.warn("下载生成视频被中断, 回退为原始 URL");
             return remoteUrl;
         } catch (Exception e) {
-            log.warn("下载生成视频异常, 回退为原始 URL: {}", remoteUrl, e);
+            log.warn("下载生成视频异常, 回退为原始 URL: {}", e.getMessage());
             return remoteUrl;
         }
     }

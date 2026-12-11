@@ -21,8 +21,13 @@ param(
     [string]$DbUser           = 'dcdr_agent',
     [string]$DbName           = 'dcdr_agent',
     [string]$ReplUser         = 'repl',
-    [string]$ReplPassword     = 'repl_secret'
+    # 复制口令不再写死默认值: 从环境变量 REPL_PASSWORD 取(与 docker-compose.ha.yml 同口径注入 .env)
+    [string]$ReplPassword     = $env:REPL_PASSWORD
 )
+
+if ([string]::IsNullOrWhiteSpace($ReplPassword)) {
+    throw 'REPL_PASSWORD 未设置: 请先在环境变量/.env 中注入复制口令, 或用 -ReplPassword 显式传入'
+}
 
 # 不设 $ErrorActionPreference='Stop'：调用原生命令(docker)时，它写到 stderr 的任何输出
 # 都会让 PowerShell 抛 NativeCommandError（哪怕命令实际成功）。统一用 $LASTEXITCODE 判断。

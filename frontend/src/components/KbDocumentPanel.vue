@@ -76,6 +76,7 @@
 
 <script setup>
 import { computed, ref } from 'vue'
+import { fmtBytes } from '@/utils/format'
 import SkeletonState from './SkeletonState.vue'
 import ErrorState from './ErrorState.vue'
 import EmptyState from './EmptyState.vue'
@@ -126,10 +127,6 @@ function dotTone(s) {
   if (status === 'pending' || status === 'indexing') return 'is-warn'
   return ''
 }
-function fmtBytes(n) {
-  if (!n) return '0 B'
-  return n >= 1024 * 1024 ? (n / 1024 / 1024).toFixed(1) + ' MB' : Math.round(n / 1024) + ' KB'
-}
 </script>
 
 <style scoped>
@@ -160,7 +157,7 @@ function fmtBytes(n) {
   padding: 0 16px; background: var(--dcdr-surface-faint);
   border-bottom: 1px solid var(--dcdr-border);
 }
-.doc-head span { font-size: var(--dcdr-fs-2xs); letter-spacing: 0.02em; color: var(--dcdr-text-3); }
+.doc-head span { font-size: var(--dcdr-fs-2xs); letter-spacing: var(--dcdr-ls-snug); color: var(--dcdr-text-3); }
 .dh-name { flex: 1; }
 .dh-size { width: 150px; flex: none; text-align: right; }
 .dh-status { width: 88px; flex: none; }
@@ -181,7 +178,7 @@ function fmtBytes(n) {
 }
 .doc-status.st-indexing, .doc-status.st-pending { color: var(--dcdr-warning); }
 .doc-status.st-failed { color: var(--dcdr-danger); }
-.error-hint { color: var(--dcdr-danger); cursor: help; font-weight: 700; }
+.error-hint { color: var(--dcdr-danger); cursor: help; font-weight: var(--dcdr-fw-bold); }
 .doc-actions { width: 96px; flex: none; display: flex; gap: 4px; justify-content: flex-end; }
 .doc-action-btn {
   display: inline-flex; align-items: center; justify-content: center;

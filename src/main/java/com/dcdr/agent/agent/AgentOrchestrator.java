@@ -1471,6 +1471,9 @@ public class AgentOrchestrator {
             SessionDTO session = sessionManager.createSession("新对话", null, currentUserId);
             sessionId = session.getId();
             req.setSessionId(sessionId);
+        } else if (currentUserId != null && sessionManager.getSession(sessionId, currentUserId) == null) {
+            // 与对话主链路同一口径: 不属于当前用户的会话统一 404, 不把图消息写进他人会话
+            throw new BusinessException(404, "会话不存在", "SESSION_NOT_FOUND");
         }
         final String sessId = sessionId;
 
@@ -3449,7 +3452,7 @@ public class AgentOrchestrator {
 
         // 0. V2.3 自定义 Agent: 加载并应用 Agent 配置 (model/temperature/kb_ids/tools/systemPrompt)
         //    必须在路由前完成, 因 Agent.model 会覆盖 request.model 影响路由决策
-        AgentOverride agentOverride = applyAgentDefinition(request);
+        AgentOverride agentOverride = applyAgentDefinition(request, userId);
 
         // 1. 确保有会话
         String sessionId = request.getSessionId();
@@ -3457,6 +3460,11 @@ public class AgentOrchestrator {
             SessionDTO session = sessionManager.createSession("新对话", request.getModel(), userId);
             sessionId = session.getId();
             request.setSessionId(sessionId);
+        } else if (userId != null && sessionManager.getSession(sessionId, userId) == null) {
+            // 会话归属: 请求里带的 sessionId 若不属于当前用户(或不存在), 统一 404。
+            // 放在加载历史之前 —— 否则任意登录用户填他人 sessionId 即可借其全部对话历史作答并写入该会话。
+            // userId 为 null 是认证关闭的 V2.1 兼容模式, 无归属可验, 放行。
+            throw new BusinessException(404, "会话不存在", "SESSION_NOT_FOUND");
         }
         final String sessId = sessionId;
 
@@ -3474,7 +3482,8 @@ public class AgentOrchestrator {
         //     后续轮次即使调用方没再传, 也能继承本会话的选择 —— 用户的心智是"这个会话用这些库",
         //     而不是"我这句话要不要查资料"。显式选择 = 强意图 → 走强制检索;
         //     Agent 绑定/平台级库仍是隐式(保持 Agentic, 模型自主决定查不查)。
-        List<String> explicitKbIds = sessionManager.resolveKnowledgeBases(sessId, requestedKbIds);
+        List<String> explicitKbIds = filterKbIdsByOwnership(
+                sessionManager.resolveKnowledgeBases(sessId, requestedKbIds), userId);
 
         // 2. 加载记忆 + 组装发给模型的上下文(V3.4: 策略化)
         //    load(): 全量历史(落库与前端展示口径); 具体"发什么"由 ContextStrategy 决定 ——
@@ -3858,10 +3867,23 @@ public class AgentOrchestrator {
      */
     private record AgentOverride(String systemPrompt, List<String> allowedTools) {}
 
-    private AgentOverride applyAgentDefinition(ChatRequest request) {
+    private AgentOverride applyAgentDefinition(ChatRequest request, String userId) {
         if (request.getAgentId() == null || request.getAgentId().isBlank()) return null;
+        AgentDefinitionEntity agent;
         try {
-            AgentDefinitionEntity agent = agentDefinitionService.loadEntity(request.getAgentId());
+            agent = agentDefinitionService.loadEntity(request.getAgentId());
+        } catch (Exception e) {
+            log.warn("加载 Agent 定义失败 agentId={}, 忽略 Agent 配置: {}", request.getAgentId(), e.getMessage());
+            return null;
+        }
+        // 可见性: 与 AgentOwnershipProvider 同口径(本人/公开/模板)。越权统一 404 且不被下面的兜底 catch 吞掉 ——
+        // 否则填他人私有 agentId 就能借其 systemPrompt/模型档位服务自己。userId 为 null = 认证关闭兼容模式, 放行。
+        // 注: 不含 admin 旁路(编排层拿不到角色, 本类刻意不查库取角色); 管理员用他人私有 Agent 时请先克隆到自己名下。
+        if (userId != null && !userId.equals(agent.getUserId())
+                && !agent.isPublic() && !agent.isTemplate()) {
+            throw new BusinessException(404, "Agent 不存在", "AGENT_NOT_FOUND");
+        }
+        try {
             // 1. model override (Agent 配置的模型优先于请求模型; 调用方锁定模型时除外 —— 定时任务场景)
             if (!Boolean.TRUE.equals(request.getModelLocked())
                     && agent.getModel() != null && !agent.getModel().isBlank()) {
@@ -3872,7 +3894,8 @@ public class AgentOrchestrator {
                 request.setTemperature(agent.getTemperature().doubleValue());
             }
             // 3. kb_ids merge (Agent 关联的知识库 + 用户选的知识库, 去重合并)
-            List<String> agentKbIds = parseStrList(agent.getKbIds());
+            //    Agent 绑定的库只并入当前用户有权读的: 公开 Agent 绑的创建者私有库不会因此被他人借道检索
+            List<String> agentKbIds = filterKbIdsByOwnership(parseStrList(agent.getKbIds()), userId);
             if (!agentKbIds.isEmpty()) {
                 List<String> merged = new ArrayList<>(agentKbIds);
                 if (request.getKnowledgeBaseIds() != null) {
@@ -3891,6 +3914,27 @@ public class AgentOrchestrator {
             log.warn("加载 Agent 定义失败 agentId={}, 忽略 Agent 配置: {}", request.getAgentId(), e.getMessage());
             return null;
         }
+    }
+
+    /**
+     * 只保留当前用户有权读的知识库 ID(本人库或非 USER 可见性的库)。
+     * <p>拦两条借道: 会话存量挂载里被写入的他人私有库、公开 Agent 绑定的创建者私有库。
+     * 查不到的库(已被删)同样剔除。userId 为 null(认证关闭兼容)时原样放行, 与 3678 行的匿名口径一致。
+     */
+    private List<String> filterKbIdsByOwnership(List<String> kbIds, String userId) {
+        if (kbIds == null || kbIds.isEmpty() || userId == null) {
+            return kbIds == null ? List.of() : kbIds;
+        }
+        List<String> kept = new ArrayList<>(kbIds.size());
+        for (String kbId : kbIds) {
+            var kb = kbRepository.findById(kbId).orElse(null);
+            if (kb != null && (userId.equals(kb.getUserId()) || !"USER".equals(kb.getVisibility()))) {
+                kept.add(kbId);
+            } else {
+                log.warn("剔除无权访问的知识库引用: kbId={}, userId={}", kbId, userId);
+            }
+        }
+        return kept;
     }
 
     /** 反序列化 JSON 数组字符串为 List<String> */

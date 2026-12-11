@@ -265,9 +265,9 @@ watch(days, () => {
 }
 
 .rh-card { border-radius: 10px; }
-.card-title { font-weight: 600; color: var(--dcdr-text-1); }
+.card-title { font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-text-1); }
 .card-hint { margin-left: 12px; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); }
 .rh-chart { height: 300px; }
 .rh-empty { text-align: center; color: var(--dcdr-text-3); padding: 40px 0; }
-.cell-warn { color: var(--dcdr-danger); font-weight: 500; }
+.cell-warn { color: var(--dcdr-danger); font-weight: var(--dcdr-fw-medium); }
 </style>

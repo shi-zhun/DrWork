@@ -378,6 +378,10 @@ public class WorkflowEngine {
                                                            String triggerType, String userId) {
         // F-39 配额检查: 用户级日/月 token 限额, 超额拒绝执行
         costTracker.checkUserQuota(userId);
+        // 归属校验(与 get/clone 同口径, 越权统一 404): 此前 execute 是唯一漏检的入口,
+        // 任意登录用户填他人私有 workflowId 即可借其定义(提示词/绑定库/工具步)执行并拿到输出。
+        // Webhook/定时任务等内部触发同样以资源主人 userId 调用, 校验天然通过; 模板走 publicRead 可直接执行。
+        ownershipGuard.check(ResourceType.WORKFLOW, workflowId, userId, false, false);
         WorkflowDefinitionEntity wf = workflowRepository.findById(workflowId)
                 .orElseThrow(() -> new BusinessException(404, "工作流不存在: " + workflowId, "WORKFLOW_NOT_FOUND"));
         List<WorkflowDtos.WorkflowStep> steps = parseSteps(wf.getStepsJson());

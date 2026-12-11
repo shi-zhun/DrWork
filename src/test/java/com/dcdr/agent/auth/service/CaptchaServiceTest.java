@@ -117,10 +117,11 @@ class CaptchaServiceTest {
     void teleportTrajectoryRejected() throws Exception {
         CaptchaService svc = service();
         Issued issue = issued(svc);
-        // 落点对但轨迹一步瞬移: 伪造提交的典型形态
+        // 落点对但轨迹中途大幅回跳(瞬移伪造的典型形态): 回退 30px 超过允许的 3px 手抖,
+        // 与 targetX 取值无关地必然触发(旧写法一步跳到 targetX, 当 targetX<=80 时步长不超限会放行)
         List<AuthDtos.SliderPoint> points = List.of(
-                point(0, 0), point(0, 10), point(issue.targetX(), 20),
-                point(issue.targetX(), 900), point(issue.targetX(), 1200));
+                point(0, 0), point(issue.targetX() / 2, 100), point(issue.targetX(), 200),
+                point(Math.max(0, issue.targetX() - 30), 300), point(issue.targetX(), 1200));
         BusinessException e = assertThrows(BusinessException.class, () ->
                 svc.verify(issue.captchaId(), issue.targetX(),
                         solvePow(issue.powPrefix(), issue.difficulty()), 1200L, points));

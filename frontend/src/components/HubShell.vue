@@ -74,9 +74,9 @@ function focusSibling(step) {
   align-items: center;
   gap: 6px;
   padding: 7px 24px;
+  /* 常驻页签条用实色底(同 AppHeader 的取舍, 清单 R4) */
   background: var(--dcdr-header-bg);
   border-bottom: 1px solid var(--dcdr-border);
-  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
 }
 /* 字号与选中态都对齐 styles/element.css 的 .el-tabs__item:
    运维区顶上是这排二级页签、页内还有一层 el-tabs, 两处字形不同肉眼很明显。
@@ -102,9 +102,4 @@ function focusSibling(step) {
 /* 子页要在这里"填满并自己滚": overflow:hidden + min-height:0 缺一个, 长列表就会把外层撑开 */
 .hub-body { flex: 1; display: flex; overflow: hidden; min-height: 0; min-width: 0; }
 
-/* 窄屏 / 减少透明度时 base.css 会全局关掉 backdrop-filter(见第 2 项), 而 --dcdr-header-bg
-   深色下只有 3% 白 —— 补实色底, 否则下面的内容会贴着页签文字后面滚过去 */
-@media (max-width: 768px) {
-  .hub-nav { background: var(--dcdr-surface); }
-}
 </style>

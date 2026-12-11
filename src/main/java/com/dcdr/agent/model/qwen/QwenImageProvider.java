@@ -41,10 +41,8 @@ public class QwenImageProvider implements ImageModelProvider {
     private final String model;
 
     public QwenImageProvider(String baseUrl, String apiKey, String model, String name) {
-        this.webClient = WebClient.builder().baseUrl(baseUrl)
-                .defaultHeader("Authorization", "Bearer " + apiKey)
-                .defaultHeader("Content-Type", "application/json")
-                .build();
+        this.webClient = com.dcdr.agent.common.util.WebClientFactory.build(baseUrl, null,
+                java.util.Map.of("Authorization", "Bearer " + apiKey, "Content-Type", "application/json"));
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("图片模型未配置: agent.models.image 条目缺少 name");
         }

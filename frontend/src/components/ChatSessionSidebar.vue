@@ -75,8 +75,12 @@
         <template v-else>
           <div class="session-main">
             <span class="session-title" :title="s.title">{{ s.title }}</span>
-            <span v-if="s.lastMessagePreview" class="session-preview" :title="s.lastMessagePreview">{{ s.lastMessagePreview }}</span>
-            <span class="session-time">{{ sessionTime(s.updatedAt || s.createdAt) }}</span>
+            <!-- 预览与时间同一行: 时间本来就和上面的日期分组同源(分了组还单独占一行是重复信息),
+                 并到行尾对齐后条目矮一行, 扫视时先读标题、再读预览, 时间只作锚点 -->
+            <span class="session-subrow">
+              <span v-if="s.lastMessagePreview" class="session-preview" :title="s.lastMessagePreview">{{ s.lastMessagePreview }}</span>
+              <span class="session-time">{{ sessionTime(s.updatedAt || s.createdAt) }}</span>
+            </span>
           </div>
           <!-- 操作按钮收进绝对定位的浮层：它们在正常流里会固定吃掉 ~80px 宽度，
                侧边栏只有 150px 左右，标题因此被压成"生产级回..."。悬停才浮出，
@@ -325,13 +329,14 @@ function exportSession(s, format) {
 </script>
 
 <style scoped>
-.sidebar { width: 264px; flex: none; contain: layout; background: var(--dcdr-surface-glass); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-right: 1px solid var(--dcdr-border); display: flex; flex-direction: column; transition: width 0.25s ease; }
+/* 常驻侧栏用实色底不用毛玻璃(清单 R4): 它贴着消息滚动区常年存在, blur 每帧重算 */
+.sidebar { width: 264px; flex: none; contain: layout; background: var(--dcdr-surface); border-right: 1px solid var(--dcdr-border); display: flex; flex-direction: column; transition: width 0.25s ease; }
 /* 侧栏内容固定宽度: 折叠过程中只裁切, 不再每帧把会话标题重新折行 */
 .sidebar > * { min-width: 264px; }
 .sidebar.collapsed { width: 0; min-width: 0; border-right: none; overflow: hidden; }
 .sidebar-header { display: flex; align-items: center; gap: 8px; padding: 14px 12px 6px; }
 /* 侧栏标题要压过列表: 比条目大一档, 字号与全站页头标准对齐 */
-.sidebar-title { font-size: var(--dcdr-fs-lg); font-weight: 600; line-height: 1.3; color: var(--dcdr-text-1); letter-spacing: 0.2px; }
+.sidebar-title { font-size: var(--dcdr-fs-lg); font-weight: var(--dcdr-fw-semibold); line-height: 1.3; color: var(--dcdr-text-1); letter-spacing: var(--dcdr-ls-snug); }
 /* 会话数: 只在有会话时出现, 用小圆角 pill —— 它是"这里还有多少东西"的量感, 不是标题的一部分 */
 .sidebar-count { font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-xs); line-height: 18px; padding: 0 6px; border-radius: 9px; color: var(--dcdr-text-3); background: var(--dcdr-hover); }
 .sidebar-header .collapse-btn { margin-left: auto; }
@@ -343,7 +348,7 @@ function exportSession(s, format) {
 .sidebar-expand { position: absolute; left: 0; top: 14px; z-index: 50; width: 26px; height: 36px; border: none; border-radius: 0 8px 8px 0; background: var(--dcdr-accent); color: #fff; cursor: pointer; font-size: var(--dcdr-fs-lg); box-shadow: 2px 0 8px rgba(0,0,0,0.15); }
 .sidebar-expand:hover { filter: brightness(1.08); }
 
-.new-btn { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 36px; color: var(--dcdr-accent-soft); font-size: var(--dcdr-fs-sm); font-weight: 500; cursor: pointer; border-radius: var(--dcdr-radius-inner); border: 1px solid var(--dcdr-accent-line); background: var(--dcdr-accent-wash); transition: background 0.2s ease, border-color 0.2s ease; }
+.new-btn { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 36px; color: var(--dcdr-accent-soft); font-size: var(--dcdr-fs-sm); font-weight: var(--dcdr-fw-medium); cursor: pointer; border-radius: var(--dcdr-radius-inner); border: 1px solid var(--dcdr-accent-line); background: var(--dcdr-accent-wash); transition: background 0.2s ease, border-color 0.2s ease; }
 .new-btn:hover { background: var(--dcdr-active); border-color: var(--dcdr-accent); }
 .new-icon { width: 14px; height: 14px; flex: none; }
 /* 搜索框: label 包 input, 点图标也能聚焦; focus-within 才亮边框, 平时保持安静 */
@@ -354,11 +359,11 @@ function exportSession(s, format) {
 .session-search input::placeholder { color: var(--dcdr-text-3); }
 .search-clear { flex: none; width: 16px; height: 16px; padding: 0; border: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: var(--dcdr-fs-xs); line-height: 1; cursor: pointer; color: var(--dcdr-text-2); background: var(--dcdr-hover); }
 .search-clear:hover { color: var(--dcdr-text-1); }
-/* 分组标签: 不用等宽字体 —— 中文走等宽会混排, 小字看着不齐。
-   它是"容器层"的标签, 不是条目标题: 字号退到元信息档, 靠字重 500 + 字距撑出 label 感。
+/* 分组标签: 它是列表的层级锚点, 不能比条目还弱 —— 原来 fs-2xs + text-3 时扫过去等于没有,
+   分组形同虚设。提到 xs/600/text-2 并拉开字距, 仍小于条目标题, 但能被读成"一段从哪开始"。
    留白是三段递进关系 —— 上一条→标签 28px > 条目之间 22px > 标签→组内首条 16px,
    标签因此紧贴自己那一组, 不会被读成前一组的尾巴。 */
-.session-group { padding: 16px 8px 6px; font-size: var(--dcdr-fs-2xs); font-weight: 500; letter-spacing: 0.06em; color: var(--dcdr-text-3); }
+.session-group { padding: 16px 8px 6px; font-size: var(--dcdr-fs-xs); font-weight: var(--dcdr-fw-semibold); letter-spacing: var(--dcdr-ls-wide); color: var(--dcdr-text-2); }
 .session-group:first-child { padding-top: 2px; }
 
 /* ===== 空间组头（agent）=====
@@ -373,9 +378,10 @@ function exportSession(s, format) {
 .ws-group-toggle {
   flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px;
   border: none; background: transparent; cursor: pointer; padding: 0;
-  color: var(--dcdr-text-2); font-size: var(--dcdr-fs-sm); font-weight: 600; line-height: 1.4; text-align: left;
+  /* 组名是容器层标题, 默认就要压过组内条目标题的视觉重量(条目标题是不加粗的 text-1)——
+     原来组名是 text-2, 容器反比内容暗一截, 读起来是条目挂在一个弱标签下 */
+  color: var(--dcdr-text-1); font-size: var(--dcdr-fs-sm); font-weight: var(--dcdr-fw-semibold); line-height: 1.4; text-align: left;
 }
-.ws-group-toggle:hover { color: var(--dcdr-text-1); }
 .ws-caret { width: 12px; height: 12px; flex: none; color: var(--dcdr-text-3); transition: transform 0.15s ease; }
 .ws-group-head.collapsed .ws-caret { transform: rotate(-90deg); }
 .ws-group-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -391,31 +397,36 @@ function exportSession(s, format) {
   display: inline-flex; align-items: center; justify-content: center; padding: 0;
 }
 .ws-group-act:hover { color: var(--dcdr-accent); background: var(--dcdr-accent-wash); }
-/* 组内条目左缩进 10px: 组头是"容器名", 会话是容器里的东西 —— 零缩进时两者读起来是同级。
-   留白提示与条目文字起点对齐(10 + 12 = 22px 相对列表内容区, 再叠 10px 缩进) */
-.session-list.is-agent .session-item { margin-left: 10px; }
-.ws-group-empty { padding: 2px 6px 8px 32px; font-size: var(--dcdr-fs-sm); line-height: 1.6; color: var(--dcdr-text-3); }
+/* 组内条目左缩进 14px: 组头是"容器名", 会话是容器里的东西 —— 零缩进时两者读起来是同级。
+   留白提示与条目文字起点对齐(列表内容区内: 缩进 14 + 条目内边距 12 = 26px) */
+.session-list.is-agent .session-item { margin-left: 14px; }
+.ws-group-empty { padding: 2px 6px 8px 26px; font-size: var(--dcdr-fs-sm); line-height: 1.6; color: var(--dcdr-text-3); }
 .session-empty { padding: 18px 10px; text-align: center; font-size: var(--dcdr-fs-xs); line-height: 1.7; color: var(--dcdr-text-3); }
 .session-list { flex: 1; overflow-y: auto; padding: 12px 10px; }
 .session-list::-webkit-scrollbar { width: 4px; }
-.session-list::-webkit-scrollbar-thumb { background: var(--dcdr-bg); border-radius: 4px; }
+.session-list::-webkit-scrollbar-thumb { background: var(--dcdr-border-strong); border-radius: 4px; }
 /* 条目是"内容层": 组内密度高于组间留白, 一屏能多放一条。
-   border 常驻透明色: 选中时只换颜色, 不再因为多出 1px 边框把文字挤位移 */
+   border 常驻透明: 它只占位防选中时挤位移(选中改走左侧指示条, 见下), 不承担视觉提示 */
 .session-item { padding: 10px 12px; border: 1px solid transparent; border-radius: 10px; cursor: pointer; margin-bottom: 2px; display: flex; align-items: center; gap: 8px; transition: 0.2s ease; transition-property: var(--dcdr-transition-props); position: relative; }
 .session-item:hover { background: var(--dcdr-bg-subtle); }
-.session-item.active { background: var(--dcdr-accent-wash); color: var(--dcdr-text-1); font-weight: 500; border-color: var(--dcdr-accent-line); }
+/* 选中态: 淡底 + 左侧 2px 指示条 + 标题加粗。原来是整圈 accent 描边, 和「新建对话」的强调描边同语言,
+   满屏两个亮框分不清哪个是"当前会话"哪个是"主操作" */
+.session-item.active { background: var(--dcdr-accent-wash); box-shadow: inset 2px 0 0 var(--dcdr-accent); }
+.session-item.active .session-title { font-weight: var(--dcdr-fw-semibold); }
 /* 标题最多两行：侧边栏只有 ~150px，操作按钮若在正常流里会固定吃掉 ~120px，
    长标题（如"生产级回归-会话A（改名）"）就会退化成"生产级回..."。 */
 .session-title { font-size: var(--dcdr-fs-sm); width: 100%; min-width: 0; line-height: 1.4; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
-/* 标题下方的时间：让"最近说过什么"和"什么时候说的"在同一组里，扫视时不用回到分组标题 */
+/* 预览+时间同行(见模板注释): 预览吃满剩余宽度省略, 时间靠右只作锚点 */
 .session-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.session-preview { color: var(--dcdr-text-3); font-size: var(--dcdr-fs-2xs); line-height: 1.45; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.session-time { color: var(--dcdr-text-3); font-size: var(--dcdr-fs-2xs); font-weight: 400; font-variant-numeric: tabular-nums; }
+.session-subrow { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.session-preview { flex: 1; min-width: 0; color: var(--dcdr-text-3); font-size: var(--dcdr-fs-2xs); line-height: 1.45; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.session-time { flex: none; color: var(--dcdr-text-3); font-size: var(--dcdr-fs-2xs); font-weight: var(--dcdr-fw-regular); font-variant-numeric: tabular-nums; }
 /* 操作按钮：悬停才浮出，绝对定位不参与布局（见模板注释）。
    注意 pointer-events 的用法：容器**始终**不吃事件，只有悬停时按钮本身吃事件，
    否则浮层会盖住标题右半边，点标题切会话就会点不动（实测 Playwright 报 intercepts pointer events）。 */
-.session-actions { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 2px; padding-left: 8px; border-radius: 8px; background: var(--dcdr-bg-subtle); opacity: 0; pointer-events: none; transition: opacity 0.16s ease; }
-.session-item.active .session-actions { background: var(--dcdr-accent-wash); }
+/* 浮层底色用渐隐而非实色块: 左缘从透明渐入, 盖住文字时不留一条硬切边(与 ReasoningBlock 预览行同一取舍) */
+.session-actions { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 2px; padding-left: 24px; border-radius: 8px; background: linear-gradient(90deg, transparent, var(--dcdr-bg-subtle) 24px); opacity: 0; pointer-events: none; transition: opacity 0.16s ease; }
+.session-item.active .session-actions { background: linear-gradient(90deg, transparent, var(--dcdr-accent-wash) 24px); }
 .session-item:hover .session-actions { opacity: 1; }
 .session-item:hover .session-actions button,
 .session-item:hover .session-actions .export-dropdown { pointer-events: auto; }

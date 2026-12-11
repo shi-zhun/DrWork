@@ -54,10 +54,8 @@ public class KlingVideoProvider implements VideoModelProvider {
         // authScheme=raw 时部分中转平台要求 "Authorization: <key>"(不带 Bearer 前缀)
         // authScheme=bearer(默认) 时 "Authorization: Bearer <key>"
         String authHeader = "raw".equalsIgnoreCase(authScheme) ? apiKey : "Bearer " + apiKey;
-        this.webClient = WebClient.builder().baseUrl(baseUrl)
-                .defaultHeader("Authorization", authHeader)
-                .defaultHeader("Content-Type", "application/json")
-                .build();
+        this.webClient = com.dcdr.agent.common.util.WebClientFactory.build(baseUrl, null,
+                java.util.Map.of("Authorization", authHeader, "Content-Type", "application/json"));
         this.model = model;
         this.name = name;
     }

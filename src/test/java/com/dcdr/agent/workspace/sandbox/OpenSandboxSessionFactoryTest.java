@@ -4,8 +4,10 @@ import com.alibaba.opensandbox.sandbox.domain.models.sandboxes.Volume;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * 容器后端 SDK 适配的<b>纯函数部分</b>(V4.0 批 5④)。
@@ -38,6 +40,17 @@ class OpenSandboxSessionFactoryTest {
         assertEquals("a\nb\n", OpenSandboxSessionFactory.toShellScript("a\r\nb"));
         assertEquals("echo hi\n", OpenSandboxSessionFactory.toShellScript("echo hi"));
         assertEquals("\n", OpenSandboxSessionFactory.toShellScript(null));
+    }
+
+    @Test
+    @DisplayName("运行用户解析: uid:gid / 单 uid / 空与非法回退默认用户")
+    void parsesRunAsUser() {
+        assertArrayEquals(new int[]{65534, 65534}, OpenSandboxSessionFactory.parseRunAsUser("65534:65534"));
+        assertArrayEquals(new int[]{1000, 1000}, OpenSandboxSessionFactory.parseRunAsUser("1000"));
+        assertArrayEquals(new int[]{1000, 100}, OpenSandboxSessionFactory.parseRunAsUser(" 1000:100 "));
+        assertNull(OpenSandboxSessionFactory.parseRunAsUser(""));
+        assertNull(OpenSandboxSessionFactory.parseRunAsUser(null));
+        assertNull(OpenSandboxSessionFactory.parseRunAsUser("nobody"), "格式非法不能静默当成某个 uid");
     }
 
     @Test

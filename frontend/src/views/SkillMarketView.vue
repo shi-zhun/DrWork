@@ -135,7 +135,7 @@
                之前只有详情弹窗里有链接, 用户得先点开详情才知道往哪去 —— 这里补的是那条路 -->
           <a
             v-if="s.sourceUrl"
-            :href="s.sourceUrl"
+            :href="safeHttpUrl(s.sourceUrl)"
             target="_blank"
             rel="noopener"
             class="card-src"
@@ -201,7 +201,7 @@
             </el-table-column>
             <el-table-column label="报告">
               <template #default="{ row }">
-                <a v-if="row.reportUrl" :href="row.reportUrl" target="_blank" rel="noopener">查看报告</a>
+                <a v-if="row.reportUrl" :href="safeHttpUrl(row.reportUrl)" target="_blank" rel="noopener">查看报告</a>
                 <span v-else class="muted">—</span>
               </template>
             </el-table-column>
@@ -238,7 +238,7 @@
         />
         <div v-if="detail.sourceUrl" class="src-link">
           来源页：
-          <a :href="detail.sourceUrl" target="_blank" rel="noopener">{{ detail.sourceUrl }}</a>
+          <a v-if="safeHttpUrl(detail.sourceUrl)" :href="safeHttpUrl(detail.sourceUrl)" target="_blank" rel="noopener">{{ detail.sourceUrl }}</a>
         </div>
       </div>
 
@@ -297,6 +297,7 @@ import SkeletonState from '@/components/SkeletonState.vue'
 import { useLoadError } from '@/composables/useLoadError'
 import EmptyState from '@/components/EmptyState.vue'
 import { fmtCompact, fmtDateTime } from '@/utils/format'
+import { safeHttpUrl } from '@/utils/url'
 
 const emit = defineEmits(['go-manage'])
 
@@ -490,7 +491,7 @@ onMounted(async () => {
 .sub { margin: 0; color: var(--dcdr-text-3); font-size: var(--dcdr-fs-sm); line-height: 1.6; max-width: 760px; }
 
 .cfg-card { background: var(--dcdr-surface); border-radius: 8px; padding: 16px 18px; margin-top: 12px; }
-.cfg-title { font-weight: 500; margin-bottom: 8px; }
+.cfg-title { font-weight: var(--dcdr-fw-medium); margin-bottom: 8px; }
 .cfg-code { background: var(--dcdr-bg-subtle); border-radius: 6px; padding: 12px; font-size: var(--dcdr-fs-xs); line-height: 1.8; margin: 0 0 8px; overflow-x: auto; }
 .hint { color: var(--dcdr-text-3); font-size: var(--dcdr-fs-xs); line-height: 1.6; }
 .hint.inline { margin-left: 10px; }
@@ -510,10 +511,10 @@ onMounted(async () => {
 .card:hover { box-shadow: 0 4px 16px rgba(0, 0, 0, 0.07); transform: translateY(-1px); }
 .card-head { display: flex; gap: 10px; align-items: flex-start; }
 .icon { width: 36px; height: 36px; border-radius: 8px; object-fit: cover; flex-shrink: 0; }
-.icon-ph { background: linear-gradient(135deg, var(--dcdr-accent) 0%, var(--dcdr-accent-2) 100%); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 600; }
+.icon-ph { background: linear-gradient(135deg, var(--dcdr-accent) 0%, var(--dcdr-accent-2) 100%); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: var(--dcdr-fw-semibold); }
 .head-main { min-width: 0; flex: 1; }
 .title-row { display: flex; align-items: center; gap: 6px; }
-.title { font-weight: 600; font-size: var(--dcdr-fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.title { font-weight: var(--dcdr-fw-semibold); font-size: var(--dcdr-fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sub-row { display: flex; align-items: center; gap: 6px; margin-top: 3px; }
 .publisher { color: var(--dcdr-text-3); font-size: var(--dcdr-fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 140px; }
 .verified { color: #00b42a; margin-left: 2px; }
@@ -527,13 +528,13 @@ onMounted(async () => {
 .muted { color: var(--dcdr-text-3); font-size: var(--dcdr-fs-sm); }
 
 .d-top { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
-.d-id { font-family: ui-monospace, Consolas, monospace; color: var(--dcdr-text-2); font-size: var(--dcdr-fs-sm); }
+.d-id { font-family: var(--dcdr-font-mono); color: var(--dcdr-text-2); font-size: var(--dcdr-fs-sm); }
 .d-summary { color: var(--dcdr-text-2); font-size: var(--dcdr-fs-sm); line-height: 1.7; margin: 0 0 10px; }
 .d-stats { display: flex; gap: 16px; color: var(--dcdr-text-3); font-size: var(--dcdr-fs-xs); margin-bottom: 14px; flex-wrap: wrap; }
 .d-section { margin-bottom: 14px; }
-.d-title { font-weight: 500; font-size: var(--dcdr-fs-sm); margin-bottom: 8px; }
+.d-title { font-weight: var(--dcdr-fw-medium); font-size: var(--dcdr-fs-sm); margin-bottom: 8px; }
 .src-link { margin-top: 8px; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); word-break: break-all; }
 
-.ins-target { font-weight: 600; font-size: var(--dcdr-fs-md); margin-bottom: 8px; }
+.ins-target { font-weight: var(--dcdr-fw-semibold); font-size: var(--dcdr-fs-md); margin-bottom: 8px; }
 .ins-desc { color: var(--dcdr-text-2); font-size: var(--dcdr-fs-sm); line-height: 1.7; margin: 0 0 12px; }
 </style>

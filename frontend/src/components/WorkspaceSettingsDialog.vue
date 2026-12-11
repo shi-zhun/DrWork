@@ -253,7 +253,7 @@ async function remove() {
 .ws-close:hover { color: var(--dcdr-text-1); }
 
 .ws-head { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
-.ws-head-name { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-1); font-weight: 600; }
+.ws-head-name { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-1); font-weight: var(--dcdr-fw-semibold); }
 .ws-head-path { margin-top: 4px; font-size: var(--dcdr-fs-xs); line-height: 1.5; color: var(--dcdr-text-3); word-break: break-all; }
 .ws-level {
   padding: 1px 7px; border-radius: var(--dcdr-radius-pill); font-size: var(--dcdr-fs-2xs);

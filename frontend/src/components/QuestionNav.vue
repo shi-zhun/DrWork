@@ -119,7 +119,7 @@ onUnmounted(() => { if (closeTimer) clearTimeout(closeTimer) })
 .qnav-toggle.on { opacity: 1; color: var(--dcdr-accent); border-color: var(--dcdr-accent-line); background: var(--dcdr-accent-wash); }
 .qnav-toggle svg { width: 14px; height: 14px; }
 
-/* 浮层: 玻璃底 + 描边, 盖在正文上也要读得清 */
+/* 浮层: 实色底 + 描边 + 阴影, 盖在正文上也要读得清(不用毛玻璃, 常驻浮层不做模糊) */
 .qnav {
   position: absolute;
   right: 34px;
@@ -129,8 +129,7 @@ onUnmounted(() => { if (closeTimer) clearTimeout(closeTimer) })
   max-height: 60vh;
   overflow-y: auto;
   padding: 10px 10px 10px 8px;
-  background: var(--dcdr-surface-glass);
-  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+  background: var(--dcdr-surface);
   border: 1px solid var(--dcdr-border);
   border-radius: 12px;
   box-shadow: var(--dcdr-shadow-card);
@@ -158,7 +157,7 @@ onUnmounted(() => { if (closeTimer) clearTimeout(closeTimer) })
   transition: color 0.15s ease, border-color 0.15s ease;
 }
 .qnav-item:hover { color: var(--dcdr-text-1); border-left-color: var(--dcdr-border-strong); }
-.qnav-item.active { color: var(--dcdr-text-1); font-weight: 500; border-left-color: var(--dcdr-accent); }
+.qnav-item.active { color: var(--dcdr-text-1); font-weight: var(--dcdr-fw-medium); border-left-color: var(--dcdr-accent); }
 
 .qnav-enter-active, .qnav-leave-active { transition: opacity 0.15s ease, transform 0.15s ease; }
 .qnav-enter-from, .qnav-leave-to { opacity: 0; transform: translateY(-50%) translateX(8px); }

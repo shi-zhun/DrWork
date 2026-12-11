@@ -142,9 +142,9 @@ docker compose up -d
 
 编辑根目录 `docker-compose.yml`：
 
-- **改密码**：同时修改 `POSTGRES_PASSWORD` 与 `application.yml` 的 `spring.datasource.password`
+- **改密码**：口令只存根目录 `.env` 的 `DB_PASSWORD`（compose 的 `POSTGRES_PASSWORD` 与 `application.yml` 的数据源共用该变量，均为必填、无默认值）；已有数据卷改口令需再进容器 `ALTER USER … PASSWORD …` 同步（卷内口令只在首次 initdb 时生效）
 - **改库名**：修改 `POSTGRES_DB`，并同步 `application.yml` 的 URL
-- **仅本机访问**：端口映射 `"5432:5432"` 已限定本机；如需局域网访问保持不变即可
+- **仅本机访问**：端口映射已限定为 `"127.0.0.1:5432:5432"` 只绑宿主环回，不要放宽到全网卡
 - **修改 schema**：编辑 `docs/sql/` 下对应版本的脚本后执行 `docker compose down -v && docker compose up -d` 重新建库（initdb 只在数据卷为空时执行）
 
 ---

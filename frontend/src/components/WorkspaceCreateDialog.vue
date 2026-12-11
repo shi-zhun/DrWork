@@ -264,7 +264,7 @@ watch(() => props.visible, (v) => {
 .ws-primary {
   height: 30px; padding: 0 14px; border-radius: 6px; border: none;
   background-image: var(--dcdr-accent-grad); color: var(--dcdr-text-inverse);
-  font-size: var(--dcdr-fs-xs); font-weight: 600; cursor: pointer;
+  font-size: var(--dcdr-fs-xs); font-weight: var(--dcdr-fw-semibold); cursor: pointer;
 }
 .ws-primary:disabled { opacity: .6; cursor: default; }
 .ws-ghost {

@@ -6,6 +6,8 @@ import com.dcdr.agent.auth.dto.AuthDtos;
 import com.dcdr.agent.auth.jwt.JwtUtil;
 import com.dcdr.agent.auth.service.AuthService;
 import com.dcdr.agent.auth.service.CaptchaService;
+import com.dcdr.agent.auth.service.RegisterRateLimiter;
+import com.dcdr.agent.common.exception.BusinessException;
 import com.dcdr.agent.common.Result;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -41,12 +43,33 @@ public class AuthController {
 
     private final AuthService authService;
     private final CaptchaService captchaService;
+    private final RegisterRateLimiter registerRateLimiter;
+    private final com.dcdr.agent.auth.config.AuthProperties authProperties;
     private final JwtUtil jwtUtil;
     private final GuestProperties guestProperties;
 
-    @Operation(summary = "获取注册验证码", description = "匿名; 返回图片 data URI 与一次性 captchaId, 有效期内注册时带回校验")
+    /**
+     * 限频/锁定用的客户端 IP: 只取 TCP 对端地址。
+     * <p>不信 X-Forwarded-For: 直连暴露时该头可由客户端任意伪造(轮换即绕过一切按 IP 的计数);
+     * 反代部署时这里会是代理 IP —— 宁可把阈值按全局语义调, 也不让伪造头成为绕过口。
+     */
+    private static String clientIpOf(ServerWebExchange exchange) {
+        var remote = exchange.getRequest().getRemoteAddress();
+        return remote == null || remote.getAddress() == null
+                ? null : remote.getAddress().getHostAddress();
+    }
+
+    @Operation(summary = "获取注册验证码", description = "匿名; 返回滑块题面与一次性 captchaId, 有效期内注册时带回校验")
     @GetMapping("/captcha")
-    public Result<AuthDtos.CaptchaResponse> captcha() {
+    public Result<AuthDtos.CaptchaResponse> captcha(ServerWebExchange exchange) {
+        // 签发限频: 匿名接口无限签发等于给解题农场免费预热题库(每题还吃一张图的算力)
+        if (captchaService.isEnabled()) {
+            int max = authProperties.getCaptcha().getMaxIssuesPerHour();
+            if (!registerRateLimiter.tryAcquireKey("captcha:" + clientIpOf(exchange),
+                    max, java.time.Duration.ofHours(1))) {
+                throw new BusinessException(429, "验证码获取过于频繁, 请稍后再试", "CAPTCHA_RATE_LIMITED");
+            }
+        }
         return Result.success(captchaService.issue());
     }
 
@@ -56,11 +79,7 @@ public class AuthController {
     @PostMapping("/register")
     public Result<AuthDtos.AuthResponse> register(@Valid @RequestBody AuthDtos.RegisterRequest req,
                                                   ServerWebExchange exchange) {
-        // 限频用的 IP 取 TCP 对端地址; 反代部署时这里会是代理 IP —— 宁可把阈值调到全局语义,
-        // 也不信可伪造的 X-Forwarded-For(直连暴露时伪造头就能绕过限频)
-        String clientIp = exchange.getRequest().getRemoteAddress() == null
-                ? null : exchange.getRequest().getRemoteAddress().getAddress().getHostAddress();
-        return Result.success(authService.register(req, clientIp));
+        return Result.success(authService.register(req, clientIpOf(exchange)));
     }
 
     @Operation(summary = "用户登录", description = "返回 Access/Refresh Token; 连续失败 5 次锁定 30 分钟")
@@ -68,8 +87,9 @@ public class AuthController {
     @ApiResponse(responseCode = "401", description = "用户名或密码错误")
     @ApiResponse(responseCode = "423", description = "账号锁定")
     @PostMapping("/login")
-    public Result<AuthDtos.AuthResponse> login(@Valid @RequestBody AuthDtos.LoginRequest req) {
-        return Result.success(authService.login(req));
+    public Result<AuthDtos.AuthResponse> login(@Valid @RequestBody AuthDtos.LoginRequest req,
+                                               ServerWebExchange exchange) {
+        return Result.success(authService.login(req, clientIpOf(exchange)));
     }
 
     @Operation(summary = "刷新 Token", description = "使用 Refresh Token 换取新的 Access/Refresh Token")

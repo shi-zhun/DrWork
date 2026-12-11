@@ -458,7 +458,7 @@ import { useLoadError } from '@/composables/useLoadError'
 import PageHeader from '@/components/PageHeader.vue'
 import StatCard from '@/components/StatCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
-import { fmtCompact, fmtDateTime } from '@/utils/format'
+import { fmtCompact, fmtDate, fmtDateTime } from '@/utils/format'
 
 const authStore = useAuthStore()
 const modelStore = useModelStore()
@@ -612,17 +612,12 @@ function ratioText(m) {
   return `${(m.tokenRatio * 100).toFixed(1)}%`
 }
 
-/** 默认统计窗口: 近 30 天 (与后端缺省一致) */
+/** 默认统计窗口: 近 30 天 (与后端缺省一致)。日期格式化走 utils/format.fmtDate(本地时区,
+ *  不能用 toISOString: 后端字段是 LocalDateTime, 带 Z 会反序列化失败) */
 function defaultCostRange() {
   const to = new Date()
   const from = new Date(to.getTime() - 29 * 24 * 3600 * 1000)
   return [fmtDate(from), fmtDate(to)]
-}
-
-/** yyyy-MM-dd (本地时区)。注意不能用 toISOString: 后端字段是 LocalDateTime, 带 Z 会反序列化失败 */
-function fmtDate(d) {
-  const p = (n) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
 
 /** 组装后端参数: 日期区间转 LocalDateTime, 止日 +1 天以构成左闭右开区间 */
@@ -691,7 +686,7 @@ onMounted(() => {
 .toolbar { display: flex; align-items: center; gap: var(--dcdr-space-3); }
 
 .quota-card { background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); border-radius: 10px; padding: var(--dcdr-space-6) var(--dcdr-space-7); }
-.quota-title { font-weight: 600; font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-1); margin-bottom: var(--dcdr-space-4); display: flex; align-items: center; gap: var(--dcdr-space-2); }
+.quota-title { font-weight: var(--dcdr-fw-semibold); font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-1); margin-bottom: var(--dcdr-space-4); display: flex; align-items: center; gap: var(--dcdr-space-2); }
 .quota-bars { display: grid; grid-template-columns: 1fr 1fr; gap: var(--dcdr-space-8); }
 .q-label { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-2); margin-bottom: var(--dcdr-space-1); }
 .q-text { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); margin-top: var(--dcdr-space-1); }
@@ -710,9 +705,9 @@ onMounted(() => {
   .charts { grid-template-columns: 1fr; }
 }
 .chart-card { background: var(--dcdr-surface-faint); border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-inner); padding: var(--dcdr-space-6); }
-.c-title { font-weight: 600; font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-1); margin-bottom: var(--dcdr-space-4); display: flex; align-items: center; gap: var(--dcdr-space-3); flex-wrap: wrap; }
-.c-sub { font-size: var(--dcdr-fs-sm); font-weight: 600; color: var(--dcdr-text-2); margin-bottom: var(--dcdr-space-3); }
-.c-hint { font-weight: 400; font-size: var(--dcdr-fs-xs); color: #a0a6b5; }
+.c-title { font-weight: var(--dcdr-fw-semibold); font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-1); margin-bottom: var(--dcdr-space-4); display: flex; align-items: center; gap: var(--dcdr-space-3); flex-wrap: wrap; }
+.c-sub { font-size: var(--dcdr-fs-sm); font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-text-2); margin-bottom: var(--dcdr-space-3); }
+.c-hint { font-weight: var(--dcdr-fw-regular); font-size: var(--dcdr-fs-xs); color: #a0a6b5; }
 .bar-chart { display: flex; flex-direction: column; gap: var(--dcdr-space-2); max-height: 280px; overflow-y: auto; }
 .bar-row { display: flex; align-items: center; gap: var(--dcdr-space-2); }
 .bar-date { width: 52px; font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); text-align: right; flex-shrink: 0; }
@@ -732,7 +727,7 @@ onMounted(() => {
 .reason-track { flex: 1; height: 12px; background: var(--dcdr-bg-subtle); border-radius: 6px; overflow: hidden; }
 .reason-fill { height: 100%; background: linear-gradient(90deg, var(--dcdr-warning), #f3b45f); border-radius: 6px; }
 .reason-count { width: 40px; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-2); flex-shrink: 0; }
-.fb-bad { color: var(--dcdr-danger); font-weight: 600; }
+.fb-bad { color: var(--dcdr-danger); font-weight: var(--dcdr-fw-semibold); }
 .fb-tag { margin-right: var(--dcdr-space-1); margin-bottom: 2px; }
 .fb-comment { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-2); word-break: break-word; }
 .fb-dim { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); }

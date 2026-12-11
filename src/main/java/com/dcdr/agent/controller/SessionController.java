@@ -190,6 +190,9 @@ public class SessionController {
             @RequestBody(required = false) Map<String, String> body) {
         String explicitPlan = body == null ? null : body.get("plan");
         return sseKeepAlive.wrap(ownershipGuard.currentContext().flatMapMany(ctx -> Mono.fromCallable(() -> {
+            // @PreAuthorize 在 Flux 端点上是否织入拦截存疑(OwnershipGuard 类注释已声明只对 Mono 生效),
+            // 故在真正改状态之前手工复验写归属 —— 不依赖注解的框架行为
+            ownershipGuard.check(com.dcdr.agent.auth.ownership.ResourceType.SESSION, id, ctx, true);
             String planText = explicitPlan != null && !explicitPlan.isBlank()
                     ? explicitPlan : planTextFromTodos(id);
             if (!sessionManager.approvePlan(id, planText)) {
@@ -286,6 +289,10 @@ public class SessionController {
             if (sessionManager.getSession(id, ctx.userId()) == null) {
                 return Result.<List<String>>error(404, "会话不存在或无权访问");
             }
+            // 挂载的每个知识库必须本人可见: 否则把他人私有库 ID 落进自己会话,
+            // 后续每轮强制检索都会把受害者文档注入本人上下文(ChatController 的请求内过滤拦不到已落库的挂载)
+            ids.forEach(kbId -> ownershipGuard.check(
+                    com.dcdr.agent.auth.ownership.ResourceType.KNOWLEDGE_BASE, kbId, ctx, false));
             return Result.success(sessionManager.resolveKnowledgeBases(id, ids));
         });
     }

@@ -3,10 +3,12 @@ import assert from 'node:assert/strict'
 import {
   fmtBytes,
   fmtCompact,
+  fmtCost,
   fmtDate,
   fmtDateTime,
   fmtDateTimeSec,
   fmtDuration,
+  fmtDurationSec,
   fmtNumber,
   fmtPercent,
   fmtRelative,
@@ -71,6 +73,24 @@ test('fmtPercent 入参是 0~1 的比值', () => {
   assert.equal(fmtPercent(0.8734), '87%')
   assert.equal(fmtPercent(0.8734, 1), '87.3%')
   assert.equal(fmtPercent(null), '-')
+})
+
+test('fmtDurationSec 按秒输出中文分秒，空值与非法值给 -', () => {
+  assert.equal(fmtDurationSec(0), '0秒')
+  assert.equal(fmtDurationSec(45), '45秒')
+  assert.equal(fmtDurationSec(125), '2分5秒')
+  assert.equal(fmtDurationSec(600), '10分0秒')
+  assert.equal(fmtDurationSec(null), '-')
+  assert.equal(fmtDurationSec('不是数字'), '-')
+  assert.equal(fmtDurationSec(-3), '-')
+})
+
+test('fmtCost 小额四位精度、零值特殊、空值给 -', () => {
+  assert.equal(fmtCost(null), '-')
+  assert.equal(fmtCost('abc'), '-')
+  assert.equal(fmtCost(0), '¥ 0')
+  assert.equal(fmtCost(0.005), '¥ 0.0050')
+  assert.equal(fmtCost(1.234), '¥ 1.23')
 })
 
 test('styleLabel 未知值原样返回', () => {

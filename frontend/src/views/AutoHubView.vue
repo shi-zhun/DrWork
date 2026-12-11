@@ -13,10 +13,13 @@
 <script setup>
 import { ref } from 'vue'
 import HubShell from '@/components/HubShell.vue'
-import WorkflowView from '@/views/WorkflowView.vue'
-import DagEditorView from '@/views/DagEditorView.vue'
-import ScheduledTaskView from '@/views/ScheduledTaskView.vue'
-import TaskConversationView from '@/views/TaskConversationView.vue'
+import { asyncView } from '@/utils/asyncView'
+
+// 二级页按页签异步加载(与 OpsHub 同一套): 工作流/DAG 是重页, 点开才下载
+const WorkflowView = asyncView(() => import('@/views/WorkflowView.vue'))
+const DagEditorView = asyncView(() => import('@/views/DagEditorView.vue'))
+const ScheduledTaskView = asyncView(() => import('@/views/ScheduledTaskView.vue'))
+const TaskConversationView = asyncView(() => import('@/views/TaskConversationView.vue'))
 
 /**
  * 自动化工作台。

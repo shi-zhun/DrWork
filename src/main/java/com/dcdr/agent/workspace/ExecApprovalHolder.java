@@ -46,6 +46,50 @@ public final class ExecApprovalHolder {
         return hash != null && set != null && set.remove(hash);
     }
 
+    /** 本轮批准凭证快照(审批门判"用户是否已批过这条命令"时用, 判定与消费分离因为工具侧先探、执行侧再消费) */
+    public static Set<String> approvedSnapshot() {
+        Set<String> set = APPROVED.get();
+        return set == null ? Set.of() : new HashSet<>(set);
+    }
+
+    /** 本轮拒绝凭证快照 */
+    public static Set<String> deniedSnapshot() {
+        Set<String> set = DENIED.get();
+        return set == null ? Set.of() : new HashSet<>(set);
+    }
+
+    /**
+     * 按命令+目录消费一份有效凭证(密钥化校验+过期检查在 {@link ExecApprovalGate#matchesPresented}):
+     * 命中任一有效凭证即从本轮集合移除(一次性)并返回 true。
+     */
+    public static boolean consumePresented(String command, String workspaceRoot) {
+        Set<String> set = APPROVED.get();
+        if (set == null || set.isEmpty()) return false;
+        for (String presented : new HashSet<>(set)) {
+            if (ExecApprovalGate.matchesPresented(command, workspaceRoot, presented)) {
+                set.remove(presented);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 本轮是否已批准过这条命令(不消费: 真正执行前的消费在 WorkspaceExecService) */
+    public static boolean approvedFor(String command, String workspaceRoot) {
+        for (String presented : approvedSnapshot()) {
+            if (ExecApprovalGate.matchesPresented(command, workspaceRoot, presented)) return true;
+        }
+        return false;
+    }
+
+    /** 本轮是否已拒绝过这条命令 */
+    public static boolean deniedFor(String command, String workspaceRoot) {
+        for (String presented : deniedSnapshot()) {
+            if (ExecApprovalGate.matchesPresented(command, workspaceRoot, presented)) return true;
+        }
+        return false;
+    }
+
     public static boolean denied(String hash) {
         Set<String> set = DENIED.get();
         return hash != null && set != null && set.contains(hash);

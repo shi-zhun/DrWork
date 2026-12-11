@@ -54,11 +54,10 @@ public abstract class OpenAiCompatibleEmbeddingProvider implements EmbeddingProv
         ExchangeStrategies strategies = ExchangeStrategies.builder()
                 .codecs(configurer -> configurer.defaultCodecs().maxInMemorySize(MAX_IN_MEMORY_BUFFER))
                 .build();
-        this.webClient = WebClient.builder().baseUrl(config.getBaseUrl())
-                .exchangeStrategies(strategies)
-                .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + config.getApiKey())
-                .defaultHeader(HttpHeaders.CONTENT_TYPE, "application/json")
-                .build();
+        this.webClient = com.dcdr.agent.common.util.WebClientFactory.build(config.getBaseUrl(), null,
+                java.util.Map.of(HttpHeaders.AUTHORIZATION, "Bearer " + config.getApiKey(),
+                        HttpHeaders.CONTENT_TYPE, "application/json"),
+                strategies);
         this.name = config.getName();
         this.label = label;
         this.provider = config.getProvider();

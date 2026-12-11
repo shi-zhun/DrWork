@@ -1,7 +1,9 @@
 package com.dcdr.agent.service;
 
+import com.dcdr.agent.auth.config.AuthProperties;
 import com.dcdr.agent.auth.ownership.OwnershipGuard;
 import com.dcdr.agent.auth.ownership.ResourceType;
+import com.dcdr.agent.common.util.OutboundUrlGuard;
 import com.dcdr.agent.common.constant.ModelType;
 import com.dcdr.agent.common.constant.UIMode;
 import com.dcdr.agent.common.exception.BusinessException;
@@ -66,6 +68,7 @@ public class UserModelService {
     private final LlmMetrics metrics;
     /** V3.1 F-41: 管理入口的归属判定统一收敛到 OwnershipGuard (越权返回 404) */
     private final OwnershipGuard ownershipGuard;
+    private final AuthProperties authProperties;
 
     // ===== CRUD =====
 
@@ -91,6 +94,10 @@ public class UserModelService {
         UserModelConfigEntity e = repository.findById(id)
                 .orElseThrow(() -> new BusinessException(404, "自定义模型不存在: " + id, "USER_MODEL_NOT_FOUND"));
         String prevName = e.getName();
+        // 更新同样校验 baseUrl(此前 update 完全不走 validateFields, 改地址即可绕过创建时的校验)
+        if (dto.getBaseUrl() != null && !dto.getBaseUrl().isBlank()) {
+            validateBaseUrl(dto.getBaseUrl());
+        }
         // apiKey 为空视为保留原值(不支持置空, 湖: 变更 key 需重新提交新 key)
         applyDto(e, dto, dto.getApiKey() != null && !dto.getApiKey().isBlank());
         e.setUpdatedAt(touched);
@@ -380,7 +387,7 @@ public class UserModelService {
         return list;
     }
 
-    private static void validateFields(UserModelConfigDTO dto) {
+    private void validateFields(UserModelConfigDTO dto) {
         requireType(dto.getModelType());
         if (dto.getApiKey() == null || dto.getApiKey().isBlank()) {
             throw new BusinessException(400, "apiKey 不能为空", "BAD_REQUEST");
@@ -388,8 +395,35 @@ public class UserModelService {
         if (dto.getBaseUrl() == null || dto.getBaseUrl().isBlank()) {
             throw new BusinessException(400, "base-url 不能为空", "BAD_REQUEST");
         }
+        validateBaseUrl(dto.getBaseUrl());
         if (dto.getModel() == null || dto.getModel().isBlank()) {
             throw new BusinessException(400, "model 不能为空", "BAD_REQUEST");
+        }
+    }
+
+    /**
+     * baseUrl 校验: 必须是 http/https 且主机名可被服务端安全请求(见 OutboundUrlGuard)。
+     * <p>此前只查非空: 任意登录用户把 baseUrl 填成内网地址, 服务端就拿着他自己的 Key 向内网 POST,
+     * 构成盲 SSRF 面。本地模型(Ollama)是合法场景但必须部署方显式打开开关放行私网段。
+     * 存量已保存的私网 baseUrl 在开关关闭时于下次更新一并被拦; 使用时不复验(库内行均为历史保存)。
+     */
+    private void validateBaseUrl(String baseUrl) {
+        java.net.URI uri;
+        try {
+            uri = java.net.URI.create(baseUrl.trim());
+        } catch (Exception e) {
+            throw new BusinessException(400, "base-url 格式非法", "BAD_REQUEST");
+        }
+        String scheme = uri.getScheme();
+        if (scheme == null || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
+                || uri.getHost() == null || uri.getHost().isBlank()) {
+            throw new BusinessException(400, "base-url 必须是 http/https 地址", "BAD_REQUEST");
+        }
+        if (!authProperties.getUserModel().isAllowPrivateBaseUrl()
+                && !OutboundUrlGuard.isPublicHost(uri.getHost())) {
+            throw new BusinessException(400,
+                    "base-url 不允许指向环回/内网地址(本地模型请由部署方开启 agent.auth.user-model.allow-private-base-url)",
+                    "BAD_REQUEST");
         }
     }
 

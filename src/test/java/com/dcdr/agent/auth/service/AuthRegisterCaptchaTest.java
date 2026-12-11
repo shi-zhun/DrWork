@@ -10,6 +10,9 @@ import com.dcdr.agent.entity.UserEntity;
 import com.dcdr.agent.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionStatus;
 
 import java.util.List;
 import java.util.Optional;
@@ -40,10 +43,14 @@ class AuthRegisterCaptchaTest {
         registerRateLimiter = mock(RegisterRateLimiter.class);
         when(registerRateLimiter.tryAcquire(any())).thenReturn(true);
         JwtUtil jwtUtil = mock(JwtUtil.class);
-        when(jwtUtil.issueAccessToken(any(), any(), any())).thenReturn("access-token");
-        when(jwtUtil.issueRefreshToken(any(), any(), any())).thenReturn("refresh-token");
+        when(jwtUtil.issueAccessToken(any(), any(), any(), any(Integer.class))).thenReturn("access-token");
+        when(jwtUtil.issueRefreshToken(any(), any(), any(), any(Integer.class))).thenReturn("refresh-token");
+        // 注册的建号段跑在 TransactionTemplate 里(首用户判定要锁住提交), 测试用假事务管理器顶替
+        PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
+        TransactionStatus txStatus = mock(TransactionStatus.class);
+        when(txManager.getTransaction(any(TransactionDefinition.class))).thenReturn(txStatus);
         authService = new AuthService(userRepository, captchaService, registerRateLimiter, jwtUtil,
-                new AuthProperties(), mock(AccessTokenBlacklist.class), mock(AuditService.class));
+                new AuthProperties(), mock(AccessTokenBlacklist.class), mock(AuditService.class), txManager);
     }
 
     private AuthDtos.RegisterRequest request() {

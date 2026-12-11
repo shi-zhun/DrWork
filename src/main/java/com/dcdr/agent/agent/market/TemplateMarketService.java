@@ -174,6 +174,11 @@ public class TemplateMarketService {
             return cloneTarget(parts[1], parts[2], null, userId);
         }
         TemplateShareEntity e = loadShare(shareId);
+        // 已下架(enabled=false)的分享不可再克隆: 列表页已过滤, 但直调接口同样拦住(分享者本人也不例外,
+        // 恢复公开须重新分享) —— 否则下架只是"看不见", 不防直调
+        if (!e.isEnabled()) {
+            throw new BusinessException(404, "市场模板不存在: " + shareId, "SHARE_NOT_FOUND");
+        }
         TemplateDtos.CloneResult r = cloneTarget(e.getType(), e.getTargetId(), e.getSourceVersion(), userId);
         e.setCloneCount(e.getCloneCount() + 1);
         shareRepository.save(e);

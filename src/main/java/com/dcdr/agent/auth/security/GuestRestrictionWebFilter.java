@@ -48,22 +48,17 @@ public class GuestRestrictionWebFilter {
     private static final List<String> CHAT_PATHS = List.of("/api/chat", "/api/chat/stream");
 
     /**
-     * 游客禁止写入的路径前缀（只对非 GET/HEAD 生效，GET 仍可读）。
+     * 游客唯一放行的非 GET/HEAD 路径(精确匹配, 不做前缀): 对话、停止自己的对话、登出。
      * <p>
-     * 为什么包含 /api/workspaces：游客可以读文件树，但不能创建/改档/删除工作区 ——
-     * 工作区必须由管理员预置好 READ 档再分配给游客会话。
+     * 为什么改允许清单而非黑名单: 黑名单要穷举所有写端点 —— 之前漏了生图/生视频/语音/follow-ups,
+     * 游客能绕过每日对话额度改走付费生成接口。新端点默认拒绝, 加能力时必须显式加进这张表。
+     * 工作区文件树等 GET 仍可读(归属与档位在服务层复检), 创建/改档/删除全在清单外被拒。
      */
-    private static final List<String> DENY_WRITE_PREFIXES = List.of(
-            "/api/files/upload",
-            "/api/chat/image",
-            "/api/knowledge-bases",
-            "/api/workflows",
-            "/api/scheduled-tasks",
-            "/api/agents",
-            "/api/admin",
-            "/api/tenants",
-            "/api/plugins",
-            "/api/workspaces"
+    private static final List<String> ALLOWED_WRITE_PATHS = List.of(
+            "/api/chat",
+            "/api/chat/stream",
+            "/api/chat/stop",
+            "/api/auth/logout"
     );
 
     @Bean
@@ -82,7 +77,10 @@ public class GuestRestrictionWebFilter {
             String path = exchange.getRequest().getPath().value();
             HttpMethod method = exchange.getRequest().getMethod();
             boolean readOnlyMethod = HttpMethod.GET.equals(method) || HttpMethod.HEAD.equals(method);
-            if (!readOnlyMethod && isDeniedWrite(path)) {
+            // 路径规范化后比对: 双斜杠/反斜杠/大小写变体不能借道清单外端点(WebFlux 路由用解码后路径,
+            // 这里把判定口径收得比路由更严, 宁可误拒)
+            String normalized = path.replace('\\', '/').replaceAll("/+", "/").toLowerCase();
+            if (!readOnlyMethod && !ALLOWED_WRITE_PATHS.contains(normalized)) {
                 return reject(exchange, HttpStatus.FORBIDDEN, 403,
                         "游客模式只读，不支持此操作", "GUEST_READ_ONLY");
             }
@@ -105,10 +103,6 @@ public class GuestRestrictionWebFilter {
                             : reject(exchange, HttpStatus.TOO_MANY_REQUESTS, 429,
                             "今日体验额度已用完，请明天再来", "GUEST_DAILY_LIMIT"));
         };
-    }
-
-    private boolean isDeniedWrite(String path) {
-        return DENY_WRITE_PREFIXES.stream().anyMatch(path::startsWith);
     }
 
     private Mono<Void> reject(ServerWebExchange exchange, HttpStatus status, int code,

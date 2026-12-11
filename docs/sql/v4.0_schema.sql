@@ -220,3 +220,21 @@ COMMENT ON COLUMN workspace_artifacts.reverted          IS '声明是否被用�
 COMMENT ON COLUMN workspace_artifacts.first_declared_at IS '首次声明时间, 写入后不变';
 COMMENT ON COLUMN workspace_artifacts.updated_at        IS '最近一次声明时间; 排序与窗口过滤用';
 
+-- =============================================================================
+-- 安全加固: Token 版本与 Access Token 作废边界落库(2026-12 安全审查产出)
+-- token_version: 登出/改密/禁用/降级/重置密码时递增, 旧版本 Refresh Token 立即失效(存量 NULL 按 1)。
+-- access_token_revocations: 按用户一条作废边界, 纯内存黑名单重启会清空导致已登出 Token 复活,
+-- 故落库为真值源(进程内缓存仅为免查库)。实体: UserEntity.tokenVersion / AccessTokenRevocationEntity。
+-- =============================================================================
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INTEGER;
+COMMENT ON COLUMN users.token_version IS
+    'Refresh Token 版本号; 登出/改密/禁用/降级/重置密码时递增使旧刷新凭证整体失效; NULL 按 1';
+
+CREATE TABLE IF NOT EXISTS access_token_revocations (
+    user_id           VARCHAR(64) PRIMARY KEY,
+    revoked_since_ms  BIGINT NOT NULL
+);
+COMMENT ON TABLE access_token_revocations IS
+    'Access Token 作废边界(按用户): 此刻之前签发的 Access Token 一律失效; 落库防重启复活';
+

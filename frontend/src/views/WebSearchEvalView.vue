@@ -163,6 +163,7 @@
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getEvalOverview, getEvalReport, listEvalReports, runEval } from '@/api/webSearchEval'
+import { extractMessage } from '@/api'
 import ErrorState from '@/components/ErrorState.vue'
 import SkeletonState from '@/components/SkeletonState.vue'
 import { useListQuery } from '@/composables/useListQuery'
@@ -316,10 +317,6 @@ function stopPoll() {
   }
 }
 
-function extractMessage(e) {
-  return e?.response?.data?.message || e?.message
-}
-
 onMounted(async () => {
   await loadOverview()
   await loadReports(true)
@@ -350,7 +347,7 @@ onBeforeUnmount(stopPoll)
 .wse-side { width: 232px; flex: none; display: flex; flex-direction: column; overflow-y: auto;
   border: 1px solid var(--dcdr-border); border-radius: 8px; background: var(--dcdr-bg-subtle); }
 .side-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 6px;
-  padding: 10px 12px; font-size: var(--dcdr-fs-2xs); letter-spacing: .4px; color: var(--dcdr-text-3);
+  padding: 10px 12px; font-size: var(--dcdr-fs-2xs); letter-spacing: var(--dcdr-ls-snug); color: var(--dcdr-text-3);
   border-bottom: 1px solid var(--dcdr-border); background: var(--dcdr-bg-subtle); }
 .side-count { font-family: var(--dcdr-font-mono); color: var(--dcdr-text-2); }
 .side-search { padding: 8px 10px; border-bottom: 1px solid var(--dcdr-border); }
@@ -377,23 +374,23 @@ onBeforeUnmount(stopPoll)
 .dh-meta { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
 
 .cmp-note { margin: 0 0 10px; font-size: var(--dcdr-fs-2xs); line-height: 1.7; color: var(--dcdr-text-3); }
-.cmp-note b { color: var(--dcdr-text-2); font-weight: 600; }
+.cmp-note b { color: var(--dcdr-text-2); font-weight: var(--dcdr-fw-semibold); }
 .cmp-note code { padding: 0 4px; border-radius: 3px; background: var(--dcdr-bg-subtle);
   border: 1px solid var(--dcdr-border); font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); }
 
 .cmp { width: 100%; border-collapse: collapse; font-size: var(--dcdr-fs-xs); margin-bottom: 18px; }
 .cmp th, .cmp td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--dcdr-border); }
-.cmp th { font-size: var(--dcdr-fs-2xs); letter-spacing: .5px; color: var(--dcdr-text-3); font-weight: 500;
+.cmp th { font-size: var(--dcdr-fs-2xs); letter-spacing: var(--dcdr-ls-snug); color: var(--dcdr-text-3); font-weight: var(--dcdr-fw-medium);
   background: var(--dcdr-bg-subtle); }
 .cmp td:first-child { color: var(--dcdr-text-2); }
 .cmp td { color: var(--dcdr-text-1); font-family: var(--dcdr-font-mono); }
 /* MRR 是主指标, 加粗一档让它在四个数字里有明确的视觉优先级 */
-.cmp .td-strong { font-weight: 700; color: var(--dcdr-text-1); }
+.cmp .td-strong { font-weight: var(--dcdr-fw-bold); color: var(--dcdr-text-1); }
 .th-note { margin-left: 6px; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-accent-soft);
   border: 1px solid var(--dcdr-accent-soft); border-radius: 3px; padding: 0 4px; }
 
 .miss-toolbar { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; }
-.mt-title { font-size: var(--dcdr-fs-xs); font-weight: 600; color: var(--dcdr-text-1); }
+.mt-title { font-size: var(--dcdr-fs-xs); font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-text-1); }
 .mt-sub { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
 
 .miss-block { margin-bottom: 16px; }

@@ -361,7 +361,7 @@ function remove(m) {
 }
 
 .um-name {
-  font-weight: 500;
+  font-weight: var(--dcdr-fw-medium);
   font-size: var(--dcdr-fs-sm);
 }
 

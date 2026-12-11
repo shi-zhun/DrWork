@@ -48,7 +48,10 @@ spring:
     url: jdbc:postgresql://localhost:5432/dcdr_agent?currentSchema=public
     driver-class-name: org.postgresql.Driver
     username: dcdr_agent
-    password: dcdr_agent
+    # 口令必须经环境(.env 的 DB_PASSWORD)注入, 不再随仓写死默认值: 随仓字面量等于全网公开的数据库口令,
+    # 只在"本机一次性开发库"场景可接受, 而这个文件同时是生产配置入口。已有本机数据卷的用户:
+    # 在 .env 里加一行 DB_PASSWORD=<现有库口令> 即可无变化衔接(改口令需同步改 PG 卷, 见部署文档)。
+    password: ${DB_PASSWORD:}
     # F-40.10 性能与扩展性: Hikari 连接池调优
     hikari:
       pool-name: dcdr-agent-pg
@@ -122,9 +125,9 @@ agent:
       allowed-root: ${AGENT_WORKSPACE_GUEST_ROOT:/app/workspace}
     # 在文件管理器中打开产物所在目录（空间主页产物列表的「在文件夹中打开」）。
     #   只启动系统文件管理器并打开目录，不打开文件本身 —— 产物可能是 .exe/.bat，直接打开等于代用户执行程序。
-    #   默认开启仅适用于本机桌面部署：容器/服务器没有宿主 GUI，compose 已显式置 false。
-    #   把服务暴露到局域网时也置 false —— 否则任何持 token 的调用方都能在宿主上弹出窗口。
-    reveal-enabled: ${AGENT_WORKSPACE_REVEAL_ENABLED:true}
+    #   默认关闭：这是本机桌面部署的便利功能, 不是所有部署都该有 —— 服务暴露到局域网时任何持 token 的
+    #   调用方都能在宿主上反复弹出文件管理器窗口。桌面单机用户需要时显式置 true。
+    reveal-enabled: ${AGENT_WORKSPACE_REVEAL_ENABLED:false}
     # 读：单文件上限 2MB；写：单次 1MB
     # max-read-chars 单次回灌字符上限。2026-11 由 8000 上调到 20000：8000 字符≈200 行 Java，
     #   一个 600 行的 Service 要分 4 次读，而每次读取都是一整轮模型调用 —— "读不完"直接变成"很慢"，
@@ -257,6 +260,11 @@ agent:
         # 出容器时把输出里的 /workspace 回写成宿主路径（见 SandboxPaths）。
         # 代价：命令里写死的绝对路径（cd C:\x）在容器内不成立，工具描述已要求用相对路径。
         mount-target: ${AGENT_WORKSPACE_EXEC_CONTAINER_MOUNT:/workspace}
+        # 容器内命令运行用户 uid:gid。默认 65534:65534(nobody): 容器命令能碰的只有挂载进来的空间目录,
+        # 以 root 跑等于把该目录里 deny 名单之外的文件全放开。代价: Linux bind mount 下空间目录对该 uid
+        # 不可写时命令 permission denied —— 部署方需预先 chown/chmod 空间目录, 或显式置空回退镜像默认用户并接受取舍。
+        # Windows/Docker Desktop 共享目录权限宽松, 默认值直接可用。
+        run-as-user: "${AGENT_WORKSPACE_EXEC_CONTAINER_RUN_AS_USER:65534:65534}"
 
   # ── 命令审批通道（V4.0 批 3）──────────────────────────────────────
   # inline（默认）= 批 2 的 A 形态：拦截 → 本轮结束 → 用户答复 → 模型下一轮凭凭证重发同一条命令。
@@ -632,6 +640,11 @@ agent:
     login-lock:
       max-failures: 5
       lock-ttl: 30m
+    # ===== 用户自定义模型 =====
+    # baseUrl 由登录用户自填、服务端拿着其 Key 向它发请求。默认拦环回/私网段(防把服务端当跳板打内网的盲 SSRF);
+    # 本地 Ollama 等场景须部署方显式打开 —— 打开等于把这个口子交给所有能建自定义模型的人, 只在信任注册人群的实例开。
+    user-model:
+      allow-private-base-url: ${AGENT_AUTH_USER_MODEL_ALLOW_PRIVATE_BASE_URL:false}
     # ===== 注册人机验证(自建滑块验证码 + PoW)=====
     # 为什么不用短信/邮件验证码: 手机短信必须走付费网关(按条计费 + 企业签名/模板审核);
     #   邮件可自建 SMTP 免费发, 但要配发信邮箱且投递易进垃圾箱。本部署是个人自部署单实例,
@@ -680,26 +693,27 @@ agent:
       # 注意: /api/models 不能加白名单 —— 白名单路径在 SecurityContextWebFilter 中直接放行、不解析 Token,
       # 导致 Controller 里 SecurityContext.getUserId() 恒为 null, 用户自定义模型无法追加进列表。
       # 走下方 /api/** authenticated() 规则, 登录后携带 Token 正常解析用户上下文 (V3.1)。
-      - /v3/api-docs
-      - /swagger-ui
+      # /v3/api-docs 与 /swagger-ui 不再放入白名单: 全量接口 schema 是现成的侦察地图,
+      # 由 SecurityConfig 收紧为管理员权限(带管理员 Token 即可在 Swagger UI 里 Authorize 后访问)。
       # 上传文件匿名访问: 用 Ant 通配 /** 放行所有子路径(图片 URL 形如 /api/files/uploads/2026/08/31/xxx.png)。
       # 仅写 /api/files/uploads(无 /**) 时, SecurityConfig.authorizeExchange 的 Ant pathMatchers 不匹配子路径,
       # 子路径会落到下方 /api/** authenticated() 被拦, 而浏览器 <img> 不带 token 导致 401 加载失败。
       - /api/files/uploads/**
       - /api/files/generated/**
       - /api/files/videos/**
-      # F-40.2 健康检查/指标采集: 供负载均衡探活与 Prometheus 抓取 (部署于内网)
+      # F-40.2 健康检查: 仅探针三件套匿名放行(供负载均衡探活)。
+      # prometheus/metrics/info 不再匿名 —— 由 SecurityConfig 收紧为管理员权限, 抓取方需带管理员 Token
+      # 或只在内网把 actuator 拆到独立端口后另行放行。
       - /actuator/health
       - /actuator/readiness
       - /actuator/liveness
-      - /actuator/prometheus
 
   # ===== 游客体验模式（对外展示实例专用，默认关闭）=====
   # 打开后前端出现「游客体验」按钮：一次点击换一个 role=guest 的临时 Token，无需注册/登录。
   # 为什么默认 false：它放宽了认证边界，只在专门对外展示的实例上开；主实例开着等于把对话能力白送。
   # 关掉 = /api/auth/guest 返回 403、游客写拦截与每日额度一并失效，行为回到上一版。
   guest:
-    enabled: ${AGENT_GUEST_ENABLED:true}
+    enabled: ${AGENT_GUEST_ENABLED:false}
     # 全站每日对话次数上限（不是每人）：所有游客共用这个额度，按自然日 00:00 重置。
     # 为什么是全局而不是每人：展示实例的成本要有一个确定的天花板，换 IP/换浏览器都绕不过去。
     # 0 = 不限（不建议对外实例这么配）。
@@ -844,6 +858,10 @@ agent:
     upload-dir: ./data/uploads
     upload-url-prefix: /api/files/uploads
     generated-dir: ./data/generated
+    # 文件保留期(天): >0 时每日凌晨 3 点删除超过该天数未修改的上传/生成文件(见 FileRetentionCleaner)。
+    # 默认 0=不清理: 历史对话引用的图会被删成 404 —— 这是产品语义与卫生之间的取舍,
+    # 对外实例建议设 30~90, 个人实例保持 0。
+    retention-days: ${AGENT_STORAGE_RETENTION_DAYS:0}
 
   # ===== V3.1 技能市场 (SkillHub) =====
   # 把 SkillHub(WorkBuddy 技能市场后端, https://lightmake.site)的"发现层"接进来:
@@ -963,9 +981,11 @@ agent:
       #   gpt-4o:     { input: 0.018,  output: 0.072 }
 
     # ===== V3.0-rc 生产化加固 (F-40.3/F-40.4) =====
-    # F-40.3 API 限流: 固定窗口计数, 用户+IP 双维度 (未登录按 IP)
+    # F-40.3 API 限流: 固定窗口计数, 用户+IP 双维度 (未登录按 IP)。
+    # 默认开启(2026-12 安全审查后): 此前默认关使匿名端点(游客签发/Webhook 触发/验证码签发)
+    # 实际无限频; 关闭只应在受控内网调试时使用。
     rate-limit:
-      enabled: false
+      enabled: true
       # 登录用户每分钟请求上限
       user-requests-per-minute: 60
       # 匿名/按 IP 每分钟请求上限 (保护未认证接口)

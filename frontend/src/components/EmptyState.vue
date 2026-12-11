@@ -127,18 +127,18 @@ const paths = computed(() => ICONS[props.icon] || ICONS.inbox)
 
 .es-title {
   font-size: var(--dcdr-fs-sm);
-  font-weight: 600;
+  font-weight: var(--dcdr-fw-semibold);
   color: var(--dcdr-text-2);
 }
 
 .is-sm .es-title {
   font-size: var(--dcdr-fs-xs);
-  font-weight: 500;
+  font-weight: var(--dcdr-fw-medium);
 }
 
 .is-lg .es-title {
   font-size: var(--dcdr-fs-xl);
-  font-weight: 600;
+  font-weight: var(--dcdr-fw-semibold);
   color: var(--dcdr-text-1);
 }
 

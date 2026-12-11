@@ -237,7 +237,7 @@ async function withdraw() {
 .fb-undo:hover { text-decoration: underline; }
 .fb-picker { margin-top: 8px; padding: 12px 14px; border: 1px solid var(--dcdr-border); border-radius: 12px; background: var(--dcdr-bg-subtle); box-shadow: var(--dcdr-shadow-xs); animation: fadeInUp 0.2s ease; }
 .fb-picker-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; }
-.fb-picker-title { font-size: var(--dcdr-fs-sm); font-weight: 600; color: var(--dcdr-text-1); }
+.fb-picker-title { font-size: var(--dcdr-fs-sm); font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-text-1); }
 .fb-picker-tip { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
 .fb-tags { display: flex; flex-wrap: wrap; gap: 8px; }
 .fb-tag { border: 1px solid var(--dcdr-border); background: var(--dcdr-surface); color: var(--dcdr-text-2); font-size: var(--dcdr-fs-xs); padding: 5px 12px; border-radius: 16px; cursor: pointer; transition: 0.2s; transition-property: var(--dcdr-transition-props); }

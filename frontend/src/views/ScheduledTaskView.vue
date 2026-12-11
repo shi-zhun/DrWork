@@ -311,7 +311,7 @@
           <span class="rh-dur">
             {{ runDetail.status === 'running' ? runningElapsed(runDetail) : fmtDuration(runDetail.durationMs) }}
           </span>
-          <a v-if="runDetail.shareUrl" :href="runDetail.shareUrl" target="_blank" rel="noopener" class="rh-link">
+          <a v-if="safeHttpUrl(runDetail.shareUrl)" :href="safeHttpUrl(runDetail.shareUrl)" target="_blank" rel="noopener" class="rh-link">
             分享页
           </a>
         </div>
@@ -352,6 +352,7 @@ import { useLoadError } from '@/composables/useLoadError'
 import { useListQuery } from '@/composables/useListQuery'
 import EmptyState from '@/components/EmptyState.vue'
 import { fmtDateTime, fmtDuration } from '@/utils/format'
+import { safeHttpUrl } from '@/utils/url'
 
 /**
  * 执行中的任务没有正文, 唯一能看到它在干什么的地方是那次执行的会话 ——
@@ -913,10 +914,10 @@ usePolling(() => { if (hasRunning.value) return refreshWhileRunning() }, 3000, {
 .task-item.active { background: linear-gradient(135deg, var(--dcdr-accent-wash) 0%, var(--dcdr-accent-wash) 100%); }
 .task-icon { width: 32px; height: 32px; border-radius: 8px; background: var(--dcdr-bg); display: flex; align-items: center; justify-content: center; font-size: var(--dcdr-fs-lg); flex-shrink: 0; }
 .task-info { flex: 1; min-width: 0; }
-.task-name { font-size: var(--dcdr-fs-sm); font-weight: 500; color: var(--dcdr-text-1); display: flex; align-items: center; gap: 4px; }
+.task-name { font-size: var(--dcdr-fs-sm); font-weight: var(--dcdr-fw-medium); color: var(--dcdr-text-1); display: flex; align-items: center; gap: 4px; }
 .task-name .tag { transform: scale(0.85); }
 .task-meta { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); margin-top: 2px; display: flex; gap: 4px; }
-.task-meta .cron { font-family: monospace; }
+.task-meta .cron { font-family: var(--dcdr-font-mono); }
 .task-status { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); margin-top: 4px; display: flex; align-items: center; gap: 6px; }
 .next-run { }
 .empty-tip { text-align: center; color: var(--dcdr-text-3); font-size: var(--dcdr-fs-sm); padding: 40px 12px; line-height: 1.8; }
@@ -924,7 +925,7 @@ usePolling(() => { if (hasRunning.value) return refreshWhileRunning() }, 3000, {
 .task-main { flex: 1; display: flex; flex-direction: column; overflow: hidden; background: var(--dcdr-surface); padding: var(--dcdr-space-4) var(--dcdr-space-7) var(--dcdr-space-7); }
 .task-toolbar { display: flex; align-items: center; justify-content: space-between; padding-bottom: var(--dcdr-space-4); border-bottom: 1px solid var(--dcdr-border); }
 .task-toolbar-left { display: flex; align-items: center; gap: var(--dcdr-space-2); }
-.task-toolbar-left h2 { margin: 0; font-size: var(--dcdr-fs-lg); font-weight: 600; line-height: 1.3; }
+.task-toolbar-left h2 { margin: 0; font-size: var(--dcdr-fs-lg); font-weight: var(--dcdr-fw-semibold); line-height: 1.3; }
 .task-toolbar-right { display: flex; gap: var(--dcdr-space-2); }
 
 .task-detail { padding: 16px 0; }
@@ -932,7 +933,7 @@ usePolling(() => { if (hasRunning.value) return refreshWhileRunning() }, 3000, {
 .detail-label { width: 100px; color: var(--dcdr-text-3); font-size: var(--dcdr-fs-sm); flex-shrink: 0; }
 .detail-value { flex: 1; color: var(--dcdr-text-1); font-size: var(--dcdr-fs-sm); }
 .detail-value.pre { white-space: pre-wrap; word-break: break-word; }
-.detail-value code { background: var(--dcdr-bg-subtle); padding: 2px 6px; border-radius: 4px; font-family: monospace; }
+.detail-value code { background: var(--dcdr-bg-subtle); padding: 2px 6px; border-radius: 4px; font-family: var(--dcdr-font-mono); }
 .detail-value.error { color: var(--dcdr-danger); }
 /* skipped 的原因不是故障: 与 failed 用同一种红色会让人以为推送坏了 */
 .detail-value.muted { color: var(--dcdr-text-3); }
@@ -943,8 +944,8 @@ usePolling(() => { if (hasRunning.value) return refreshWhileRunning() }, 3000, {
 .sched-word { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-2); }
 
 .trigger-result { margin-top: 16px; background: var(--dcdr-bg-subtle); border: 1px solid var(--dcdr-border); border-radius: 8px; padding: 12px 14px; }
-.tr-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: var(--dcdr-fs-sm); font-weight: 500; }
-.tr-meta { color: var(--dcdr-text-3); font-size: var(--dcdr-fs-xs); font-weight: 400; }
+.tr-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: var(--dcdr-fs-sm); font-weight: var(--dcdr-fw-medium); }
+.tr-meta { color: var(--dcdr-text-3); font-size: var(--dcdr-fs-xs); font-weight: var(--dcdr-fw-regular); }
 /* 未推送/推送失败的原因: 单独一行, 不要塞进正文里被长输出淹没 */
 .tr-note { margin-bottom: 8px; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); }
 .tr-note.warn { color: var(--dcdr-danger); }
@@ -963,21 +964,21 @@ usePolling(() => { if (hasRunning.value) return refreshWhileRunning() }, 3000, {
 
 /* 消息预览 */
 .preview-meta { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); margin-bottom: 10px; }
-.preview-pre { background: var(--dcdr-bg-subtle); border: 1px solid var(--dcdr-border); border-radius: 6px; padding: 10px 12px; white-space: pre-wrap; word-break: break-word; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--dcdr-fs-xs); line-height: 1.6; max-height: 320px; overflow-y: auto; margin: 0; }
+.preview-pre { background: var(--dcdr-bg-subtle); border: 1px solid var(--dcdr-border); border-radius: 6px; padding: 10px 12px; white-space: pre-wrap; word-break: break-word; font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-xs); line-height: 1.6; max-height: 320px; overflow-y: auto; margin: 0; }
 .preview-hint { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); margin-top: 10px; line-height: 1.6; }
 .preview-loading { padding: 40px; text-align: center; color: var(--dcdr-text-3); font-size: var(--dcdr-fs-sm); }
 
 /* 执行历史 */
 .run-history { margin-top: 20px; }
-.rh-head { display: flex; align-items: center; justify-content: space-between; padding-bottom: 8px; border-bottom: 1px solid var(--dcdr-border); font-size: var(--dcdr-fs-sm); font-weight: 500; color: var(--dcdr-text-1); }
+.rh-head { display: flex; align-items: center; justify-content: space-between; padding-bottom: 8px; border-bottom: 1px solid var(--dcdr-border); font-size: var(--dcdr-fs-sm); font-weight: var(--dcdr-fw-medium); color: var(--dcdr-text-1); }
 .rh-actions { display: flex; align-items: center; gap: 8px; }
-.rh-count { font-size: var(--dcdr-fs-xs); font-weight: 400; color: var(--dcdr-text-3); }
+.rh-count { font-size: var(--dcdr-fs-xs); font-weight: var(--dcdr-fw-regular); color: var(--dcdr-text-3); }
 .rh-empty { padding: 20px 0; text-align: center; color: var(--dcdr-text-3); font-size: var(--dcdr-fs-xs); }
 .rh-list { max-height: 260px; overflow-y: auto; }
 .rh-item { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-bottom: 1px dashed var(--dcdr-border); cursor: pointer; }
 .rh-item:hover { background: var(--dcdr-bg-subtle); }
 .rh-time { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-2); flex-shrink: 0; }
-.rh-dur { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); flex-shrink: 0; min-width: 56px; }
+.rh-dur { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); flex-shrink: 0; min-width: 56px; font-variant-numeric: tabular-nums; }
 .rh-preview { flex: 1; min-width: 0; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rh-link { margin-left: auto; font-size: var(--dcdr-fs-xs); color: var(--dcdr-accent); text-decoration: none; }
 /* 执行中的那一行: 文案有指引作用, 不能和"无输出"一样灰 */

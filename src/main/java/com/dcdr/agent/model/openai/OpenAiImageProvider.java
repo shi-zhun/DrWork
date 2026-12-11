@@ -29,9 +29,9 @@ public class OpenAiImageProvider implements ImageModelProvider {
     private final String defaultSize;
 
     public OpenAiImageProvider(String baseUrl, String apiKey, String model, String defaultSize, String name) {
-        this(WebClient.builder().baseUrl(baseUrl)
-                .defaultHeader("Authorization", "Bearer " + apiKey)
-                .defaultHeader("Content-Type", "application/json").build(), model, defaultSize, name);
+        this(com.dcdr.agent.common.util.WebClientFactory.build(baseUrl, null,
+                java.util.Map.of("Authorization", "Bearer " + apiKey, "Content-Type", "application/json")),
+                model, defaultSize, name);
     }
 
     /**

@@ -84,4 +84,15 @@ public class UserEntity {
     @Schema(description = "最后更新时间")
     @Column(nullable = false)
     private LocalDateTime updatedAt;
+
+    /**
+     * Refresh Token 版本号: 登出/改密/禁用/降级/重置密码时递增, 旧版本 Refresh Token 立即失效。
+     * <p>为什么用版本号而不是逐个吊销: JWT 无状态, 版本号是最小的服务端状态 ——
+     * 刷新时比对声明里的 tv 与库里现值即可整体作废, 不需要存每个 token 的 jti。
+     * Access Token 的即时失效仍走按用户作废边界(见 AccessTokenBlacklist), 两者互补。
+     * 可空: 存量行为 null, 一律按 1 解读(见 AuthService.currentTokenVersion)。
+     */
+    @Schema(description = "Refresh Token 版本(登出/改密/禁用时递增以整体作废旧刷新凭证)")
+    @Column(name = "token_version")
+    private Integer tokenVersion;
 }

@@ -26,6 +26,7 @@ public class AuthDtos {
         @Schema(description = "密码(8 位以上, 含大小写字母与数字)", example = "Passw0rd", requiredMode = Schema.RequiredMode.REQUIRED)
         @NotBlank(message = "密码不能为空")
         @Size(min = 8, max = 64, message = "密码长度需在 8-64 字符之间")
+        @Pattern(regexp = "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).*$", message = "密码需同时包含小写字母、大写字母和数字")
         private String password;
 
         @Schema(description = "邮箱(可选)")
@@ -161,9 +162,10 @@ public class AuthDtos {
         @Schema(description = "原密码", requiredMode = Schema.RequiredMode.REQUIRED)
         @NotBlank
         private String oldPassword;
-        @Schema(description = "新密码(8 位以上)", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "新密码(8 位以上, 含大小写字母与数字)", requiredMode = Schema.RequiredMode.REQUIRED)
         @NotBlank
         @Size(min = 8, max = 64)
+        @Pattern(regexp = "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).*$", message = "新密码需同时包含小写字母、大写字母和数字")
         private String newPassword;
     }
 }

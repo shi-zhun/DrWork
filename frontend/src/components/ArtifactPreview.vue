@@ -357,6 +357,8 @@ defineExpose({ reload })
   padding: 26px 32px 60px;
   max-width: 620px;
   color: var(--dcdr-text-1);
+  /* 长文阅读行高(同对话气泡的 lh-normal): 全局兜底 1.55 对整篇 markdown 偏挤 */
+  line-height: var(--dcdr-lh-normal);
 }
 
 .ap-html {

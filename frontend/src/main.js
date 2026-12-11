@@ -1,13 +1,20 @@
 ﻿import { createApp } from 'vue'
 import { createPinia } from 'pinia'
-// Element Plus 组件改为按需引入: 模板里用到的 el-* 组件与 v-loading 指令由
-// unplugin-vue-components (vite.config.js) 在编译期自动 import, 未用到的组件不进包。
-// 样式仍整包引入一次: element.css / theme.css 里有 41 条 .el-* 覆盖规则依赖
-// "EP 样式先于我们的样式加载" 这个顺序, 按需注入样式会打乱顺序导致覆盖失效。
-// (见 docs/04-测试与质量/04-前端优化清单.md 第 10 项)
-import 'element-plus/dist/index.css'
+// Element Plus 组件按需引入: 模板里的 el-* 组件 / v-loading 由 unplugin-vue-components
+// (vite.config.js) 在编译期连样式一并改写成具名 import, 未用到的组件样式不进包。
+// 这里只补两组自动解析覆盖不到的: 全局 base/暗色变量, 以及 JS 里手动 import 的
+// ElMessage / ElMessageBox(及其依赖的 button/overlay)与 v-loading 的 Loading 样式。
+// 本项目对 EP 的形状覆盖在 styles/element.css —— 选择器都带 :root 前缀提了特异性,
+// 不再依赖"EP 样式先加载"的顺序, 异步 chunk 后插入的组件 CSS 也压不过它。
+// (见 docs/04-测试与质量/04-前端优化清单.md 第 10 / R2 项)
+import 'element-plus/theme-chalk/base.css'
 // Element Plus 暗色变量：靠 <html class="dark"> 生效，具体色值在 theme.css 里被覆盖成我们的令牌
 import 'element-plus/theme-chalk/dark/css-vars.css'
+import 'element-plus/theme-chalk/el-button.css'
+import 'element-plus/theme-chalk/el-overlay.css'
+import 'element-plus/theme-chalk/el-loading.css'
+import 'element-plus/theme-chalk/el-message.css'
+import 'element-plus/theme-chalk/el-message-box.css'
 // 图标不再全局注册: 项目里用到的图标(AdminView / AuthView / AppHeader)都已在各自文件里
 // 局部 import, 全局注册那几百个图标只会白白进主包。新增图标请同样局部 import。
 import App from './App.vue'

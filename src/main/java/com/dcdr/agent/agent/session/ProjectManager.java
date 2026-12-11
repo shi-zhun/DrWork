@@ -35,7 +35,9 @@ public class ProjectManager {
     /** 创建项目 (V3.1 F-41: 记录归属用户, 供统一归属框架校验) */
     @Transactional
     public ProjectDTO createProject(String name, String mode, String defaultModel, String userId) {
-        String id = "proj_" + System.currentTimeMillis();
+        // ID 带随机后缀: 纯毫秒时间戳可枚举(知道大致创建时间即可猜到他人项目号去污染其记录)
+        String id = "proj_" + System.currentTimeMillis() + "_"
+                + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 8);
         LocalDateTime now = LocalDateTime.now();
         ProjectEntity entity = new ProjectEntity();
         entity.setId(id);
@@ -49,6 +51,21 @@ public class ProjectManager {
         projectRepository.save(entity);
         log.info("创建项目: {} ({})", id, entity.getName());
         return toDTO(entity);
+    }
+
+    /**
+     * 校验项目归属(供生成接口在把记录挂进请求指定的 projectId 之前调用):
+     * 项目不存在或不属于当前用户统一 404(越权即不存在口径)。userId 为 null 是认证关闭兼容模式, 放行。
+     * 无主历史项目(userId 为 null)同样放行 —— 与 listProjects 的存量口径一致。
+     */
+    public void requireOwnedProject(String id, String userId) {
+        if (userId == null || id == null) return;
+        projectRepository.findById(id).ifPresent(p -> {
+            if (p.getUserId() != null && !userId.equals(p.getUserId())) {
+                throw new com.dcdr.agent.common.exception.BusinessException(
+                        404, "项目不存在", "PROJECT_NOT_FOUND");
+            }
+        });
     }
 
     /** 获取项目 */

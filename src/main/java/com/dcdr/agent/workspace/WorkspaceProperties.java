@@ -35,13 +35,13 @@ public class WorkspaceProperties {
     /**
      * 是否允许「在文件夹中打开」—— 让后端启动文件管理器打开产物所在目录。
      * <p>
-     * 默认开启只适用于本机桌面部署: 容器/服务器部署没有宿主 GUI, 应由部署方显式置 false
-     * (docker-compose.app.yml 已默认关闭)。
+     * 默认关闭: 这是本机桌面部署的便利功能, 服务暴露到局域网时等于让任意持 token 者能在宿主上
+     * 反复弹出文件管理器窗口。桌面单机用户显式置 true 开启(docker-compose.app.yml 亦默认关闭)。
      * <p>
      * <b>与目录枚举的区别</b>: 这个动作会启动一个宿主 GUI 进程, 而且只打开<b>目录</b>、
      * 不打开文件本身(产物可能是 .exe/.bat, 直接打开等于代用户执行程序)。
      */
-    private boolean revealEnabled = true;
+    private boolean revealEnabled = false;
 
     // ===== 读写限额 =====
 
@@ -188,6 +188,11 @@ public class WorkspaceProperties {
      */
     private List<String> denyRead = List.of(
             ".ssh", ".aws", ".gnupg", ".env", "id_rsa", ".pem", ".p12", ".p8",
+            // .env 的常见变体与本机私有覆盖: 只拦精确 ".env" 会放行 .env.local 和部署机密文件本身
+            "*.env", ".env.local", ".env.production", ".env.development", ".envrc",
+            "application-local.yml", "application-local.yaml",
+            // 密钥文件按后缀拦(原 ".pem"/".p12" 只命中名为 .pem 的段, foo.pem 实际放行)
+            "*.pem", "*.key", "*.p12", "*.pfx",
             ".keystore", ".npmrc", ".pypirc", ".kdbx", "credentials",
             // 回收区本身: trashLocation=workspace 时它就在工作区里, 读它等于把"已删除"的内容再暴露一遍,
             // 删它则直接破坏可撤回性。默认 app-data 位置时这条规则不会命中, 留着无害。
@@ -438,5 +443,15 @@ public class WorkspaceProperties {
          * <p>必须是绝对路径；末尾斜杠会被归一掉。
          */
         private String mountTarget = "/workspace";
+
+        /**
+         * 容器内命令的运行用户 "uid:gid"(只填 uid 时 gid=uid); 空 = 镜像默认用户(通常 root)。
+         * <p>与 code_interpreter 同口径收紧到 nobody 是目标态: 容器命令本来就该困在挂载目录里,
+         * 以 root 跑等于把挂载目录里 deny 名单外的文件全放开。代价是 Linux bind mount 下空间目录
+         * 对该 uid 不可写时会 permission denied —— 仓库 yml 默认 65534:65534, Linux 部署需预先
+         * 让空间目录对 nobody 可写(chmod/chown), 或显式置空回退 root 并接受该取舍。
+         * Windows/Docker Desktop 的共享目录权限宽松, 默认值直接可用。
+         */
+        private String runAsUser = "";
     }
 }

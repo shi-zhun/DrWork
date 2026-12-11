@@ -6,10 +6,14 @@
    为什么要单独一层：此前只映射了变量、没覆盖形状，全站按钮仍是 EP 默认的
    32px / 4px 圆角 / 实心主色块，和设计稿的「34px / 8px / 主按钮渐变」
    完全两张皮 —— 每页手写按钮改了也只是局部，表格里那批还是老样子。
+
+   选择器为什么都加 `:root ` 前缀：EP 样式改按组件引入后，组件 CSS 随异步 chunk
+   运行时插入、加载顺序晚于本文件，同特异性的规则会平局反赢；加 :root 把特异性
+   抬高一档后胜负只看特异性、与加载顺序无关（原来的整包引入靠的是这个顺序）。
    =================================================================== */
 
 /* ---------- 按钮：尺寸与形状 ---------- */
-.el-button {
+:root .el-button {
   --el-button-font-weight: 500;
   height: 34px;
   padding: 0 15px;
@@ -23,18 +27,18 @@
     filter 0.18s var(--dcdr-ease);
 }
 
-.el-button + .el-button {
+:root .el-button + .el-button {
   margin-left: 8px;
 }
 
-.el-button--small {
+:root .el-button--small {
   height: 28px;
   padding: 0 10px;
   font-size: var(--dcdr-fs-sm);
   border-radius: 7px;
 }
 
-.el-button--large {
+:root .el-button--large {
   height: 40px;
   padding: 0 20px;
   font-size: var(--dcdr-fs-md);
@@ -42,28 +46,28 @@
 }
 
 /* 图标与文字之间留一口气，EP 默认只有 6px，中文下显得挤 */
-.el-button > .el-icon + span {
+:root .el-button > .el-icon + span {
   margin-left: 6px;
 }
 
-.el-button.is-circle {
+:root .el-button.is-circle {
   padding: 0;
   width: 34px;
 }
 
-.el-button.is-circle.el-button--small {
+:root .el-button.is-circle.el-button--small {
   width: 28px;
 }
 
 /* 加载中的转圈不要撑高按钮 */
-.el-button.is-loading::before {
+:root .el-button.is-loading::before {
   border-radius: inherit;
 }
 
 /* ---------- 按钮：次要（无填充 + 描边） ---------- */
 /* 只命中"没指定语义色"的按钮；danger / success / warning 仍走 EP 语义色 */
-.el-button:not([class*='el-button--']):not(.is-text):not(.is-link),
-.el-button.el-button--default:not(.is-text):not(.is-link) {
+:root .el-button:not([class*='el-button--']):not(.is-text):not(.is-link),
+:root .el-button.el-button--default:not(.is-text):not(.is-link) {
   --el-button-bg-color: transparent;
   --el-button-text-color: var(--dcdr-text-2);
   --el-button-border-color: var(--dcdr-border);
@@ -81,7 +85,7 @@
 /* ---------- 按钮：主要（品牌渐变） ---------- */
 /* 用 background-image 承载渐变，把 background-color 交还给 EP 的 hover 变量，
    否则 hover 时 EP 会用纯色盖掉渐变。 */
-.el-button--primary:not(.is-plain):not(.is-text):not(.is-link) {
+:root .el-button--primary:not(.is-plain):not(.is-text):not(.is-link) {
   --el-button-bg-color: transparent;
   --el-button-border-color: transparent;
   --el-button-text-color: #fff;
@@ -97,13 +101,13 @@
   box-shadow: 0 2px 10px rgba(46, 167, 255, 0.2);
 }
 
-.el-button--primary:not(.is-plain):not(:disabled):hover {
+:root .el-button--primary:not(.is-plain):not(:disabled):hover {
   filter: brightness(1.1);
   box-shadow: 0 4px 16px rgba(46, 167, 255, 0.3);
 }
 
 /* 主按钮朴素形态（type="primary" plain）：浅底 + 强调描边 */
-.el-button--primary.is-plain {
+:root .el-button--primary.is-plain {
   --el-button-bg-color: var(--dcdr-accent-wash);
   --el-button-text-color: var(--dcdr-accent-soft);
   --el-button-border-color: var(--dcdr-accent-line);
@@ -117,14 +121,14 @@
 /* ---------- 按钮：语义色统一为"描边 + 文字" ---------- */
 /* 表格行内外的危险操作原本是实心红块，一屏十几个时视觉噪音很大。
    改成描边后仍能一眼识别语义，又不至于抢走主操作的注意力。 */
-.el-button--danger:not(.is-plain):not(.is-text):not(.is-link),
-.el-button--warning:not(.is-plain):not(.is-text):not(.is-link) {
+:root .el-button--danger:not(.is-plain):not(.is-text):not(.is-link),
+:root .el-button--warning:not(.is-plain):not(.is-text):not(.is-link) {
   --el-button-bg-color: transparent;
   --el-button-hover-bg-color: var(--dcdr-hover);
   --el-button-active-bg-color: var(--dcdr-active);
 }
 
-.el-button--danger:not(.is-plain) {
+:root .el-button--danger:not(.is-plain) {
   --el-button-text-color: var(--dcdr-danger);
   --el-button-border-color: color-mix(in srgb, var(--dcdr-danger) 42%, transparent);
   --el-button-hover-text-color: var(--dcdr-danger);
@@ -136,7 +140,7 @@
   --el-button-disabled-text-color: color-mix(in srgb, var(--dcdr-danger) 55%, transparent);
 }
 
-.el-button--warning:not(.is-plain) {
+:root .el-button--warning:not(.is-plain) {
   --el-button-text-color: var(--dcdr-warning);
   --el-button-border-color: color-mix(in srgb, var(--dcdr-warning) 42%, transparent);
   --el-button-hover-text-color: var(--dcdr-warning);
@@ -148,7 +152,7 @@
 }
 
 /* success 保留实心（"审批通过 / 启用"这类正向终态需要重量），但换渐变 */
-.el-button--success:not(.is-plain):not(.is-text):not(.is-link) {
+:root .el-button--success:not(.is-plain):not(.is-text):not(.is-link) {
   --el-button-bg-color: transparent;
   --el-button-border-color: transparent;
   --el-button-text-color: #04130d;
@@ -161,25 +165,25 @@
 }
 
 /* ---------- 文字按钮 / 链接按钮 ---------- */
-.el-button.is-text,
-.el-button.is-link {
+:root .el-button.is-text,
+:root .el-button.is-link {
   height: auto;
   padding: 0 2px;
   border-radius: 4px;
   font-size: var(--dcdr-fs-sm);
 }
 
-.el-button.is-text:not(.is-disabled):hover {
+:root .el-button.is-text:not(.is-disabled):hover {
   background: var(--dcdr-hover);
 }
 
 /* ---------- 按钮组 ---------- */
-.el-button-group > .el-button:first-child {
+:root .el-button-group > .el-button:first-child {
   border-top-left-radius: 8px;
   border-bottom-left-radius: 8px;
 }
 
-.el-button-group > .el-button:last-child {
+:root .el-button-group > .el-button:last-child {
   border-top-right-radius: 8px;
   border-bottom-right-radius: 8px;
 }
@@ -187,19 +191,19 @@
 /* ---------- 页签：全站胶囊化 ---------- */
 /* EP 默认的下划线页签在密集面板里太"网页表单"，而且每页各自 :deep 覆写一遍
    迟早会漏（工作流、技能管理就都漏了）。统一在这一层收口。 */
-.el-tabs__nav-wrap::after {
+:root .el-tabs__nav-wrap::after {
   display: none;
 }
 
-.el-tabs__active-bar {
+:root .el-tabs__active-bar {
   display: none;
 }
 
-.el-tabs__nav {
+:root .el-tabs__nav {
   gap: 3px;
 }
 
-.el-tabs__item {
+:root .el-tabs__item {
   height: 26px;
   line-height: 26px;
   margin: 8px 0;
@@ -213,106 +217,106 @@
     box-shadow 0.15s var(--dcdr-ease);
 }
 
-.el-tabs__item:hover {
+:root .el-tabs__item:hover {
   color: var(--dcdr-text-1);
 }
 
-.el-tabs__item.is-active {
+:root .el-tabs__item.is-active {
   color: var(--dcdr-accent-soft);
   background: var(--dcdr-accent-wash);
   box-shadow: inset 0 0 0 1px var(--dcdr-accent-line);
 }
 
-.el-tabs__item.is-disabled {
+:root .el-tabs__item.is-disabled {
   color: var(--dcdr-text-3);
   opacity: 0.55;
 }
 
 /* ---------- 标签：与按钮同一条圆角语言 ---------- */
-.el-tag {
+:root .el-tag {
   border-radius: 6px;
-  font-weight: 500;
+  font-weight: var(--dcdr-fw-medium);
   --el-tag-border-radius: 6px;
 }
 
-.el-tag--small {
+:root .el-tag--small {
   height: 22px;
   padding: 0 8px;
   font-size: var(--dcdr-fs-xs);
 }
 
 /* 标签默认的浅色底在深色主题下几乎看不见，统一走 surface 底 + 描边 */
-.el-tag:not(.el-tag--dark):not(.el-tag--plain) {
+:root .el-tag:not(.el-tag--dark):not(.el-tag--plain) {
   background: var(--dcdr-surface);
   border: 1px solid var(--dcdr-border);
   color: var(--dcdr-text-2);
 }
 
 /* ---------- 输入类控件：与按钮同高，同一行时不打架 ---------- */
-.el-input__wrapper,
-.el-textarea__inner {
+:root .el-input__wrapper,
+:root .el-textarea__inner {
   border-radius: 8px;
 }
 
-.el-select__wrapper {
+:root .el-select__wrapper {
   border-radius: 8px;
   min-height: 34px;
 }
 
-.el-input--small .el-input__wrapper,
-.el-select--small .el-select__wrapper {
+:root .el-input--small .el-input__wrapper,
+:root .el-select--small .el-select__wrapper {
   min-height: 28px;
   border-radius: 7px;
 }
 
 /* ---------- 分页：等宽数字，弱化到"页脚"层级 ---------- */
-.el-pagination {
+:root .el-pagination {
   --el-pagination-font-size: var(--dcdr-fs-sm);
   font-family: var(--dcdr-font-mono);
 }
 
-.el-pagination.is-background .el-pager li {
+:root .el-pagination.is-background .el-pager li {
   border-radius: 7px;
   background: transparent;
   border: 1px solid var(--dcdr-border);
   color: var(--dcdr-text-3);
-  font-weight: 500;
+  font-weight: var(--dcdr-fw-medium);
 }
 
-.el-pagination.is-background .el-pager li:hover {
+:root .el-pagination.is-background .el-pager li:hover {
   color: var(--dcdr-text-1);
   border-color: var(--dcdr-border-strong);
 }
 
-.el-pagination.is-background .el-pager li.is-active {
+:root .el-pagination.is-background .el-pager li.is-active {
   background: var(--dcdr-accent-wash);
   border-color: var(--dcdr-accent-line);
   color: var(--dcdr-accent-soft);
 }
 
-.el-pagination.is-background .btn-prev,
-.el-pagination.is-background .btn-next {
+:root .el-pagination.is-background .btn-prev,
+:root .el-pagination.is-background .btn-next {
   border-radius: 7px;
   background: transparent;
   border: 1px solid var(--dcdr-border);
 }
 
 /* ---------- 弹窗 / 抽屉：圆角与描边对齐卡片 ---------- */
-.el-dialog,
-.el-drawer {
+:root .el-dialog,
+:root .el-drawer {
   border-radius: 12px;
 }
 
-.el-dialog__header,
-.el-drawer__header {
+:root .el-dialog__header,
+:root .el-drawer__header {
   margin-right: 0;
   padding-bottom: 14px;
   border-bottom: 1px solid var(--dcdr-border);
   font-size: var(--dcdr-fs-md);
-  font-weight: 600;
+  font-weight: var(--dcdr-fw-semibold);
 }
 
-.el-drawer__header {
+:root .el-drawer__header {
   padding: 16px 20px;
   margin-bottom: 16px;
 }
@@ -320,8 +324,8 @@
 /* 内容自带粘性头部的抽屉（调用链 / 路由详情）：body 只当 flex 容器，
    内边距交给内容自己控制。写在全局是因为 el-drawer teleport 到 body 后，
    组件内的 scoped :deep() 无法命中它自己的 body。 */
-.chain-drawer .el-drawer__body,
-.route-drawer .el-drawer__body {
+:root .chain-drawer .el-drawer__body,
+:root .route-drawer .el-drawer__body {
   padding: 0;
   overflow: hidden;
   display: flex;

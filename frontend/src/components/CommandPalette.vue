@@ -247,8 +247,8 @@ watch(flatItems, (list) => {
 .cmdk-group {
   padding: 8px 10px 4px;
   font-size: var(--dcdr-fs-xs);
-  font-weight: 400;
-  letter-spacing: 0.02em;
+  font-weight: var(--dcdr-fw-regular);
+  letter-spacing: var(--dcdr-ls-snug);
   color: var(--dcdr-text-3);
 }
 

@@ -80,7 +80,8 @@ public class WecomBotNotifier implements Notifier {
                     .block(Duration.ofMillis(timeoutMs() + 1000L));
             return parseResponse(resp);
         } catch (Exception e) {
-            log.warn("企业微信推送失败 (task={}): {}", message.getTaskId(), e.toString());
+            // 日志同样走 safeReason: e.toString() 含带 key 的完整 Webhook URL, 与落库路径同等脱敏口径
+            log.warn("企业微信推送失败 (task={}): {}", message.getTaskId(), NotifyRender.safeReason(e));
             // 不能透传 e.getMessage(): 它可能含带 key 的完整 Webhook, 会落库并展示到页面
             return NotifyResult.failed(channel().code(), "请求异常: " + NotifyRender.safeReason(e));
         }

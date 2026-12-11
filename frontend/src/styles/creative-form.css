@@ -24,7 +24,7 @@
 
 .section-title {
   font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); margin: 18px 0 8px;
-  text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600;
+  text-transform: uppercase; letter-spacing: var(--dcdr-ls-wide); font-weight: var(--dcdr-fw-semibold);
 }
 .upload-zone {
   background: var(--cv-surface); border: 1.5px dashed var(--dcdr-border-strong);

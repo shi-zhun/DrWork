@@ -45,6 +45,27 @@
   --dcdr-fs-3xl: 22px;   /* 紧凑指标数字、markdown h1 */
   --dcdr-fs-4xl: 26px;   /* 统计卡大数、页面主标题 */
 
+  /* 行高阶梯：与字号同一口径。此前字号收敛了、行高仍是十几档裸值(1.5~1.9 混用)。
+     正文类长读(对话回答/产物 markdown)用 normal, 元信息行用 snug/tight, 长篇思考正文用 relaxed */
+  --dcdr-lh-tight: 1.4;
+  --dcdr-lh-snug: 1.55;
+  --dcdr-lh-normal: 1.65;
+  --dcdr-lh-relaxed: 1.8;
+
+  /* 字重阶梯：此前 400/500/600/700 裸值散落 180 余处, 收敛到这里统一口径。
+     600 只留标题/选中态, 正文强调走 500 —— 半粗遍地时强调就失效了。
+     注: Windows 雅黑只有 400/700, 500/600 在该平台靠合成, 与 macOS 实测字重观感略有差异, 属系统字体栈固有限制 */
+  --dcdr-fw-regular: 400;
+  --dcdr-fw-medium: 500;
+  --dcdr-fw-semibold: 600;
+  --dcdr-fw-bold: 700;
+
+  /* 字距阶梯：此前同一意图有人写 0.4px、有人写 .02em, 单位混用导致不同字号下效果不一致。
+     一律走 em: snug ≈ 原 0.4~0.5px(标签/徽标), mid ≈ 0.6px, wide = 分组标签的 .08em */
+  --dcdr-ls-snug: .03em;
+  --dcdr-ls-mid: .05em;
+  --dcdr-ls-wide: .08em;
+
   /* 间距阶梯：与字号阶梯同一口径，全站留白只用这 9 档。
      收敛前三个 Hub 的 tab 页各写各的根 padding（18/20/24/28px 混用），切换页签时内容会横向跳动；
      令牌只约束"留白"，不约束布局结构 —— 两栏工作区与列表页的滚动仍需各自处理。 */
@@ -127,7 +148,7 @@
   --dcdr-danger: #ff8fa3;
 
   /* 结构件 */
-  --dcdr-header-bg: rgba(255, 255, 255, 0.03);
+  --dcdr-header-bg: #10141f;
   --dcdr-rail-bg: rgba(255, 255, 255, 0.02);
   --dcdr-hover: rgba(255, 255, 255, 0.05);
   --dcdr-active: rgba(46, 167, 255, 0.12);
@@ -214,7 +235,7 @@
   --dcdr-warning: #8f5f06;
   --dcdr-danger: #c22c45;
 
-  --dcdr-header-bg: rgba(255, 255, 255, 0.82);
+  --dcdr-header-bg: #ffffff;
   --dcdr-rail-bg: rgba(255, 255, 255, 0.6);
   --dcdr-hover: rgba(11, 18, 32, 0.045);
   --dcdr-active: rgba(10, 114, 214, 0.1);
@@ -380,7 +401,7 @@
   background: var(--dcdr-accent-wash);
   border: 1px solid var(--dcdr-accent-line);
   color: var(--dcdr-accent-soft);
-  font-weight: 500;
+  font-weight: var(--dcdr-fw-medium);
 }
 
 /* 状态点：用小圆点 + 同色辉光表达状态，替代 el-tag 实心色块 */

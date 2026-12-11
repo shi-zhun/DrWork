@@ -56,7 +56,7 @@
         <div class="vp-actions">
           <button class="vp-btn ghost" @click="onApplyParams">套用参数</button>
         </div>
-        <a class="vp-download" :href="detailGen.resultUrl" :download="isVideo ? 'video.mp4' : 'image.png'">⬇ {{ isVideo ? '下载视频' : '下载图片' }}</a>
+        <a class="vp-download" :href="safeHttpUrl(detailGen.resultUrl)" :download="isVideo ? 'video.mp4' : 'image.png'">⬇ {{ isVideo ? '下载视频' : '下载图片' }}</a>
       </div>
     </div>
   </Teleport>
@@ -65,6 +65,7 @@
 <script setup>
 import { computed } from 'vue'
 import { fmtDuration, fmtDateTime, styleLabel } from '@/utils/format'
+import { safeHttpUrl } from '@/utils/url'
 
 const props = defineProps({
   detailGen: { type: Object, default: null }
@@ -131,14 +132,14 @@ function onApplyParams() {
   box-shadow: var(--dcdr-viewer-shadow);
 }
 .vp-head { display: flex; flex-direction: column; gap: 10px; }
-.vp-title { font-size: var(--dcdr-fs-lg); font-weight: 600; line-height: 1.45; margin: 0; word-break: break-word; color: var(--dcdr-viewer-text); }
+.vp-title { font-size: var(--dcdr-fs-lg); font-weight: var(--dcdr-fw-semibold); line-height: 1.45; margin: 0; word-break: break-word; color: var(--dcdr-viewer-text); }
 .vp-tag {
   align-self: flex-start; font-size: var(--dcdr-fs-2xs); padding: 3px 10px; border-radius: 999px;
   background: rgba(52, 211, 153, 0.18); color: var(--dcdr-viewer-ok-fg);
-  border: 1px solid rgba(52, 211, 153, 0.35); font-weight: 600; letter-spacing: 0.02em;
+  border: 1px solid rgba(52, 211, 153, 0.35); font-weight: var(--dcdr-fw-semibold); letter-spacing: var(--dcdr-ls-snug);
 }
 .vp-section { display: flex; flex-direction: column; gap: 8px; }
-.vp-label { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-viewer-text-3); text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; }
+.vp-label { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-viewer-text-3); text-transform: uppercase; letter-spacing: var(--dcdr-ls-wide); font-weight: var(--dcdr-fw-bold); }
 .vp-prompt {
   background: var(--dcdr-viewer-well); border: 1px solid var(--dcdr-viewer-line); border-radius: 14px;
   padding: 13px; font-size: var(--dcdr-fs-sm); line-height: 1.65; color: var(--dcdr-viewer-text-2);
@@ -151,12 +152,12 @@ function onApplyParams() {
   transition: 0.18s ease; transition-property: var(--dcdr-transition-props);
 }
 .vp-cell:hover { border-color: var(--dcdr-viewer-line-strong); background: var(--dcdr-viewer-cell-hover); }
-.vp-cell span { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-viewer-text-4); font-weight: 500; }
-.vp-cell b { font-size: var(--dcdr-fs-sm); font-weight: 600; color: var(--dcdr-viewer-text); font-family: var(--dcdr-font-mono); }
+.vp-cell span { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-viewer-text-4); font-weight: var(--dcdr-fw-medium); }
+.vp-cell b { font-size: var(--dcdr-fs-sm); font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-viewer-text); font-family: var(--dcdr-font-mono); }
 .vp-actions { display: flex; gap: 10px; }
 .vp-btn {
   flex: 1; padding: 11px; border: 1px solid var(--dcdr-viewer-line); border-radius: 14px;
-  font-size: var(--dcdr-fs-sm); font-weight: 600; cursor: pointer; background: var(--dcdr-viewer-btn); color: var(--dcdr-viewer-text);
+  font-size: var(--dcdr-fs-sm); font-weight: var(--dcdr-fw-semibold); cursor: pointer; background: var(--dcdr-viewer-btn); color: var(--dcdr-viewer-text);
   transition: 0.2s ease; transition-property: var(--dcdr-transition-props);
 }
 .vp-btn:hover { background: var(--dcdr-viewer-btn-hover); }
@@ -165,7 +166,7 @@ function onApplyParams() {
 .vp-download {
   display: flex; align-items: center; justify-content: center; gap: 7px; padding: 13px;
   border-radius: 14px; background: rgba(139, 127, 245, 0.12);
-  color: var(--dcdr-viewer-text); font-weight: 700; text-decoration: none; font-size: var(--dcdr-fs-sm);
+  color: var(--dcdr-viewer-text); font-weight: var(--dcdr-fw-bold); text-decoration: none; font-size: var(--dcdr-fs-sm);
   border: 1px solid rgba(139, 127, 245, 0.25);
   transition: 0.2s ease; transition-property: var(--dcdr-transition-props);
 }

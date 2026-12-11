@@ -97,13 +97,14 @@ public class WorkspaceExecTool extends AbstractWorkspaceTool {
                     properties.getExec().isRequireApproval(),
                     !Boolean.FALSE.equals(workspace.getExecRequireApproval()));
             if (needApproval && command != null && !command.isBlank()) {
-                String hash = ExecApprovalGate.hash(command, workspace.getRootPath());
-                if (ExecApprovalHolder.denied(hash)) {
+                // 凭证可验真伪与过期(密钥化 token): 用户只能转交服务端签发过的那份, 自算的哈希验不过
+                if (ExecApprovalHolder.deniedFor(command, workspace.getRootPath())) {
                     return ExecApprovalGate.deniedResult(command.strip());
                 }
-                if (!ExecApprovalHolder.approved(hash)) {
+                if (!ExecApprovalHolder.approvedFor(command, workspace.getRootPath())) {
+                    String token = ExecApprovalGate.issueToken(command, workspace.getRootPath());
                     int timeoutSeconds = timeout == null ? properties.getExec().getTimeoutSeconds() : timeout;
-                    return ExecApprovalGate.neededResult(command.strip(), hash, workspace.getRootPath(), timeoutSeconds);
+                    return ExecApprovalGate.neededResult(command.strip(), token, workspace.getRootPath(), timeoutSeconds);
                 }
             }
 

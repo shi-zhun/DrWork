@@ -1,5 +1,6 @@
 package com.dcdr.agent.controller;
 
+import com.dcdr.agent.auth.SecurityContext;
 import com.dcdr.agent.common.Result;
 import com.dcdr.agent.dto.ThreadPoolStatsDTO;
 import io.swagger.v3.oas.annotations.Operation;
@@ -11,6 +12,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ServerWebExchange;
 
 /**
  * 运行时系统状态查询。
@@ -32,7 +34,11 @@ public class SystemController {
     @Operation(summary = "查询生成线程池状态",
             description = "分别返回图片/视频生成线程池的活跃线程、队列与可用线程数, 供前端展示资源占用")
     @GetMapping("/thread-pool")
-    public Result<ThreadPoolStatsDTO> threadPool() {
+    public Result<ThreadPoolStatsDTO> threadPool(ServerWebExchange exchange) {
+        // 线程池队列深度是运维数据: 收紧为管理员专属(前端入口本就只对管理员展示)
+        if (!SecurityContext.isAdmin(exchange)) {
+            return Result.error(403, "仅管理员可查看线程池状态");
+        }
         ThreadPoolStatsDTO stats = new ThreadPoolStatsDTO();
         stats.setImagePool(snapshot(generationExecutor));
         stats.setVideoPool(snapshot(videoExecutor));

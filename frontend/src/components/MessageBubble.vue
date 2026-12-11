@@ -44,15 +44,23 @@
       <!-- 提问卡片等"夹在思考与正文之间"的内容从这里插入 -->
       <slot name="after-trace"></slot>
 
-      <!-- 编辑态 -->
+      <!-- 编辑态: 与底部输入框同一套 composer 样式 —— 单层卡片 + 无边框 textarea,
+           不要外框再套内框(双层边框就是它看起来粗糙的原因) -->
       <div v-if="editing" class="edit-box">
-        <textarea :value="editBuffer"
-                  @input="$emit('update:editBuffer', $event.target.value)"
-                  class="edit-textarea" placeholder="编辑消息内容..."
-                  @keydown.ctrl.enter="$emit('save-edit', msg)" @keydown.meta.enter="$emit('save-edit', msg)"></textarea>
-        <div class="msg-actions">
-          <button class="btn btn-small btn-primary" @click="$emit('save-edit', msg)">保存并重新生成</button>
-          <button class="btn btn-small" @click="$emit('cancel-edit')">取消</button>
+        <textarea ref="editTaRef" :value="editBuffer" rows="1"
+                  @input="onEditInput"
+                  class="edit-textarea" placeholder="编辑这条消息，保存后重新生成回答"
+                  @keydown.ctrl.enter.prevent="$emit('save-edit', msg)" @keydown.meta.enter.prevent="$emit('save-edit', msg)"
+                  @keydown.esc.prevent="$emit('cancel-edit')"></textarea>
+        <div class="edit-foot">
+          <span class="edit-hint">保存后将从这条消息重新生成 · Ctrl+Enter 保存 · Esc 取消</span>
+          <span class="edit-actions">
+            <button class="btn btn-small" @click="$emit('cancel-edit')">取消</button>
+            <button class="btn btn-small btn-primary" :disabled="!editBuffer.trim()" @click="$emit('save-edit', msg)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.8 4v4.2h-4.2"/></svg>
+              保存并重新生成
+            </button>
+          </span>
         </div>
       </div>
       <template v-else>
@@ -179,6 +187,36 @@ const props = defineProps({
   mergedTrace: { type: Array, default: null }
 })
 const emit = defineEmits(['update:editBuffer', 'start-edit', 'save-edit', 'cancel-edit', 'retry', 'rewind', 'undo-op', 'preview-image', 'preview-code', 'cite-click', 'feedback'])
+
+// ===== 编辑态 textarea: 打开即聚焦, 高度按内容长(同 ChatInputBox.autoGrowInput 的长法, 上限一致) =====
+const editTaRef = ref(null)
+function autoGrowEdit() {
+  const el = editTaRef.value
+  if (!el) return
+  const cap = 240
+  // 先归零再量: scrollHeight 只取现有高度与内容高度的较大者, 不归零时只长不缩
+  el.style.height = 'auto'
+  el.style.height = Math.min(el.scrollHeight, cap) + 'px'
+  el.style.overflowY = el.scrollHeight > cap ? 'auto' : 'hidden'
+}
+function onEditInput(e) {
+  emit('update:editBuffer', e.target.value)
+  nextTick(autoGrowEdit)
+}
+function focusEdit() {
+  autoGrowEdit()
+  const el = editTaRef.value
+  if (!el) return
+  el.focus()
+  el.setSelectionRange(el.value.length, el.value.length)
+}
+watch(() => props.editing, (on) => {
+  if (on) nextTick(focusEdit)
+})
+// 以编辑态直接挂载时 watch 不触发(值从一开始就是 true), 挂载后补一次聚焦
+onMounted(() => {
+  if (props.editing) nextTick(focusEdit)
+})
 
 const { renderBubbleHtml } = useMarkdown()
 // 代码块按钮实现「复制 / 运行预览」: 预览交给父级统一弹窗
@@ -338,7 +376,7 @@ function onBubbleClick(e) {
 .msg-item { display: flex; gap: 14px; margin-bottom: 28px; max-width: 900px; margin-left: auto; margin-right: auto; width: 100%; animation: fadeInUp 0.3s ease; }
 @keyframes fadeInUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 .msg-content { flex: 1; min-width: 0; }
-.msg-role { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-3); margin-bottom: 6px; font-weight: 500; }
+.msg-role { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-3); margin-bottom: 6px; font-weight: var(--dcdr-fw-medium); }
 /* 角色行：DCDR + 时间 + 耗时/token 同排（UI Demo），正文下面只留操作区 */
 .msg-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
 .msg-head .msg-role { margin-bottom: 0; }
@@ -373,7 +411,7 @@ function onBubbleClick(e) {
 /* 联网搜索汇总行(正文上方) */
 .search-summary { display: flex; align-items: center; gap: 8px; padding: 6px 14px 8px 0; font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-2); }
 .search-icon { width: 14px; height: 14px; flex: none; }
-.search-text { font-weight: 500; }
+.search-text { font-weight: var(--dcdr-fw-medium); }
 .favicon-stack { display: flex; }
 .favicon-stack .favicon-img { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--dcdr-border); background: var(--dcdr-bg-subtle); object-fit: cover; margin-left: -6px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
 .favicon-stack .favicon-img:first-child { margin-left: 0; }
@@ -419,19 +457,19 @@ function onBubbleClick(e) {
 /* 渲染失败: 保留源码, 用户至少能自己看懂内容或复制去别处画 */
 .msg-bubble :deep(.mermaid-error-tip) { font-size: var(--dcdr-fs-sm); color: var(--dcdr-danger, #e5534b); margin-bottom: 8px; text-align: left; }
 .msg-bubble :deep(.mermaid-source) { margin: 0; text-align: left; font-size: var(--dcdr-fs-sm); }
-.msg-bubble :deep(h1) { font-size: var(--dcdr-fs-3xl); font-weight: 700; margin: 16px 0 10px; color: var(--dcdr-text-1); border-bottom: 2px solid var(--dcdr-border); padding-bottom: 6px; }
-.msg-bubble :deep(h2) { font-size: var(--dcdr-fs-xl); font-weight: 700; margin: 14px 0 8px; color: var(--dcdr-text-1); }
-.msg-bubble :deep(h3) { font-size: var(--dcdr-fs-lg); font-weight: 600; margin: 12px 0 6px; color: var(--dcdr-text-1); }
+.msg-bubble :deep(h1) { font-size: var(--dcdr-fs-3xl); font-weight: var(--dcdr-fw-bold); margin: 16px 0 10px; color: var(--dcdr-text-1); border-bottom: 2px solid var(--dcdr-border); padding-bottom: 6px; }
+.msg-bubble :deep(h2) { font-size: var(--dcdr-fs-xl); font-weight: var(--dcdr-fw-bold); margin: 14px 0 8px; color: var(--dcdr-text-1); }
+.msg-bubble :deep(h3) { font-size: var(--dcdr-fs-lg); font-weight: var(--dcdr-fw-semibold); margin: 12px 0 6px; color: var(--dcdr-text-1); }
 .msg-bubble :deep(ul), .msg-bubble :deep(ol) { margin: 8px 0; padding-left: 22px; }
 .msg-bubble :deep(li) { margin: 4px 0; }
 .msg-bubble :deep(blockquote) { border-left: 3px solid var(--dcdr-border); background: var(--dcdr-surface); margin: 10px 0; padding: 8px 14px; color: var(--dcdr-text-2); border-radius: 0 8px 8px 0; }
 .msg-bubble :deep(strong) { color: var(--dcdr-text-1); }
 /* 宽表格包一层滚动容器: 直接铺在气泡里会把单元格压成竖条 */
 .msg-bubble :deep(th), .msg-bubble :deep(td) { border: 1px solid var(--dcdr-border); padding: 6px 10px; text-align: left; }
-.msg-bubble :deep(th) { background: var(--dcdr-bg-subtle); font-weight: 600; }
+.msg-bubble :deep(th) { background: var(--dcdr-bg-subtle); font-weight: var(--dcdr-fw-semibold); }
 
 /* 引用角标: 圆形数字(deepseek 风格)。底色用纯强调蓝, 不再走蓝→紫渐变 */
-.msg-bubble :deep(.cite) { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; min-width: 18px; border-radius: 50%; background: var(--dcdr-accent); color: #fff; font-size: var(--dcdr-fs-xs); font-weight: 600; text-decoration: none; margin: 0 2px; vertical-align: super; line-height: 1; cursor: pointer; transition: transform 0.15s ease, box-shadow 0.15s ease; box-shadow: 0 1px 3px var(--dcdr-accent-line); position: relative; top: -1px; }
+.msg-bubble :deep(.cite) { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; min-width: 18px; border-radius: 50%; background: var(--dcdr-accent); color: #fff; font-size: var(--dcdr-fs-xs); font-weight: var(--dcdr-fw-semibold); text-decoration: none; margin: 0 2px; vertical-align: super; line-height: 1; cursor: pointer; transition: transform 0.15s ease, box-shadow 0.15s ease; box-shadow: 0 1px 3px var(--dcdr-accent-line); position: relative; top: -1px; }
 .msg-bubble :deep(.cite:hover) { transform: scale(1.15); box-shadow: 0 2px 8px var(--dcdr-accent-line); }
 .msg-bubble :deep(.cite .cite-num) { pointer-events: none; }
 
@@ -446,15 +484,21 @@ function onBubbleClick(e) {
 
 
 /* 光标动画 */
-.cursor { animation: blink 1s infinite; color: var(--dcdr-accent); font-weight: bold; }
+.cursor { animation: blink 1s infinite; color: var(--dcdr-accent); font-weight: var(--dcdr-fw-bold); }
 @keyframes blink { 50% { opacity: 0; } }
 
 /* .msg-actions / .btn* 在 styles/bubble.css（与 MessageActions 共用），本组件不再重复定义 */
 
-/* 编辑历史消息 */
-.edit-box { background: var(--dcdr-surface); border: 1px solid var(--dcdr-accent-wash); border-radius: 14px; padding: 10px; box-shadow: 0 2px 8px var(--dcdr-accent-wash); }
-.edit-textarea { width: 100%; min-height: 84px; resize: vertical; border: 1px solid var(--dcdr-border); border-radius: 8px; background: var(--dcdr-bg-subtle); color: var(--dcdr-text-1); padding: 10px 12px; font-size: var(--dcdr-fs-md); line-height: 1.6; outline: none; font-family: inherit; box-sizing: border-box; }
-.edit-textarea:focus { border-color: var(--dcdr-accent); background: var(--dcdr-surface); }
+/* 编辑历史消息: 与底部输入框(.input-box)同一套 composer 卡片 —— 单层容器承载边框与底色,
+   textarea 本身无边框透明, 聚焦时整卡亮边, 不再外框套内框 */
+.edit-box { background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-card); padding: 12px 14px 10px; box-shadow: var(--dcdr-shadow-card); transition: border-color 0.2s ease, box-shadow 0.2s ease; box-sizing: border-box; }
+.edit-box:focus-within { border-color: var(--dcdr-accent-line); box-shadow: 0 4px 25px var(--dcdr-accent-wash); }
+.edit-textarea { width: 100%; border: none; outline: none; resize: none; background: transparent; color: var(--dcdr-text-1); padding: 2px 2px 0; font-size: var(--dcdr-fs-md); line-height: 1.65; max-height: 240px; overflow: hidden; font-family: inherit; box-sizing: border-box; }
+.edit-textarea::placeholder { color: var(--dcdr-text-3); }
+.edit-foot { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.edit-hint { flex: 1; min-width: 0; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.edit-actions { display: flex; gap: 8px; flex: none; }
+.edit-actions .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
 /* 元信息 */
 .msg-meta { margin-top: 8px; display: flex; gap: 10px; font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-3); }
@@ -464,5 +508,7 @@ function onBubbleClick(e) {
 
 @media (max-width: 768px) {
   .msg-image { max-width: 100%; }
+  .edit-hint { display: none; }
+  .edit-actions { margin-left: auto; }
 }
 </style>

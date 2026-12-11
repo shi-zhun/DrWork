@@ -1,6 +1,6 @@
 <template>
   <div class="tt" :class="{ 'is-live': live, 'is-open': open }">
-    <button class="tt-head" type="button" @click="toggle">
+    <button class="tt-head" type="button" :aria-expanded="open" @click="toggle">
       <span class="tt-mark" :class="live ? 'running' : 'finished'">
         <span v-if="live" class="tt-spin"></span>
         <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.2 4.2L19 7"/></svg>
@@ -12,7 +12,11 @@
       <svg class="tt-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10l4 4 4-4"/></svg>
     </button>
 
-    <div v-show="open" ref="bodyEl" class="tt-body" @scroll.passive="onBodyScroll">
+    <!-- 高度动画同 ReasoningBlock: grid 行高过渡, 不再 v-show 硬显隐;
+         inert 让收起时里面的工具按钮不可聚焦(剪裁掉的高度不该还能被 Tab 到) -->
+    <div class="tt-collapse" :class="{ open }">
+      <div class="tt-clip" :inert="!open">
+        <div ref="bodyEl" class="tt-body" @scroll.passive="onBodyScroll">
       <template v-for="(seg, i) in view" :key="i">
         <!-- 思考文本：每一轮思考独立成一个可折叠块（自带标题与收起态），与工具步骤同一条时间线。
              顺序就是模型"先想什么、再做什么"的真实顺序：轮次边界靠块的边界表达，不靠段间距 -->
@@ -25,7 +29,7 @@
 
         <!-- 工具步骤 -->
         <div v-else class="tt-tool" :class="seg.status">
-          <button class="tt-tool-row" type="button" @click="toggleTool(i)">
+          <button class="tt-tool-row" type="button" :aria-expanded="expanded.has(i)" @click="toggleTool(i)">
             <span class="tt-tool-icon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
                 <path v-for="(d, k) in seg.icon" :key="k" :d="d" />
@@ -65,6 +69,8 @@
         <span class="think-dots"><i></i><i></i><i></i></span>
         <span>{{ liveNote }}</span>
       </div>
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -88,6 +94,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import ReasoningBlock from '@/components/ReasoningBlock.vue'
 import { clipText, describeTool, execBadge, prettyArgs } from '@/utils/toolTrace'
 import { fmtDuration } from '@/utils/format'
+import { useElapsed } from '@/composables/useElapsed'
 
 const props = defineProps({
   /** 时间线段落：{kind:'reason', text} | {kind:'tool', name, args, result, status, ms, opId} | {kind:'note', text} */
@@ -96,8 +103,8 @@ const props = defineProps({
   live: { type: Boolean, default: false },
   /** 初始是否展开（「任务对话」这类回看页面传 true：用户点进来就想看过程） */
   defaultOpen: { type: Boolean, default: false },
-  /** 已思考秒数（流式态由父组件计时） */
-  elapsed: { type: Number, default: 0 },
+  /** 流式起始时刻（时间戳；流式秒数由本组件自持计时，见 useElapsed——父组件逐秒传值会让整页跟着重渲染） */
+  startedAt: { type: Number, default: null },
   /** 正文是否已经开始输出（一开始输出就自动收起，把视线让给答案） */
   hasAnswer: { type: Boolean, default: false },
   /** 流式态的临时状态提示（"正在识别图片…"），跟在时间线末尾 */
@@ -105,6 +112,9 @@ const props = defineProps({
 })
 // 只声明事件：模板里用 $emit 抛，脚本内不再持有 emit
 defineEmits(['undo-op', 'preview-code'])
+
+/** 流式已进行秒数（live 时显示在标题旁；startedAt 为空的历史消息恒 0、不显示） */
+const elapsed = useElapsed(computed(() => props.startedAt))
 
 const open = ref(props.defaultOpen || props.live)
 /** 用户是否手动干预过展开状态：干预之后所有"自动收起/自动展开"都让位 */
@@ -223,7 +233,9 @@ watch(tail, () => {
   overflow: hidden;
   transition: border-color 0.2s var(--dcdr-ease), background 0.2s var(--dcdr-ease);
 }
-.tt.is-live { border-color: var(--dcdr-accent-line); background: var(--dcdr-surface); }
+/* 流式态只微抬底色与描边强度, 不整圈亮 accent —— 标题与转圈已经是"正在思考"的信号,
+   边框再亮一圈只剩噪音(清单 R6 后续样式复查) */
+.tt.is-live { border-color: var(--dcdr-border-strong); background: var(--dcdr-surface); }
 
 /* 头部是一整条可点区域：折叠容器的点击热区不该只有一个 12px 的小三角 */
 .tt-head {
@@ -241,9 +253,10 @@ watch(tail, () => {
 }
 .tt-head:hover { background: var(--dcdr-hover); }
 .tt-mark { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; flex: none; color: var(--dcdr-text-3); }
-.tt-mark.finished { color: var(--dcdr-success); }
+/* 完成态标记用中性灰: 「思考完」不是成功/失败事件, 绿色对勾会和每个工具行的成功勾叠在一起抢眼 */
+.tt-mark.finished { color: var(--dcdr-text-3); }
 .tt-mark svg { width: 13px; height: 13px; }
-.tt-title { font-weight: 600; color: var(--dcdr-text-1); }
+.tt-title { font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-text-1); }
 .is-live .tt-title { color: var(--dcdr-accent); }
 /* 秒数每秒跳一次, 等宽数字避免宽度抖动把后面的"个工具"推来推去 */
 .tt-meta { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); font-variant-numeric: tabular-nums; }
@@ -252,6 +265,15 @@ watch(tail, () => {
 .tt.is-open .tt-chevron { transform: rotate(180deg); }
 .tt-chevron.small { margin-left: 0; width: 12px; height: 12px; }
 .tt-chevron.flipped { transform: rotate(180deg); }
+
+/* 折叠高度动画: grid 行高过渡(与 ReasoningBlock 同一手法), clip 只负责裁切 */
+.tt-collapse { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.28s var(--dcdr-ease); }
+.tt-collapse.open { grid-template-rows: 1fr; }
+.tt-clip { min-height: 0; overflow: hidden; }
+@media (prefers-reduced-motion: reduce) {
+  .tt-collapse { transition: none; }
+  .tt-tool-detail { animation: none; }
+}
 
 /* 时间线主体：限高 + 内部滚动，避免"一段长思考把答案顶到两屏之外"。
    上限跟视口走: 固定 420px 在小窗口里只剩一条缝, 大屏上又读不到两段 */
@@ -289,7 +311,7 @@ watch(tail, () => {
 .tt-tool-icon { display: inline-flex; flex: none; color: var(--dcdr-text-3); }
 .tt-tool-icon svg { width: 13px; height: 13px; }
 /* 固定最小宽度：所有 label 都不超过 4 个字，右侧目标才会对齐成一列（参差的起点最影响扫读） */
-.tt-tool-label { font-weight: 600; color: var(--dcdr-text-1); flex: none; min-width: 4em; }
+.tt-tool-label { font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-text-1); flex: none; min-width: 4em; }
 .tt-tool-target {
   font-family: var(--dcdr-font-mono);
   font-size: var(--dcdr-fs-xs);
@@ -325,8 +347,9 @@ watch(tail, () => {
 .tt-state.ok { color: var(--dcdr-success); }
 .tt-state.fail { color: var(--dcdr-danger); }
 
-/* 展开后的参数 / 结果 */
-.tt-tool-detail { padding: 2px 10px 9px 30px; }
+/* 展开后的参数 / 结果（用户点开才挂载, 淡入动画即可; 收起仍是即时卸载, 不值得为它常驻 DOM） */
+.tt-tool-detail { padding: 2px 10px 9px 30px; animation: ttDetailIn 0.18s var(--dcdr-ease); }
+@keyframes ttDetailIn { from { opacity: 0; transform: translateY(-3px); } }
 .tt-detail-label { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); margin: 6px 0 3px; }
 .tt-pre {
   margin: 0;

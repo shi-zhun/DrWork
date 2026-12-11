@@ -371,10 +371,10 @@ public class SkillMarketService {
         pkg.setDisplayName(nz(d.getName(), name));
         // 图标: 只带 URL, 不下载图片字节(与"技能表是纯文本"的边界一致)。
         // 上游部分技能没有图标, 此时为空 —— 界面用首字母占位, 不产生告警
-        pkg.setIconUrl(d.getIconUrl());
+        pkg.setIconUrl(sanitizeExternalUrl(d.getIconUrl()));
         // 来源页: "正文待补全"时用户要去这里取正文, 所以必须单独存下来 ——
         // 只有写在占位正文里的话, 用户得先打开技能读到那行才发现有这个地址
-        pkg.setSourceUrl(d.getSourceUrl());
+        pkg.setSourceUrl(sanitizeExternalUrl(d.getSourceUrl()));
         // 来源标识: 同来源页一起单独存成字段。占位正文里虽然也写了,
         // 但用户补全正文时会整段替换掉 —— 血缘必须独立于正文才能留下来
         pkg.setSourceRef(buildSourceRef(d));
@@ -404,7 +404,7 @@ public class SkillMarketService {
         result.setAction(imported.getAction());
         result.setEnabled(false);
         result.setInstructionsPending(true);
-        result.setSourceUrl(d.getSourceUrl());
+        result.setSourceUrl(sanitizeExternalUrl(d.getSourceUrl()));
         result.setWarnings(warnings);
         log.info("技能市场引入: {} ({}) action={}, user={}, 告警 {} 条",
                 name, d.getCanonicalName(), imported.getAction(), userId, warnings.size());
@@ -450,7 +450,7 @@ public class SkillMarketService {
         v.setSubCategories(subCategoryNames(n.path("subCategories")));
         v.setTags(strList(n.path("tags")));
         v.setVersion(text(n, "version"));
-        v.setIconUrl(text(n, "iconUrl", "icon_url"));
+        v.setIconUrl(sanitizeExternalUrl(text(n, "iconUrl", "icon_url")));
         v.setSource(text(n, "source"));
         v.setSourceUrl(resolveSourceUrl(n, nsNode));
         v.setPublisher(publisher(n));
@@ -555,9 +555,21 @@ public class SkillMarketService {
         return null;
     }
 
+    /**
+     * 上游返回的外部 URL(sourceUrl/iconUrl)只保留 http/https: 非法协议(javascript:/data: 等)
+     * 会进前端 href/src 绑定触发点击型 XSS, 且上游被攻陷时条目字段全是攻击者可控。
+     * 前端另有 safeHttpUrl 兜底, 这里是服务端第一道。
+     */
+    private static String sanitizeExternalUrl(String url) {
+        if (url == null) return null;
+        String u = url.trim();
+        String lower = u.toLowerCase(java.util.Locale.ROOT);
+        return (lower.startsWith("http://") || lower.startsWith("https://")) ? u : null;
+    }
+
     private static String resolveSourceUrl(JsonNode n, JsonNode nsNode) {
         String upstream = text(n, "upstream_url", "upstreamUrl", "sourceUrl");
-        if (upstream != null) return upstream;
+        if (upstream != null) return sanitizeExternalUrl(upstream);
         String handle = text(nsNode, "handle", "displayName");
         String slug = text(n, "slug");
         if (handle != null && slug != null) {

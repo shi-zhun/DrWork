@@ -50,9 +50,11 @@ services:
     environment:
       POSTGRES_DB: dcdr_agent
       POSTGRES_USER: dcdr_agent
-      POSTGRES_PASSWORD: dcdr_agent
+      # 口令经 .env 的 DB_PASSWORD 注入(必填): 随仓写死等于公开口令; 已有数据卷的用户在 .env 里填现有口令即可衔接
+      POSTGRES_PASSWORD: '${DB_PASSWORD:?DB_PASSWORD 未设置: 请在 .env 中注入数据库口令}'
     ports:
-      - "5432:5432"
+      # 只发布到宿主环回: 开发工具本机直连足够, 不把数据库端口暴露给局域网/公网扫描面
+      - "127.0.0.1:5432:5432"
     volumes:
       # 全量初始化：initdb 目录里的脚本在**首次建库**（数据卷为空）时按文件名字母序执行，
       # 故全新部署无需手工执行任何 SQL。01/02/03 前缀就是排序用。

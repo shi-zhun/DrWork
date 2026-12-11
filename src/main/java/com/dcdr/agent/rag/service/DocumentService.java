@@ -17,6 +17,8 @@ import com.dcdr.agent.repository.DocumentRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.buffer.DataBufferLimitException;
+import org.springframework.core.io.buffer.DataBufferUtils;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.codec.multipart.FilePart;
 import org.springframework.stereotype.Service;
@@ -119,9 +121,14 @@ public class DocumentService {
             return Mono.error(new BusinessException(500, "创建存储目录失败: " + e.getMessage()));
         }
 
-        // 3. 落盘 → 落库(pending) → 触发异步处理
+        // 3. 落盘(流式限额执法: 超限在读入时中止, 不再先全量落盘再删) → 落库(pending) → 触发异步处理
         final String fileType = ext;
-        return filePart.transferTo(target.toFile())
+        return DataBufferUtils.write(
+                        DataBufferUtils.takeUntilByteCount(filePart.content(), maxBytes), target)
+                .onErrorResume(DataBufferLimitException.class, e -> Mono.fromRunnable(() -> tryDelete(target))
+                        .then(Mono.error(new BusinessException(400,
+                                "文件超过大小上限(" + properties.getDocument().getMaxFileSize() + ")",
+                                "FILE_TOO_LARGE"))))
                 .then(Mono.fromCallable(() -> {
                     long size = Files.size(target);
                     if (size > maxBytes) {

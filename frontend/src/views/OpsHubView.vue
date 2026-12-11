@@ -14,14 +14,18 @@
 <script setup>
 import { computed, ref } from 'vue'
 import HubShell from '@/components/HubShell.vue'
-import MonitorView from '@/views/MonitorView.vue'
-import LlmCallLogView from '@/views/LlmCallLogView.vue'
-import ContextCompactionView from '@/views/ContextCompactionView.vue'
-import RoutingView from '@/views/RoutingView.vue'
-import RetrievalHealthView from '@/views/RetrievalHealthView.vue'
-import WebHealthView from '@/views/WebHealthView.vue'
-import WebSearchEvalView from '@/views/WebSearchEvalView.vue'
 import { useAuthStore } from '@/stores/auth'
+import { asyncView } from '@/utils/asyncView'
+
+// 二级页按页签异步加载: 打开哪个页签才下载哪个 chunk —— 静态引入会把 7 个页面的代码
+// (含检索健康/联网健康的 echarts)全打进容器 chunk, 点开任一页签都要先下 600KB+
+const MonitorView = asyncView(() => import('@/views/MonitorView.vue'))
+const LlmCallLogView = asyncView(() => import('@/views/LlmCallLogView.vue'))
+const ContextCompactionView = asyncView(() => import('@/views/ContextCompactionView.vue'))
+const RoutingView = asyncView(() => import('@/views/RoutingView.vue'))
+const RetrievalHealthView = asyncView(() => import('@/views/RetrievalHealthView.vue'))
+const WebHealthView = asyncView(() => import('@/views/WebHealthView.vue'))
+const WebSearchEvalView = asyncView(() => import('@/views/WebSearchEvalView.vue'))
 
 /**
  * 运维控制台。

@@ -37,19 +37,30 @@ public class RegisterRateLimiter {
      * 关闭状态、或拿不到 IP 时直接放行: 没有 IP 就没有可限的对象, 硬编一个共享桶会误伤所有人。
      */
     public boolean tryAcquire(String clientIp) {
-        if (!authProperties.getRegisterLimit().isEnabled()
-                || clientIp == null || clientIp.isBlank()) {
+        if (!authProperties.getRegisterLimit().isEnabled()) {
+            return true;
+        }
+        return tryAcquireKey("register:" + clientIp,
+                authProperties.getRegisterLimit().getMaxAttempts(), window());
+    }
+
+    /**
+     * 通用滑动窗口计数(验证码签发限频等复用同一存储与清理逻辑, 各自独立的 key 空间)。
+     * key 为空直接放行 —— 拿不到 IP 时没有可限的对象, 硬编共享桶会误伤所有人。
+     */
+    public boolean tryAcquireKey(String key, int maxAttempts, Duration window) {
+        if (key == null || key.isBlank() || key.endsWith(":null")) {
             return true;
         }
         long now = System.currentTimeMillis();
-        long cutoff = now - window().toMillis();
-        Deque<Long> attempts = attemptsByIp.computeIfAbsent(clientIp, k -> new ArrayDeque<>());
+        long cutoff = now - window.toMillis();
+        Deque<Long> attempts = attemptsByIp.computeIfAbsent(key, k -> new ArrayDeque<>());
         synchronized (attempts) {
             while (!attempts.isEmpty() && attempts.peekFirst() < cutoff) {
                 attempts.pollFirst();
             }
-            if (attempts.size() >= Math.max(1, authProperties.getRegisterLimit().getMaxAttempts())) {
-                log.warn("注册限频拦截: ip={} 窗口内已尝试 {} 次", clientIp, attempts.size());
+            if (attempts.size() >= Math.max(1, maxAttempts)) {
+                log.warn("限频拦截: key={} 窗口内已达上限 {} 次", key, attempts.size());
                 return false;
             }
             attempts.addLast(now);

@@ -307,11 +307,11 @@ defineExpose({
   border: 1px solid var(--dcdr-border); border-left: 2px solid var(--dcdr-warning);
   border-radius: var(--dcdr-radius-inner); background: var(--dcdr-surface-faint);
 }
-.plan-tag { flex: none; font-size: var(--dcdr-fs-xs); font-weight: 600; color: var(--dcdr-warning); }
+.plan-tag { flex: none; font-size: var(--dcdr-fs-xs); font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-warning); }
 .plan-text { flex: 1; min-width: 180px; font-size: var(--dcdr-fs-xs); line-height: 1.5; color: var(--dcdr-text-2); }
 .plan-approve {
   flex: none; height: 28px; padding: 0 12px; border-radius: 6px; border: none; cursor: pointer;
-  background-image: var(--dcdr-accent-grad); color: var(--dcdr-text-inverse); font-size: var(--dcdr-fs-sm); font-weight: 600;
+  background-image: var(--dcdr-accent-grad); color: var(--dcdr-text-inverse); font-size: var(--dcdr-fs-sm); font-weight: var(--dcdr-fw-semibold);
 }
 .plan-approve:disabled { opacity: .55; cursor: default; }
 .plan-new-btn { margin-top: 6px; }
@@ -363,7 +363,7 @@ defineExpose({
   background: var(--dcdr-surface-faint); border: 1px solid var(--dcdr-border);
 }
 .pchip.expert { border-color: var(--dcdr-accent-line); background: var(--dcdr-accent-wash); }
-.pchip-k { flex: none; font-size: var(--dcdr-fs-xs); letter-spacing: 0.02em; color: var(--dcdr-text-3); }
+.pchip-k { flex: none; font-size: var(--dcdr-fs-xs); letter-spacing: var(--dcdr-ls-snug); color: var(--dcdr-text-3); }
 .pchip-x {
   flex: none; width: 16px; height: 16px; padding: 0; border: none; border-radius: 50%;
   background: transparent; color: var(--dcdr-text-3); cursor: pointer; font-size: var(--dcdr-fs-xs); line-height: 1;
@@ -381,7 +381,7 @@ defineExpose({
 /* V4.0 批 5: 流式期间的「插话」是继续, 「停止」是终止 —— 两个动作必须一眼分得开:
    插话保留强调色 + 文字, 停止用中性方框(不带发光、不带渐变) */
 .send-btn.with-label { width: auto; padding: 0 13px; gap: 5px; }
-.send-label { font-size: var(--dcdr-fs-sm); font-weight: 600; letter-spacing: 0.5px; }
+.send-label { font-size: var(--dcdr-fs-sm); font-weight: var(--dcdr-fw-semibold); letter-spacing: var(--dcdr-ls-snug); }
 .stop-btn {
   flex: none; width: 34px; height: 34px; border: 1px solid var(--dcdr-border);
   border-radius: var(--dcdr-radius-pill); background: var(--dcdr-bg-subtle);

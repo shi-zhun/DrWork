@@ -146,14 +146,15 @@ public class NotifyTemplate {
         // 先做 IM 适配再截断: 表格转列表会让文本变长, 反过来先截会把表格切在中间,
         // 转出来的列表缺半截字段, 还不如不转
         String content = NotifyRender.forIm(NotifyRender.orDefault(msg.getContent(), "(无输出)"));
-        vars.put(VAR_TASK_NAME, NotifyRender.orDefault(msg.getTaskName(), "(未命名任务)"));
+        // 标题/错误会进模板的标题行: 转义链接语法字符, 防任务名里藏 [点这领取](evil) 以机器人身份出现在群里
+        vars.put(VAR_TASK_NAME, escapeLinkSyntax(NotifyRender.orDefault(msg.getTaskName(), "(未命名任务)")));
         vars.put(VAR_STATUS, NotifyRender.orDefault(msg.getStatus(), "success"));
         vars.put(VAR_STATUS_TEXT, msg.isFailed() ? "执行失败" : "执行完成");
         vars.put(VAR_TIME, NotifyRender.formatTime(msg.getRunAt()));
         vars.put(VAR_DURATION, NotifyRender.formatDuration(msg.getDurationMs()));
         vars.put(VAR_CONTENT, content);
         vars.put(VAR_SUMMARY, NotifyRender.summarize(content, summaryLimitOf(channel)));
-        vars.put(VAR_ERROR, NotifyRender.orDefault(msg.getError(), "(无错误详情)"));
+        vars.put(VAR_ERROR, escapeLinkSyntax(NotifyRender.orDefault(msg.getError(), "(无错误详情)")));
         vars.put(VAR_RUN_LINK, buildRunLink(msg.getRunUrl()));
         return vars;
     }
@@ -176,7 +177,22 @@ public class NotifyTemplate {
     /** 详情链接整行（含 markdown 语法）；没有地址时返回空串，模板里那一行自然消失 */
     private static String buildRunLink(String url) {
         if (url == null || url.isBlank()) return "";
-        return "[查看完整结果](" + url + ")";
+        String u = url.trim();
+        // 只允许 http/https 进 markdown 链接语法: 其余协议(javascript: 等)整行丢弃
+        String lower = u.toLowerCase(java.util.Locale.ROOT);
+        if (!lower.startsWith("http://") && !lower.startsWith("https://")) return "";
+        return "[查看完整结果](" + u.replace(")", "%29") + ")";
+    }
+
+    /**
+     * 中和会形成 markdown 链接/图片的语法片段(]( 与 ![), 只用于标题类短变量。
+     * <p>刻意不转义方括号本身、不动反斜杠与普通括号: 标题常是 Windows 路径(带反斜杠)与
+     * "(未命名任务)"类占位文案, 全量转义会把正常标题渲染花; markdown 链接必须 "](" 相邻才成立,
+     * 断开这一处相邻关系即让链接语义失效, 图片同理("![")。
+     */
+    private static String escapeLinkSyntax(String s) {
+        if (s == null) return "";
+        return s.replace("](", "] (").replace("![", "! [");
     }
 
     /** 模板里是否引用了某个变量（允许花括号内有空格） */

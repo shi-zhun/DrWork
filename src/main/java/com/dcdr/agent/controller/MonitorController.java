@@ -94,7 +94,11 @@ public class MonitorController {
             description = "F-40.2/F-40.4: 各 provider 的调用数/失败数/失败率/平均耗时, 以及熔断器状态快照。"
                     + "数据来自进程内 MeterRegistry 与熔断器, 不依赖外部监控组件。")
     @GetMapping("/llm")
-    public Result<MonitorDtos.LlmMonitorOverview> llmOverview() {
+    public Result<MonitorDtos.LlmMonitorOverview> llmOverview(ServerWebExchange exchange) {
+        // 全局 provider/熔断快照是运维数据: 此前任意登录用户(含游客)可见, 与 WebHealth 同口径收紧为管理员专属
+        if (!SecurityContext.isAdmin(exchange)) {
+            return Result.error(403, "仅管理员可查看 LLM 调用概览");
+        }
         List<Map<String, Object>> providers = llmMetrics.snapshot();
         MonitorDtos.LlmMonitorOverview overview = new MonitorDtos.LlmMonitorOverview();
         overview.setProviders(providers);

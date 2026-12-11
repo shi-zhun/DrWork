@@ -35,7 +35,19 @@ public final class WorkspaceExecGuard {
             "format", "mkfs", "diskpart", "shutdown", "reboot", "poweroff", "halt");
 
     /** 包装器: 真正执行的命令在它后面 */
-    private static final Set<String> WRAPPERS = Set.of("sudo", "doas", "nohup", "env", "time");
+    private static final Set<String> WRAPPERS = Set.of("sudo", "doas", "nohup", "env", "time", "nice", "timeout", "busybox");
+
+    /** 解释器: 它们自身不危险, 危险在 `-c/-Command/-e` 内联载荷里 —— 只在载荷含破坏性动作时拒绝(见 inlineCodeHasDestruction) */
+    private static final Set<String> INTERPRETERS = Set.of(
+            "python", "python3", "py", "powershell", "pwsh", "cmd", "bash", "sh", "zsh",
+            "node", "deno", "ruby", "perl", "php");
+
+    /** 内联载荷里的破坏性动作子串(已小写化): 覆盖到"套壳执行 rm"的主要写法, 不是完备名单 */
+    private static final List<String> INLINE_DESTRUCTION = List.of(
+            "rm -rf", "rm -fr", "rmdir /s", "del /s", "erase /s", "remove-item",
+            "shutil.rmtree", "os.remove", "os.unlink", "pathlib", "rmtree(",
+            "format ", "mkfs", "diskpart", "shutdown", "reg delete", "cipher /w",
+            "find . -delete", "-delete", "git reset --hard", "git clean -f", "git push --force", "--force-with-lease");
 
     /** 删除类动词(用于个人目录判定) */
     private static final Set<String> DELETE_VERBS = Set.of(
@@ -68,15 +80,31 @@ public final class WorkspaceExecGuard {
         if (segment.isEmpty()) return null;
         String[] tokens = segment.split("\\s+");
 
-        // 跳过包装器与其选项, 找到真正执行的命令
+        // 跳过包装器/环境变量赋值与其选项, 找到真正执行的命令。
+        // 旧版只跳包装器: `R=rm;$R -rf x`、`"rm" -rf x` 的首词都不是裸 "rm", 直接漏检 ——
+        // 引号在 basename 里剥、赋值词跳过, 才是 shell 真正会执行的那个名字
         int start = 0;
-        while (start < tokens.length && WRAPPERS.contains(basename(tokens[start]))) {
-            start++;
-            while (start < tokens.length && tokens[start].startsWith("-")) start++;
+        boolean afterWrapper = false;
+        while (start < tokens.length) {
+            String clean = cleanToken(tokens[start]);
+            if (WRAPPERS.contains(basename(clean))) {
+                afterWrapper = true;
+                start++;
+                continue;
+            }
+            if (afterWrapper && clean.startsWith("-")) {
+                start++;
+                continue;
+            }
+            if (clean.matches("[A-Za-z_][A-Za-z0-9_]*=.*")) {
+                start++;
+                continue;
+            }
+            break;
         }
         if (start >= tokens.length) return null;
 
-        String bin = basename(tokens[start]);
+        String bin = basename(cleanToken(tokens[start]));
         List<String> args = List.of(tokens).subList(start + 1, tokens.length);
 
         // mkfs 系列(mkfs.ext4 / mkfs.xfs …)按前缀认: 文件名带文件系统后缀, 精确匹配会漏
@@ -98,8 +126,14 @@ public final class WorkspaceExecGuard {
         if ("cipher".equals(bin) && args.contains("/w")) {
             return "禁止 `cipher /w`（擦除整块磁盘的空闲空间，耗时且不可中断）";
         }
-        if ("find".equals(bin) && args.contains("-delete")) {
-            return "禁止 `find -delete`（等价于递归删除）";
+        if ("find".equals(bin) && (args.contains("-delete") || args.contains("-exec") || args.contains("-execdir"))) {
+            return "禁止 `find -delete/-exec`（等价于任意命令批量执行）";
+        }
+        if ("xargs".equals(bin) && args.stream().anyMatch(a -> Set.of("rm", "del", "erase", "rmdir", "shred").contains(basename(cleanToken(a))))) {
+            return "禁止 `xargs rm/del`（批量删除）";
+        }
+        if (INTERPRETERS.contains(bin) && inlineCodeHasDestruction(args)) {
+            return "禁止通过解释器内联代码执行破坏性操作（`" + bin + " -c/-Command …`）";
         }
         if ("git".equals(bin)) {
             return gitRejection(args);
@@ -107,11 +141,36 @@ public final class WorkspaceExecGuard {
         return null;
     }
 
+    /** 剥掉 shell 引号/反引号/括号: `"rm"`、`r''m` 在 shell 里就是 rm, 首词判定必须先脱引号 */
+    private static String cleanToken(String token) {
+        return token.replaceAll("^[\"'`(]+|[\"'`)]+$", "");
+    }
+
+    /**
+     * 解释器内联执行(`-c`/`-Command`/`/c`/`-e`/`--eval`)且载荷含破坏性动作才拒绝。
+     * 无内联标志的正常脚本调用({@code python build.py})放行 —— 拦脚本文件本身拦不住语义, 那是审批门的事。
+     */
+    private static boolean inlineCodeHasDestruction(List<String> args) {
+        boolean inline = args.stream().anyMatch(a -> Set.of(
+                "-c", "-command", "--command", "/c", "-e", "--eval", "-encodedcommand").contains(cleanToken(a)));
+        if (!inline) return false;
+        String joined = String.join(" ", args);
+        return INLINE_DESTRUCTION.stream().anyMatch(joined::contains);
+    }
+
     /** git 的破坏性子命令: 改写远端历史 / 丢弃本地改动 / 递归清理未跟踪文件 */
     private static String gitRejection(List<String> args) {
         if (args.isEmpty()) return null;
-        String sub = args.get(0);
-        List<String> rest = args.subList(1, args.size());
+        // 跳过全局选项(-C 路径/-c 配置/--git-dir 等): 旧版取 args[0], `git -C . reset --hard` 首词是 -C 直接漏检
+        int i = 0;
+        while (i < args.size() && args.get(i).startsWith("-")) {
+            String opt = args.get(i);
+            i++;
+            if (Set.of("-c", "--git-dir", "--work-tree", "--namespace", "-C").contains(opt) && i < args.size()) i++;
+        }
+        if (i >= args.size()) return null;
+        String sub = args.get(i);
+        List<String> rest = args.subList(i + 1, args.size());
         if ("push".equals(sub) && anyArg(rest, "-f", "--force", "--force-with-lease")) {
             return "禁止强推（git push --force）：会改写远端历史";
         }
@@ -129,7 +188,12 @@ public final class WorkspaceExecGuard {
         String normalized = lower.replace('\\', '/');
         String home = System.getProperty("user.home", "").toLowerCase(Locale.ROOT).replace('\\', '/');
         boolean touchesHome = !home.isBlank() && normalized.contains(home);
+        // 变量/简写形态同样命中: $HOME、%USERPROFILE%、~/Desktop 在守卫里还没展开, 字面量匹配必须认它们
+        touchesHome = touchesHome || normalized.contains("$home") || normalized.contains("%userprofile%")
+                || normalized.contains("${home}");
         boolean touchesPersonal = normalized.contains("/desktop/") || normalized.contains("/downloads/")
+                || normalized.contains("~/desktop") || normalized.contains("~/downloads")
+                || normalized.contains("~/documents")
                 || normalized.contains("/documents/") || normalized.contains("/桌面/")
                 || normalized.contains("/下载/") || normalized.contains("/文档/");
         if (!touchesHome && !touchesPersonal) return null;
@@ -137,7 +201,7 @@ public final class WorkspaceExecGuard {
         for (String segment : normalized.split(SEGMENT_SPLIT)) {
             String[] tokens = segment.strip().split("\\s+");
             for (String token : tokens) {
-                if (DELETE_VERBS.contains(basename(token))) {
+                if (DELETE_VERBS.contains(basename(cleanToken(token)))) {
                     return "禁止对个人目录（桌面/下载/文档/家目录）做清理类操作";
                 }
             }

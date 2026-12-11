@@ -50,7 +50,7 @@ defineEmits(['select', 'go', 'detail'])
 <style scoped>
 .filmstrip { flex: none; padding: 14px 20px 18px; border-top: 1px solid var(--dcdr-border); }
 .film-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
-.film-title { font-size: var(--dcdr-fs-xs); font-weight: 600; color: var(--dcdr-text-2); }
+.film-title { font-size: var(--dcdr-fs-xs); font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-text-2); }
 .film-count { font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); color: var(--dcdr-accent); font-variant-numeric: tabular-nums; }
 .film-nav { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .hist-nav {

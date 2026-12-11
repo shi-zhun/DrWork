@@ -118,7 +118,7 @@ public class OpenSandboxSessionFactory implements SandboxSessionFactory {
             // 容器 id 单独记一行: kill 失败时要靠它去宿主上找残留
             log.info("容器后端已创建沙箱 {}: 宿主 {} → 容器 {}{}", sandbox.getId(), hostPath, mountTarget,
                     isWindows() ? "（Windows 路径映射）" : "");
-            return new SdkSession(sandbox, workspaceRoot, mountTarget);
+            return new SdkSession(sandbox, workspaceRoot, mountTarget, container.getRunAsUser());
         } catch (SandboxUnavailableException e) {
             throw e;
         } catch (Exception e) {
@@ -141,6 +141,20 @@ public class OpenSandboxSessionFactory implements SandboxSessionFactory {
                 .mountPath(mountTarget)
                 .readOnly(false)
                 .build();
+    }
+
+    /** "65534:65534" / "65534" -> [uid, gid]; 空或格式非法返回 null(非法时打 WARN, 不静默当 root)。包级静态供单测。 */
+    static int[] parseRunAsUser(String runAsUser) {
+        if (runAsUser == null || runAsUser.isBlank()) return null;
+        try {
+            String[] parts = runAsUser.trim().split(":", -1);
+            int uid = Integer.parseInt(parts[0].trim());
+            int gid = parts.length > 1 ? Integer.parseInt(parts[1].trim()) : uid;
+            return new int[]{uid, gid};
+        } catch (NumberFormatException e) {
+            log.warn("agent.workspace.exec.container.run-as-user 格式非法({}), 回退镜像默认用户", runAsUser);
+            return null;
+        }
     }
 
     /** {@code localhost:18080} → {@code localhost}; 兼容带协议前缀的写法 */
@@ -208,11 +222,14 @@ public class OpenSandboxSessionFactory implements SandboxSessionFactory {
         /** 宿主空间根: 用于把宿主 cwd 换算成容器内路径, 以及把输出里的挂载点换回来 */
         private final Path workspaceRoot;
         private final String mountTarget;
+        /** 容器内运行 uid/gid(null = 镜像默认用户); 见 ContainerConfig.runAsUser */
+        private final int[] uidGid;
 
-        private SdkSession(Sandbox sandbox, Path workspaceRoot, String mountTarget) {
+        private SdkSession(Sandbox sandbox, Path workspaceRoot, String mountTarget, String runAsUser) {
             this.sandbox = sandbox;
             this.workspaceRoot = workspaceRoot;
             this.mountTarget = mountTarget;
+            this.uidGid = parseRunAsUser(runAsUser);
         }
 
         @Override
@@ -220,9 +237,9 @@ public class OpenSandboxSessionFactory implements SandboxSessionFactory {
             long startNanos = System.nanoTime();
             Execution execution;
             try {
-                // 不指定 uid/gid(与 code_interpreter 的 65534=nobody 不同): 这里要往 bind mount 的
-                // 空间根里写产物, 以 nobody 跑在绝大多数宿主目录上会直接 Permission denied。
-                // 代价: POSIX 宿主上新生成的文件属主是容器内用户(镜像默认 root), 部署时需接受这一点。
+                // uid/gid 按配置(agent.workspace.exec.container.run-as-user): 仓库默认 65534:65534(nobody),
+                // 与 code_interpreter 同口径; 空则镜像默认用户。Linux bind mount 下目录对该 uid 不可写时
+                // 命令会 permission denied —— 那是部署方需预先放开目录权限的显式取舍, 见配置注释。
                 // 宿主 cwd → 容器内 cwd: Windows 上两者必然不同（见 SandboxPaths），Linux 上也会变成
                 // /workspace/相对路径 —— 统一口径，避免"Linux 能跑、Windows 不能"的分叉
                 String containerCwd = SandboxPaths.containerPath(workspaceRoot, cwd, mountTarget);
@@ -235,11 +252,14 @@ public class OpenSandboxSessionFactory implements SandboxSessionFactory {
                         .path(COMMAND_SCRIPT_PATH)
                         .data(toShellScript(command))
                         .build()));
-                execution = sandbox.commands().run(RunCommandRequest.builder()
+                var requestBuilder = RunCommandRequest.builder()
                         .command("sh " + COMMAND_SCRIPT_PATH)
                         .workingDirectory(containerCwd)
-                        .timeout(Duration.ofSeconds(timeoutSeconds))
-                        .build());
+                        .timeout(Duration.ofSeconds(timeoutSeconds));
+                if (uidGid != null) {
+                    requestBuilder.uid(uidGid[0]).gid(uidGid[1]);
+                }
+                execution = sandbox.commands().run(requestBuilder.build());
             } catch (Exception e) {
                 // 已经开始了 → 不降级(见 SandboxUnavailableException 的注释)
                 throw new IllegalStateException("容器内命令执行失败: " + e.getMessage(), e);

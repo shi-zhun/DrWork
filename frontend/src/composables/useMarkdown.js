@@ -17,6 +17,7 @@ import yaml from 'highlight.js/lib/languages/yaml'
 import { canPreviewCode, isDiagramLang, langLabel } from './useCodeBlock'
 import { markMath } from './useMath'
 import { unlinkFileNames } from '../utils/markdownLink'
+import { safeHttpUrl, escapeAttr } from '../utils/url'
 
 /**
  * 静态注册: 模型最常输出的语言, 随主包加载, 首次渲染即可高亮。
@@ -260,8 +261,13 @@ function renderBubbleHtml(text, sources, opts) {
   // 构建角标 HTML: 圆形数字, data-cite 带序号, data-url 带对应来源链接(供点击跳转)
   const buildCite = (n) => {
     const idx = Number(n) - 1
-    const url = (src[idx] && src[idx].url) ? src[idx].url : ''
-    return `<a class="cite" data-cite="${n}" href="${url}" target="_blank" rel="noopener noreferrer"><span class="cite-num">${n}</span></a>`
+    // 来源 URL 来自搜索/MCP 结果(不可信): 协议白名单 + 属性转义。
+    // 非 http(s) 的来源不给 href(渲染为无链接角标), 防止 javascript: 点击即在本源执行脚本
+    const url = safeHttpUrl(src[idx] && src[idx].url)
+    if (!url) {
+      return `<span class="cite" data-cite="${n}"><span class="cite-num">${n}</span></span>`
+    }
+    return `<a class="cite" data-cite="${n}" href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer"><span class="cite-num">${n}</span></a>`
   }
   const doubleBracket = /\[\[(\d+)\]\]/g
   html = html.replace(doubleBracket, (_, n) => buildCite(n))

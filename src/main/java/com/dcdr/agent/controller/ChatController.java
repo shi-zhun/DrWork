@@ -414,7 +414,9 @@ public class ChatController {
             description = "中断指定会话正在进行的流式对话, 真正取消底层模型 HTTP 请求。"
     )
     @PostMapping("/stop")
-    public Result<Boolean> stop(@RequestParam String sessionId) {
+    public Result<Boolean> stop(@RequestParam String sessionId, ServerWebExchange exchange) {
+        // 归属校验: 只凭 sessionId 就能打断他人长任务是会话劫持式干扰, 与 followUps 同口径(越权统一 404)
+        ownershipGuard.checkRead(ResourceType.SESSION, sessionId, exchange);
         log.info("中断会话请求: session={}", sessionId);
         boolean stopped = activeChatRegistry.stop(sessionId);
         return Result.success(stopped);
@@ -448,7 +450,8 @@ public class ChatController {
             description = "在流式进行中补充一句话; 不中断当前模型调用, 由父循环在轮次边界并入上下文。"
                     + " accepted=false 表示本回合已结束, 前端应退化为普通发送。")
     @PostMapping("/interject")
-    public Result<Map<String, Object>> interject(@RequestBody ChatInterjectRequest req) {
+    public Result<Map<String, Object>> interject(@RequestBody ChatInterjectRequest req,
+                                                 ServerWebExchange exchange) {
         if (!interjectEnabled) {
             return Result.error(400, "当前部署未启用中途插话");
         }
@@ -463,6 +466,8 @@ public class ChatController {
             return Result.error(400, "插话内容过长（上限 "
                     + com.dcdr.agent.agent.interject.InterjectionQueue.MAX_ENTRY_CHARS + " 字）");
         }
+        // 归属校验: 往他人生成回合里插话等价于冒名发言(与 stop 同口径)
+        ownershipGuard.checkRead(ResourceType.SESSION, req.getSessionId(), exchange);
         boolean accepted = activeChatRegistry.interject(req.getSessionId(), text);
         log.info("插话请求: session={}, {} 字, accepted={}", req.getSessionId(), text.length(), accepted);
         return Result.success(Map.of("accepted", accepted));

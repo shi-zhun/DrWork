@@ -125,7 +125,7 @@ public class CaptchaService {
         if (Math.abs(sliderX - entry.targetX()) > effectiveTolerance()) {
             throw new BusinessException(400, "滑块位置不正确, 请对准缺口", "CAPTCHA_INVALID");
         }
-        verifyTrajectory(durationMs, points);
+        verifyTrajectory(durationMs, points, sliderX);
         if (!checkPow(entry, powNonce.trim())) {
             throw new BusinessException(400, "人机验证未通过, 请重试", "POW_INVALID");
         }
@@ -143,9 +143,13 @@ public class CaptchaService {
      * 轨迹全部由浏览器端上报, 攻击脚本当然能伪造 —— 这三条只挡"瞬移/直线匀速"的偷懒脚本,
      * 真正的成本在 PoW 与限频。不在这里假装它能证明人类身份。
      */
-    private void verifyTrajectory(Long durationMs, List<AuthDtos.SliderPoint> points) {
+    private void verifyTrajectory(Long durationMs, List<AuthDtos.SliderPoint> points, int sliderX) {
         if (durationMs == null || durationMs < MIN_DURATION_MS
                 || points == null || points.size() < MIN_POINTS) {
+            throw invalidTrajectory();
+        }
+        // 轨迹末点必须与落点 sliderX 一致(±3px 手抖): 只验各自独立字段会让"轨迹拖到 A、落点报 B"蒙混过关
+        if (Math.abs(points.get(points.size() - 1).getX() - sliderX) > 3) {
             throw invalidTrajectory();
         }
         long prevT = -1;
@@ -173,7 +177,7 @@ public class CaptchaService {
         return hash.startsWith("0".repeat(entry.powDifficulty()));
     }
 
-    static String sha256Hex(String input) {
+    public static String sha256Hex(String input) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256")
                     .digest(input.getBytes(StandardCharsets.UTF_8));

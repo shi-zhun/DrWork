@@ -87,12 +87,28 @@ public class RateLimitWebFilter {
                 Mono.just(exchange.getResponse().bufferFactory().wrap(body)));
     }
 
+    /**
+     * 限流用的客户端 IP。
+     * <p>X-Forwarded-For 可以由客户端任意伪造(轮换即绕过按 IP 限流), 故只在对端本身是
+     * <b>可信代理</b>(环回/私网地址 —— 同机反代或 Docker 网络内的代理)时才采信它,
+     * 且取<b>末段</b>(可信代理会把真实对端追加在链末, 客户端自填的伪造段在更前面)。
+     * 直连暴露时对端是公网地址, 头一律忽略, 用 TCP 对端地址。反代不在本机/私网对端时
+     * 限流按代理 IP 全局计数 —— 这是宁严勿松的取舍, 与注册限频同口径。
+     */
     private String resolveClientIp(ServerWebExchange exchange) {
-        String forwarded = exchange.getRequest().getHeaders().getFirst("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            return forwarded.split(",")[0].trim();
-        }
         var remote = exchange.getRequest().getRemoteAddress();
-        return remote != null ? remote.getAddress().getHostAddress() : "unknown";
+        if (remote == null || remote.getAddress() == null) {
+            return "unknown";
+        }
+        var remoteAddr = remote.getAddress();
+        if (!com.dcdr.agent.common.util.OutboundUrlGuard.isPublicAddress(remoteAddr)) {
+            String forwarded = exchange.getRequest().getHeaders().getFirst("X-Forwarded-For");
+            if (forwarded != null && !forwarded.isBlank()) {
+                String[] parts = forwarded.split(",");
+                String last = parts[parts.length - 1].trim();
+                if (!last.isBlank()) return last;
+            }
+        }
+        return remoteAddr.getHostAddress();
     }
 }

@@ -34,6 +34,7 @@
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { buildPreviewDoc, isDiagramLang, langLabel, copyText } from '@/composables/useCodeBlock'
 import { renderMermaidTo, downloadMermaidSvg } from '@/composables/useMermaid'
+import { writeHtmlViewer } from '@/composables/useArtifactFileActions'
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -85,12 +86,14 @@ async function copy() {
   setTimeout(() => { copied.value = false }, 1500)
 }
 
-// 新窗口打开: 用 Blob URL, 带 noopener 切断 opener, 源码页无法反向操作本应用
+// 新窗口打开: 必须同步先开窗口(异步回来再开会被浏览器拦截), 内容走与产物预览同一条
+// sandbox iframe 查看器路 —— 直接用同源 Blob URL 打开时, 生成 HTML 里的脚本与本站同源,
+// 能读 localStorage 里的登录 Token(noopener 只断 opener, 断不了同源存储)
 function openInNewTab() {
-  const blob = new Blob([doc.value], { type: 'text/html;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  window.open(url, '_blank', 'noopener,noreferrer')
-  setTimeout(() => URL.revokeObjectURL(url), 60000)
+  const win = window.open('', '_blank')
+  if (!win) return
+  win.opener = null
+  writeHtmlViewer(win, '代码预览', doc.value)
 }
 
 function onKeydown(e) {
@@ -106,8 +109,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 .cp-panel { width: min(1100px, 100%); height: min(760px, 100%); background: var(--dcdr-surface); border-radius: 14px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 24px 72px rgba(0, 0, 0, 0.4); }
 .cp-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--dcdr-border); background: var(--dcdr-surface); }
 .cp-icon { color: var(--dcdr-success); font-size: var(--dcdr-fs-xs); }
-.cp-title { font-size: var(--dcdr-fs-sm); font-weight: 600; color: var(--dcdr-text-1); }
-.cp-lang { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-accent); background: var(--dcdr-accent-wash); border-radius: 6px; padding: 2px 8px; font-family: monospace; }
+.cp-title { font-size: var(--dcdr-fs-sm); font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-text-1); }
+.cp-lang { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-accent); background: var(--dcdr-accent-wash); border-radius: 6px; padding: 2px 8px; font-family: var(--dcdr-font-mono); }
 .cp-actions { margin-left: auto; display: flex; gap: 8px; }
 .cp-btn { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--dcdr-border); background: var(--dcdr-surface); color: var(--dcdr-text-2); font-size: var(--dcdr-fs-xs); padding: 5px 12px; border-radius: 8px; cursor: pointer; transition: 0.15s ease; transition-property: var(--dcdr-transition-props); }
 .cp-btn svg { width: 12px; height: 12px; }

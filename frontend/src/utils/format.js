@@ -143,6 +143,30 @@ export function fmtDuration(ms) {
   return s === 60 ? `${m + 1}m` : `${m}m${s}s`
 }
 
+/**
+ * 秒数版耗时（中文）：45 → "45秒"，125 → "2分5秒"。
+ * 与 fmtDuration(ms) 的区别：入参单位不同、输出用汉字单位 —— 创作页视频排队/渲染时长
+ * 是给用户看的中文界面，沿用其原有口径，不强行统一成 "2m5s"。
+ */
+export function fmtDurationSec(sec) {
+  if (sec === null || sec === undefined || sec === '') return EMPTY
+  const n = Number(sec)
+  if (Number.isNaN(n) || n < 0) return EMPTY
+  const total = Math.floor(n)
+  const m = Math.floor(total / 60)
+  const s = total % 60
+  return m > 0 ? `${m}分${s}秒` : `${s}秒`
+}
+
+/** 费用：可能小到 0.005，两位小数会全变成 0.01/0；按金额大小切换精度 */
+export function fmtCost(v) {
+  if (v === null || v === undefined) return EMPTY
+  const n = Number(v)
+  if (!Number.isFinite(n)) return EMPTY
+  if (n === 0) return '¥ 0'
+  return '¥ ' + n.toFixed(n < 0.01 ? 4 : 2)
+}
+
 // 风格值 -> 中文标签
 const STYLE_MAP = { vivid: '生动', natural: '自然', anime: '动漫', oil: '油画' }
 export function styleLabel(v) {

@@ -76,7 +76,7 @@ services:
       # 不激活任何 profile：数据源已在 application.yml 主配置里（原 pg profile 已并入）
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/dcdr_agent?currentSchema=public
       SPRING_DATASOURCE_USERNAME: dcdr_agent
-      SPRING_DATASOURCE_PASSWORD: dcdr_agent
+      SPRING_DATASOURCE_PASSWORD: '${DB_PASSWORD:?DB_PASSWORD 未设置: 请在 .env 中注入数据库口令}'
       # 与 app 服务同口径(见 docker-compose.app.yml 注释): 两项密钥必填, 且两实例必须一致,
       # 否则同一份 Token 在实例间互相不认(多实例场景下表现为"刷新后随机 401")
       # ⚠️ 必须整体加单引号: `:?` 的报错文案含 ": "(冒号+空格), 未加引号会被 YAML 当成
@@ -162,12 +162,12 @@ services:
     environment:
       POSTGRES_DB: dcdr_agent
       POSTGRES_USER: dcdr_agent
-      POSTGRES_PASSWORD: dcdr_agent
+      POSTGRES_PASSWORD: '${DB_PASSWORD:?DB_PASSWORD 未设置: 请在 .env 中注入数据库口令}'
       # 以下三个供 standby-entrypoint.sh 做基准备份用
       PRIMARY_HOST: postgres
       PRIMARY_PORT: "5432"
       REPL_USER: repl
-      REPL_PASSWORD: repl_secret
+      REPL_PASSWORD: '${REPL_PASSWORD:?REPL_PASSWORD 未设置: 请在 .env 中注入复制口令}'
       STANDBY_NAME: standby-1
     command: >
       postgres

@@ -41,7 +41,9 @@ class GuestModeTest {
         jwtUtil = new JwtUtil(authProperties);
         jwtUtil.init(); // 单测不走 Spring 容器，@PostConstruct 需手动触发
         controller = new AuthController(authService,
-                new com.dcdr.agent.auth.service.CaptchaService(authProperties), jwtUtil, guestProperties);
+                new com.dcdr.agent.auth.service.CaptchaService(authProperties),
+                new com.dcdr.agent.auth.service.RegisterRateLimiter(authProperties),
+                authProperties, jwtUtil, guestProperties);
     }
 
     @Test

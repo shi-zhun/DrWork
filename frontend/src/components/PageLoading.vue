@@ -39,7 +39,7 @@
 .pl-text {
   margin: 0;
   font-size: var(--dcdr-fs-xs);
-  letter-spacing: 0.02em;
+  letter-spacing: var(--dcdr-ls-snug);
 }
 @keyframes pl-spin {
   to { transform: rotate(360deg); }

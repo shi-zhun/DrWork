@@ -40,9 +40,8 @@ public class OpenAiAudioProvider implements AudioModelProvider {
     private final boolean demo;
 
     public OpenAiAudioProvider(String baseUrl, String apiKey, String name, String model, String ttsModel) {
-        this.webClient = WebClient.builder().baseUrl(baseUrl)
-                .defaultHeader("Authorization", "Bearer " + apiKey)
-                .build();
+        this.webClient = com.dcdr.agent.common.util.WebClientFactory.build(baseUrl, null,
+                java.util.Map.of("Authorization", "Bearer " + apiKey));
         if (model == null || model.isBlank()) {
             throw new IllegalArgumentException("语音模型未配置: " + name + " 需在 agent.models.audio 指定 model");
         }

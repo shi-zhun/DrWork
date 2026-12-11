@@ -63,7 +63,7 @@ export function useArtifactFileActions(resolveTarget) {
  * HTML 与 SVG 共用：SVG 源码丢进 srcdoc 会被 HTML 解析器当 `<svg>` 元素渲染，
  * 但脚本照样受 sandbox 约束（opaque origin，读不到本站存储）。
  */
-function writeHtmlViewer(win, title, html) {
+export function writeHtmlViewer(win, title, html) {
   win.document.write('<!doctype html><meta charset="utf-8">'
     + '<style>html,body{margin:0;height:100%;background:#0f1422}iframe{display:block;width:100%;height:100%;border:0;background:#fff}</style>'
     + '<iframe sandbox="allow-scripts allow-forms allow-popups"></iframe>')

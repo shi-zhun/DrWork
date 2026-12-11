@@ -189,8 +189,8 @@ function shortcutOf(value) {
   padding: 6px 8px 2px;
   color: var(--dcdr-text-3);
   font-size: var(--dcdr-fs-2xs);
-  font-weight: 400;
-  letter-spacing: 0.02em;
+  font-weight: var(--dcdr-fw-regular);
+  letter-spacing: var(--dcdr-ls-snug);
 }
 
 .rail-group-sep {
@@ -275,7 +275,7 @@ function shortcutOf(value) {
 
 .rail.is-expanded .rail-item.is-active .rail-label {
   color: var(--dcdr-text-1);
-  font-weight: 500;
+  font-weight: var(--dcdr-fw-medium);
 }
 
 .rail-shortcut {

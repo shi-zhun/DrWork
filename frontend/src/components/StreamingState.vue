@@ -8,17 +8,20 @@
 <script setup>
 import { computed } from 'vue'
 import { describeStreamingState } from '@/utils/streamingState'
+import { useElapsed } from '@/composables/useElapsed'
 
 const props = defineProps({
   hint: { type: String, default: '' },
-  seconds: { type: Number, default: 0 },
+  /** 流式起始时刻（时间戳）；秒数在本组件内自持计时，不让父组件逐秒传值触发整页重渲染 */
+  startedAt: { type: Number, default: null },
   hasTrace: { type: Boolean, default: false },
   hasContent: { type: Boolean, default: false }
 })
 
+const seconds = useElapsed(computed(() => props.startedAt))
 const label = computed(() => describeStreamingState({
   hint: props.hint,
-  seconds: props.seconds,
+  seconds: seconds.value,
   hasTrace: props.hasTrace,
   hasContent: props.hasContent
 }))
@@ -39,7 +42,7 @@ const compact = computed(() => props.hasTrace || props.hasContent)
 .compact .dots i { width: 5px; height: 5px; }
 .dots i:nth-child(2) { animation-delay: 0.15s; }
 .dots i:nth-child(3) { animation-delay: 0.3s; }
-.label { font-size: var(--dcdr-fs-sm); color: var(--dcdr-accent);
+.label { font-size: var(--dcdr-fs-sm); color: var(--dcdr-accent); font-variant-numeric: tabular-nums;
   background: linear-gradient(90deg, var(--dcdr-text-3) 0%, var(--dcdr-accent) 50%, var(--dcdr-text-3) 100%);
   background-size: 200% 100%; -webkit-background-clip: text; background-clip: text;
   color: transparent; animation: thinkShimmer 2s linear infinite; }

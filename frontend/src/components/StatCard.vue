@@ -75,8 +75,8 @@ function sparkHeight(n) {
   justify-content: space-between;
   gap: 8px;
   font-size: var(--dcdr-fs-2xs);
-  font-weight: 400;
-  letter-spacing: 0.02em;
+  font-weight: var(--dcdr-fw-regular);
+  letter-spacing: var(--dcdr-ls-snug);
   color: var(--dcdr-text-3);
   white-space: nowrap;
   overflow: hidden;
@@ -104,7 +104,7 @@ function sparkHeight(n) {
   gap: 3px;
   font-family: var(--dcdr-font-mono);
   font-size: var(--dcdr-fs-4xl);
-  font-weight: 700;
+  font-weight: var(--dcdr-fw-bold);
   line-height: 1.1;
   letter-spacing: -0.5px;
   color: var(--dcdr-text-1);
@@ -114,7 +114,7 @@ function sparkHeight(n) {
 
 .sc__unit {
   font-size: var(--dcdr-fs-xs);
-  font-weight: 500;
+  font-weight: var(--dcdr-fw-medium);
   font-style: normal;
   letter-spacing: 0;
   color: var(--dcdr-text-3);
@@ -135,7 +135,7 @@ function sparkHeight(n) {
 
 .sc.is-dense .sc__value {
   font-size: var(--dcdr-fs-3xl);
-  font-weight: 600;
+  font-weight: var(--dcdr-fw-semibold);
   letter-spacing: 0;
 }
 

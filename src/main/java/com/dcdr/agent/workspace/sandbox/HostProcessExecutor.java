@@ -47,6 +47,10 @@ public class HostProcessExecutor implements SandboxExecutor {
         try {
             ProcessBuilder builder = new ProcessBuilder(shellCommand(command));
             builder.directory(cwd.toFile());
+            // 环境变量白名单: 不带 JWT_SECRET/MODEL_API_KEY_SECRET 等部署密钥进子进程 ——
+            // 宿主后端与应用同权, 一条 printenv 就能把密钥导出回灌给模型(容器后端走沙箱环境不受此限)
+            builder.environment().clear();
+            builder.environment().putAll(com.dcdr.agent.common.util.ProcessEnvAllowlist.filtered());
             // 合并 stderr: 构建失败的结论多数写在 stderr, 分开读会让模型只看到一行进度
             builder.redirectErrorStream(true);
             process = builder.start();

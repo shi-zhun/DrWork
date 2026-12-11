@@ -100,7 +100,8 @@ public class DingtalkBotNotifier implements Notifier {
                     .block(Duration.ofMillis(timeoutMs() + 1000L));
             return parseResponse(resp);
         } catch (Exception e) {
-            log.warn("钉钉推送失败 (task={}): {}", message.getTaskId(), e.toString());
+            // 日志同样走 safeReason: e.toString() 含带 access_token/sign 的完整 URI, 与落库路径同等脱敏口径
+            log.warn("钉钉推送失败 (task={}): {}", message.getTaskId(), NotifyRender.safeReason(e));
             // 不能透传 e.getMessage(): 它可能含带 access_token 的完整 Webhook, 会落库并展示到页面
             return NotifyResult.failed(channel().code(), "请求异常: " + NotifyRender.safeReason(e));
         }

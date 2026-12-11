@@ -428,7 +428,7 @@ watch(() => props.initialSessionId, async (sid) => {
 .tc-icon.workflow { background: var(--dcdr-bg); }
 .tc-info { flex: 1; min-width: 0; }
 .tc-title {
-  font-size: var(--dcdr-fs-sm); font-weight: 500; color: var(--dcdr-text-1);
+  font-size: var(--dcdr-fs-sm); font-weight: var(--dcdr-fw-medium); color: var(--dcdr-text-1);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .tc-meta { display: flex; align-items: center; gap: 6px; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); margin-top: 4px; }
@@ -444,7 +444,7 @@ watch(() => props.initialSessionId, async (sid) => {
 }
 .tc-toolbar-left { display: flex; align-items: center; gap: var(--dcdr-space-2); min-width: 0; }
 .tc-toolbar-left h2 {
-  font-size: var(--dcdr-fs-lg); font-weight: 600; line-height: 1.3; color: var(--dcdr-text-1); margin: 0;
+  font-size: var(--dcdr-fs-lg); font-weight: var(--dcdr-fw-semibold); line-height: 1.3; color: var(--dcdr-text-1); margin: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 460px;
 }
 .owner, .created { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); white-space: nowrap; }
@@ -459,7 +459,7 @@ watch(() => props.initialSessionId, async (sid) => {
 .tc-think-avatar { width: 40px; height: 40px; border-radius: 12px; flex-shrink: 0; overflow: hidden; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.1); }
 .tc-think-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .tc-think-body { flex: 1; min-width: 0; }
-.tc-think-role { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-3); margin-bottom: 6px; font-weight: 500; }
+.tc-think-role { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-3); margin-bottom: 6px; font-weight: var(--dcdr-fw-medium); }
 /* 三个圆点依次弹跳 + 文字渐变扫光: 与首页等待首个内容块时的动画完全一致 */
 .msg-thinking { display: inline-flex; align-items: center; gap: 10px; padding: 10px 16px; border-radius: 12px; background: var(--dcdr-accent-wash); border: 1px solid var(--dcdr-accent-wash); }
 .think-dots { display: inline-flex; gap: 4px; }
@@ -477,6 +477,6 @@ watch(() => props.initialSessionId, async (sid) => {
 }
 
 .tc-blank { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 40px; }
-.tc-blank-title { font-size: var(--dcdr-fs-lg); font-weight: 600; color: var(--dcdr-text-1); }
+.tc-blank-title { font-size: var(--dcdr-fs-lg); font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-text-1); }
 .tc-blank-desc { font-size: var(--dcdr-fs-sm); line-height: 1.9; color: var(--dcdr-text-3); text-align: center; max-width: 520px; }
 </style>

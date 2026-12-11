@@ -94,7 +94,7 @@ async function copy(text) {
 .ea-head-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .ea-head-text b { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-1); }
 .ea-head-text span { font-size: var(--dcdr-fs-2xs); line-height: 1.6; color: var(--dcdr-text-2); }
-.ea-head-text span b { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-warning); font-weight: 600; }
+.ea-head-text span b { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-warning); font-weight: var(--dcdr-fw-semibold); }
 
 .ea-list { margin: 10px 0 8px; display: flex; flex-direction: column; gap: 8px; }
 .ea-item {
@@ -127,7 +127,7 @@ async function copy(text) {
 }
 .ea-deny:hover:not(:disabled) { color: var(--dcdr-danger); border-color: var(--dcdr-danger); }
 .ea-allow {
-  border: none; background-image: var(--dcdr-accent-grad); color: var(--dcdr-text-inverse); font-weight: 600;
+  border: none; background-image: var(--dcdr-accent-grad); color: var(--dcdr-text-inverse); font-weight: var(--dcdr-fw-semibold);
 }
 .ea-deny:disabled, .ea-allow:disabled { opacity: .55; cursor: default; }
 </style>

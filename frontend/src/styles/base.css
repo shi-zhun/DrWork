@@ -19,9 +19,9 @@ body {
      影响的是**没有显式设字号**的元素：消息正文、段落、表单项、列表等整体放大一档。
      组件里的显式字号已全部收敛到 --dcdr-fs-* 令牌（最小 12px），不再写死 10/11/12px；
      这样换字号只改 theme.css，不会再有几百处散落的 px。
-     行高 1.55 保持：14px × 1.55 ≈ 21.7px，正文段落不散。 */
+     行高走 lh-snug(1.55)：全局兜底保持紧凑; 长读正文(对话回答/产物 markdown)在各自容器里抬到 lh-normal。 */
   font-size: var(--dcdr-fs-sm);
-  line-height: 1.55;
+  line-height: var(--dcdr-lh-snug);
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -38,7 +38,7 @@ h1,
 h2,
 h3,
 h4 {
-  font-weight: 600;
+  font-weight: var(--dcdr-fw-semibold);
   line-height: 1.25;
   color: var(--dcdr-text-1);
 }
@@ -98,6 +98,10 @@ img {
 }
 
 /* 只给读屏软件看、视觉上隐藏(第 20 项)。不能用 display:none, 那样读屏也读不到 */
+/* 跳动数字防抖：计时/计数类文本用它，避免比例数字逐位变宽把后面的内容推来推去。
+   已在各自组件里写了 font-variant-numeric 的不重复加；新写的跳动数字挂这个类即可 */
+.dcdr-num { font-variant-numeric: tabular-nums; }
+
 .sr-only {
   position: absolute !important;
   width: 1px;

@@ -252,7 +252,7 @@ onMounted(() => { load() })
   display: flex; flex-direction: column; gap: 8px; transition: box-shadow 0.2s; }
 .tpl-card:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
 .tpl-head { display: flex; align-items: center; gap: 8px; }
-.tpl-title { font-weight: 600; font-size: var(--dcdr-fs-md); color: var(--dcdr-text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tpl-title { font-weight: var(--dcdr-fw-semibold); font-size: var(--dcdr-fs-md); color: var(--dcdr-text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tpl-desc { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-2); min-height: 36px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .tpl-meta { display: flex; flex-wrap: wrap; gap: 10px; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); }
 .tpl-tags { display: flex; gap: 6px; flex-wrap: wrap; }

@@ -170,7 +170,7 @@ function answerView(q) {
 .ask-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
 .ask-icon { display: inline-flex; color: var(--dcdr-accent); }
 .ask-icon svg { width: 15px; height: 15px; }
-.ask-title { font-size: var(--dcdr-fs-sm); font-weight: 600; color: var(--dcdr-text-1); }
+.ask-title { font-size: var(--dcdr-fs-sm); font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-text-1); }
 .ask-progress { margin-left: auto; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); font-variant-numeric: tabular-nums; }
 
 .ask-question + .ask-question { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--dcdr-border); }

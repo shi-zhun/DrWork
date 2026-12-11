@@ -211,7 +211,7 @@ class WorkspaceExecServiceTest {
         properties.getExec().setEnabled(true);
         properties.getExec().setRequireApproval(true);
         WorkspaceEntity ws = workspace(WorkspaceAccess.WRITE, true);
-        String hash = ExecApprovalGate.hash("echo approved", ws.getRootPath());
+        String hash = ExecApprovalGate.issueToken("echo approved", ws.getRootPath());
 
         ExecApprovalHolder.set(new java.util.HashSet<>(java.util.Set.of(hash)), java.util.Set.of());
         try {

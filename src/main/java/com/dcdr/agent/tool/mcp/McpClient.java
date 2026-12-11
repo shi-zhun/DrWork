@@ -34,6 +34,9 @@ public class McpClient implements AutoCloseable {
     public static McpClient connect(List<String> command, ObjectMapper mapper) throws Exception {
         ProcessBuilder pb = new ProcessBuilder(command);
         pb.redirectErrorStream(false);
+        // 环境白名单: MCP server 是部署方配置的第三方进程, 应用密钥(JWT_SECRET 等)不该顺着它继承出去
+        pb.environment().clear();
+        pb.environment().putAll(com.dcdr.agent.common.util.ProcessEnvAllowlist.filtered());
         McpTransport transport = new McpTransport(pb, mapper);
         McpClient client = new McpClient(transport, mapper);
         client.initialize();

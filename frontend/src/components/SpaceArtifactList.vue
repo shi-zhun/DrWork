@@ -81,7 +81,7 @@ function kindLabel(path) {
 
 .sal-head {
   display: flex; align-items: center; gap: 8px; padding: 8px 12px;
-  font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: 1px;
+  font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: var(--dcdr-ls-wide);
   color: var(--dcdr-text-3);
   border-bottom: 1px solid var(--dcdr-border); background: var(--dcdr-surface-faint);
 }

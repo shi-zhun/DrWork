@@ -85,6 +85,8 @@ public class CreativeEngine {
         String projectId = request.getProjectId();
         if (projectId == null) {
             projectId = projectManager.createProject("未命名项目", "image", request.getModel(), userId).getId();
+        } else {
+            projectManager.requireOwnedProject(projectId, userId);
         }
 
         // 官方接口仅支持单次单张生成, 应用层将 n>1 拆分为 n 个互相独立的任务,
@@ -166,6 +168,8 @@ public class CreativeEngine {
         String projectId = request.getProjectId();
         if (projectId == null) {
             projectId = projectManager.createProject("未命名项目", "video", request.getModel(), userId).getId();
+        } else {
+            projectManager.requireOwnedProject(projectId, userId);
         }
         result.setProjectId(projectId);
         projectManager.addGeneration(projectId, result);
@@ -190,6 +194,8 @@ public class CreativeEngine {
         String projectId = request.getProjectId();
         if (projectId == null) {
             projectId = projectManager.createProject("未命名项目", "video", request.getModel(), userId).getId();
+        } else {
+            projectManager.requireOwnedProject(projectId, userId);
         }
 
         String referImageUrl = referImageStorage.save(request.getReferImage());
