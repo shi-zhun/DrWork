@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.vite/
+# 由 scripts/sync-content.mjs 从主仓库生成，不要手工编辑、不要入库
+src/generated/
+public/shots/
+public/dcdr-favicon.svg

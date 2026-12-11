@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="dcdr-agent 个人开源作品：多模态 AI Agent 工作台 —— Spring Boot WebFlux + Vue 3，双模式会话、工具循环、RAG、工作流、沙箱命令执行与成本治理。本页数据由仓库源码自动同步生成。" />
+    <title>dcdr-agent · 个人开源作品</title>
+    <link rel="icon" type="image/svg+xml" href="dcdr-favicon.svg" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">跳到主要内容</a>
+    <div class="scroll-progress" id="scroll-progress" aria-hidden="true"></div>
+
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="#top" aria-label="回到顶部">
+          <img class="brand-mark" src="dcdr-favicon.svg" alt="" width="28" height="28" />
+          <span>dcdr-agent</span>
+          <span class="badge" data-version>v4.0.0</span>
+        </a>
+        <nav class="site-nav" aria-label="站内导航">
+          <a href="#tour">导览路线</a>
+          <a href="#arch">架构</a>
+          <a href="#how">执行链路</a>
+          <a href="#stories">攻坚记录</a>
+          <a href="#quality">质量工程</a>
+          <a href="#shots">运行证据</a>
+          <a href="#verify">复现验证</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main">
+      <!-- ============ Hero ============ -->
+      <section class="hero" id="top">
+        <div class="container hero-grid">
+          <div class="hero-copy">
+            <p class="eyebrow">个人开源作品 · 独立设计、开发与维护</p>
+            <h1>一个在工作空间里<br /><span class="grad-text">干活交付文件</span>的 AI Agent 平台</h1>
+            <p class="lead">
+              Spring Boot WebFlux + Vue 3。从对话问答到空间内读写文件、审批执行命令、交付产物；
+              背后是工具循环编排、知识库 RAG、工作流 DAG、长期记忆与成本治理。本页的版本号、代码量、
+              截图都由仓库源码在构建时自动同步——改仓库的代码，页面数字随之更新。
+            </p>
+            <div class="hero-actions">
+              <a class="btn btn-primary" href="#arch">先看架构与链路</a>
+              <a class="btn btn-ghost" href="#tour">按 5 分钟路线导览</a>
+            </div>
+            <ul class="hero-points">
+              <li>全链路响应式（Mono / Flux + SSE 流式），事件循环上零阻塞</li>
+              <li>命令执行七道闸 + 逐条审批，应用本身不持有宿主机权限</li>
+              <li>后端 1201 条测试、前端全量门禁、真实 HTTP 接口回归（见质量工程）</li>
+            </ul>
+          </div>
+
+          <div class="mock" aria-label="产品界面示意">
+            <div class="mock-bar">
+              <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+              <span class="mock-title">空间模式 · agent</span>
+              <div class="mode-switch" role="tablist" aria-label="模式切换示意">
+                <button type="button" role="tab" aria-selected="false" data-mode-btn="chat">对话 chat</button>
+                <button type="button" role="tab" aria-selected="true" class="is-active" data-mode-btn="agent">空间 agent</button>
+              </div>
+            </div>
+            <div class="mock-body">
+              <aside class="mock-side">
+                <p class="mock-side-title">工具循环状态</p>
+                <ul class="mock-steps">
+                  <li class="done">三态注入工具（WRITE 档）</li>
+                  <li class="done">Plan 已确认（3 步）</li>
+                  <li class="now">执行命令（待审批）</li>
+                  <li>登记产物并收尾</li>
+                </ul>
+                <p class="mock-note" data-mode-note>模式：空间 —— 文件工具按授权档位注入，危险命令逐条审批，产物登记后可撤回。</p>
+              </aside>
+              <div class="mock-main">
+                <p class="bubble bubble-user" data-mode-prompt>把这个文件夹里的发票按月汇总成 xlsx，执行前先出计划。</p>
+                <p class="bubble bubble-ai" data-mode-reply>计划已生成（3 步）。第 2 步涉及命令执行，需要你批准后我再在空间内执行，并登记产物清单。</p>
+                <div class="mock-files">
+                  <span class="file-chip">报销汇总-2026.xlsx</span>
+                  <span class="file-chip">workspace_artifacts 已登记</span>
+                </div>
+                <p class="mock-hint">界面为示意；真实运行截图见「运行证据」一节。</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 实时数据（由仓库扫描生成） ============ -->
+      <section class="stats-band" aria-label="项目实时数据">
+        <div class="container stats-grid">
+          <div class="stat"><strong id="stat-java">—</strong><span>后端 Java 类（实时扫描）</span></div>
+          <div class="stat"><strong id="stat-controllers">—</strong><span>REST 控制器</span></div>
+          <div class="stat"><strong id="stat-views">—</strong><span>前端页面</span></div>
+          <div class="stat"><strong id="stat-docs">—</strong><span>项目文档</span></div>
+          <div class="stat"><strong id="stat-shots">—</strong><span>真实运行截图</span></div>
+          <div class="stat stat-release">
+            <strong data-version>v4.0.0</strong>
+            <span id="release-line">最新发布</span>
+          </div>
+        </div>
+        <p class="container stats-note">以上数字每次构建 / 本地预览时由仓库源码自动扫描生成——本地修改代码即可验证同步更新。</p>
+      </section>
+
+      <!-- ============ 5 分钟导览路线 ============ -->
+      <section id="tour" class="section section-tour">
+        <div class="container">
+          <h2>5 分钟导览路线</h2>
+          <p class="section-lead">如果时间有限，建议按这个顺序看，每一步都保留了可深挖的入口。</p>
+          <ol class="tour">
+            <li>
+              <span class="tour-time">1 分钟</span>
+              <h3>架构</h3>
+              <p>分层、关键类与模块职责，<a href="#arch">从这里开始</a>。</p>
+            </li>
+            <li>
+              <span class="tour-time">1.5 分钟</span>
+              <h3>执行链路</h3>
+              <p>一次空间任务从会话模式到产物撤回的完整闭环，<a href="#how">看链路</a>。</p>
+            </li>
+            <li>
+              <span class="tour-time">1 分钟</span>
+              <h3>攻坚记录</h3>
+              <p>五个真实踩坑与修复，含根因定位过程，<a href="#stories">看记录</a>。</p>
+            </li>
+            <li>
+              <span class="tour-time">1.5 分钟</span>
+              <h3>证据与复现</h3>
+              <p>真实截图与本地验证命令，<a href="#shots">截图</a> · <a href="#verify">复现</a>。</p>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- ============ 双模式取舍 ============ -->
+      <section id="modes" class="section section-alt">
+        <div class="container">
+          <h2>核心设计取舍：对话与「在目录里干活」是两种会话</h2>
+          <p class="section-lead">
+            V4.0 的判断是：聊天不该碰磁盘，工作区任务又需要完整的工具与边界。所以模式做成数据（<code>sessions.mode</code>）、
+            工具做成三态注入、危险能力做成默认关闭的显式开关——26 个施工项全部落地，但每一项都能单独回退。
+          </p>
+          <div class="card-grid card-grid-2">
+            <article class="card">
+              <h3>对话模式 chat</h3>
+              <p>只负责问答与生成，工具注入为空。</p>
+              <ul>
+                <li><code>ToolScope</code> 按模式过滤：对话无任何文件工具</li>
+                <li>工具轮次预算 10 轮，到顶收尾并明示未完成</li>
+                <li>流式 SSE、多轮记忆、追问建议、图片/视频创作</li>
+              </ul>
+            </article>
+            <article class="card card-accent">
+              <h3>空间模式 agent</h3>
+              <p>绑定授权空间后，工具按 READ / WRITE / FULL 三态注入。</p>
+              <ul>
+                <li>轮次预算 25 轮，命令执行需过「七道闸」并逐条审批</li>
+                <li>模型用 <code>present_files</code> 显式声明产物，服务端按意图校验路径后登记</li>
+                <li>Plan 模式先确认再执行；任务清单、子智能体、中途插话均有独立开关</li>
+              </ul>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 架构 ============ -->
+      <section id="arch" class="section">
+        <div class="container">
+          <h2>架构分层</h2>
+          <p class="section-lead">单体 WebFlux 后端 + Vue 3 前端。部署形态是个人自部署（单实例、单用户为主），并发边界 = 进程内锁 + DB 唯一约束——这是明确的设计边界，不是未完成。</p>
+
+          <div class="arch" aria-label="架构分层图">
+            <div class="arch-layer">
+              <span class="arch-name">接入层</span>
+              <p>三十余个 <code>@RestController</code>（全部 <code>/api/**</code>）· SSE 流式输出 · JWT + RBAC · <code>OwnershipGuard</code> 收口越权（统一 404）</p>
+              <p class="arch-detail">入口收敛在 <code>controller/</code>；身份由请求级安全过滤器注入，归属校验统一走 <code>OwnershipGuard</code>，越权一律 404 不泄露存在性。点击本层可收起。</p>
+            </div>
+            <div class="arch-arrow" aria-hidden="true">↓</div>
+            <div class="arch-layer arch-layer-core">
+              <span class="arch-name">编排层（核心）</span>
+              <p><code>AgentOrchestrator</code> + agentic 工具循环（轮次上限 / token 预算 / 到顶收尾）· 智能路由 · Hook 扩展点：上下文策略、记忆、预算、审批、追踪</p>
+              <p class="arch-detail">编排器只做「思考→调工具→观察→继续」的循环骨架；新能力以 Hook 或工具加入，不再往编排器主体堆代码。项目/会话模式在数据层区分（<code>sessions.mode</code>）。</p>
+            </div>
+            <div class="arch-arrow" aria-hidden="true">↓</div>
+            <div class="arch-layer">
+              <span class="arch-name">能力层</span>
+              <p>工具系统（<code>ToolRegistry</code> / <code>ToolScope</code> / MCP）· 知识库 RAG（混合检索 + 重排 + 引用忠实度校验）· 工作流 DAG · 长期记忆 · 子智能体（全新上下文）</p>
+              <p class="arch-detail">工具按会话模式三态注入（对话无文件工具、空间按授权档位）；子智能体用全新上下文完成独立子任务，只回结案报告，避免批量结果污染主上下文。</p>
+            </div>
+            <div class="arch-arrow" aria-hidden="true">↓</div>
+            <div class="arch-layer">
+              <span class="arch-name">基础设施</span>
+              <p>Spring Data JPA · PostgreSQL 16 + pgvector（1536 维）· Redis（可选）· OpenSandbox 沙箱（应用只走 HTTP，不持有 <code>docker.sock</code>）· Micrometer Tracing / Zipkin / Prometheus</p>
+              <p class="arch-detail">沙箱是自托管服务、应用零特权；Redis 可选（memory 模式零连接）；pgvector 维度与 embedding 模型在 schema 层锁定，换模型必须同步改维度。</p>
+            </div>
+          </div>
+
+          <p class="arch-caption">关键类速查（可在仓库中定位）：</p>
+          <div class="table-wrap">
+            <table>
+              <tbody>
+                <tr><th scope="row">编排核心</th><td><code>agent/AgentOrchestrator</code>、<code>agent/loop/</code>、<code>agent/workflow/WorkflowEngine</code>（steps 顺序 / DAG 拓扑双模式）</td></tr>
+                <tr><th scope="row">工具与模型</th><td><code>tool/ToolRegistry</code>、<code>tool/ToolScope</code>（三态注入）、模型熔断装饰器 <code>CircuitBreakerChatProvider</code>、统一 HTTP 客户端 <code>WebClientFactory</code></td></tr>
+                <tr><th scope="row">安全与归属</th><td><code>auth/ownership/OwnershipGuard</code>、<code>ApiKeyCipher</code>（Key 加密）、<code>SecretGuard</code>（密钥缺失拒绝启动）、工作区命令七道闸</td></tr>
+                <tr><th scope="row">工作区</th><td>文件读写 / 命令执行统一走 <code>WorkspaceBackend</code>；空间保留 <code>location</code> 字段；长任务状态落库，不绑单条 SSE</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 执行链路 ============ -->
+      <section id="how" class="section section-alt">
+        <div class="container">
+          <h2>一次空间任务的执行链路</h2>
+          <ol class="steps">
+            <li><span>1</span><h3>会话落模式</h3><p><code>sessions.mode</code> 区分 chat / agent；存量绑过空间的会话自动回填为 agent。接口不传 mode 时行为与旧版一致。</p></li>
+            <li><span>2</span><h3>三态注入工具</h3><p>未绑空间不给文件工具；已绑按 READ（只读）/ WRITE（可改）/ FULL（完全）档位注入，提示词同步给出行为契约。</p></li>
+            <li><span>3</span><h3>计划与审批</h3><p>Plan 模式先出计划确认再执行；命令审批 A 形态轮末确认（token 绑定命令哈希）、B 形态挂起落库续跑。</p></li>
+            <li><span>4</span><h3>工具循环收尾</h3><p>思考 → 调工具 → 观察 → 继续；轮次与单会话 token 预算到顶时收尾并明示「未完成」，不静默截断。</p></li>
+            <li><span>5</span><h3>登记产物</h3><p><code>present_files</code> 声明交付文件，服务端按只读意图校验路径后登记；文件留在空间原位不复制，支持单文件与批量 zip 导出。</p></li>
+            <li><span>6</span><h3>可撤回闭环</h3><p>文件删除进回收区 + 三级撤回；改动面板为只读 journal 并排 diff；命令输出落库可回看（命令本身不可撤回，所以默认关闭）。</p></li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- ============ 攻坚记录 ============ -->
+      <section id="stories" class="section">
+        <div class="container">
+          <h2>攻坚记录（真实踩坑，可展开细节）</h2>
+          <p class="section-lead">以下均来自项目 <code>docs/bugs/</code> 的版本化记录，完整的定位与修复过程可在仓库对应版本分卷中查到。</p>
+          <div class="card-grid">
+            <article class="card">
+              <h3>白名单把自定义模型「吃掉」了</h3>
+              <p><strong>现象：</strong>把 <code>/api/models</code> 加进免鉴权白名单后，用户自定义模型列表永远为空。</p>
+              <p><strong>根因：</strong>白名单路径不解析 Token，<code>SecurityContext.getUserId()</code> 恒为 null。</p>
+              <p><strong>修复：</strong>需要身份的接口绝不进 permit-paths；归属判断统一走请求级身份注入。</p>
+            </article>
+            <article class="card">
+              <h3>向量维度对不齐，入库直接炸</h3>
+              <p><strong>现象：</strong>换用 qwen3 系 embedding 并传 <code>dimensions=1536</code> 后，写入 pgvector 报维度错误。</p>
+              <p><strong>根因：</strong>该模型实际只回 1024 维，参数被静默忽略；维度由模型决定而非请求。</p>
+              <p><strong>修复：</strong>选用稳定回 1536 维的 <code>text-embedding-v4</code>，schema 维度与模型选择绑定校验。</p>
+            </article>
+            <article class="card">
+              <h3>链路追踪「静默失效」</h3>
+              <p><strong>现象：</strong>升级后 Zipkin 无数据，应用却无任何报错。</p>
+              <p><strong>根因：</strong>Spring Boot 3.3 的键名是 <code>management.zipkin.tracing.*</code>，照 3.4 文档写的新键名被静默忽略。</p>
+              <p><strong>修复：</strong>追踪类配置必须以「数据真的到了」验收，不能以「没报错」代替。</p>
+            </article>
+            <article class="card">
+              <h3>PostgreSQL 的 JPQL 空值语义</h3>
+              <p><strong>现象：</strong><code>(:p IS NULL OR col = :p)</code> 写法对 <code>LocalDateTime</code> 参数失效；<code>CONCAT</code> 拼接报类型错误。</p>
+              <p><strong>根因：</strong>JPQL 翻译与 PG 类型系统对空值/字符串的隐式假设和直觉不一致。</p>
+              <p><strong>修复：</strong>空值过滤统一用 <code>COALESCE</code>，拼接参数显式 <code>CAST(:p AS string)</code>。</p>
+            </article>
+            <article class="card">
+              <h3>长上下文爆炸 → 摘要压缩</h3>
+              <p><strong>现象：</strong>多轮工具循环的任务上下文迅速膨胀，成本与延迟失控。</p>
+              <p><strong>方案：</strong>V3.4 落地上下文占用可视化、策略化与摘要压缩，并给单会话 token 设硬预算，到顶收尾明示。</p>
+              <p><strong>取舍：</strong>压缩换成本可控，但要在评测里守住引用忠实度不被压坏。</p>
+            </article>
+            <article class="card">
+              <h3>命令执行的沙箱边界</h3>
+              <p><strong>问题：</strong>给 Agent 命令执行能力，等于把宿主机权限交出去。</p>
+              <p><strong>方案：</strong>七道闸（登录→部署开关→空间开关→档位→黑名单→超时杀进程树→输出审计）+ 默认关闭；容器后端只连自托管沙箱 HTTP，应用零特权。</p>
+              <p><strong>诚实边界：</strong>Windows 下容器路径与宿主路径不可对齐，标注为设计结论而非配置问题。</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 质量工程 ============ -->
+      <section id="quality" class="section section-alt">
+        <div class="container">
+          <h2>质量与工程化</h2>
+          <p class="section-lead">测试与门禁的最新口径引自 v4.0.0 发布说明；本地可直接跑复现（见下方）。</p>
+          <div class="card-grid">
+            <article class="card"><h3>后端测试</h3><p>单元 + 装配测试 1201 条，0 失败，4 跳过（<code>mvn -o test</code>，零外部依赖、秒级）；集成测试走 Testcontainers 真 PG + pgvector。</p></article>
+            <article class="card"><h3>接口级回归</h3><p><code>tests/api-smoke.mjs</code> 51 条真实 HTTP 用例不 mock，逐条记录状态码、业务码、耗时与判定，数据真实落库。</p></article>
+            <article class="card"><h3>前端门禁</h3><p>工具函数单测 95 条；ESLint 硬错误 + Stylelint 护栏（禁 <code>transition: all</code>、裸大 z-index）；构建产物按字节预算做 gzip 体积校验。</p></article>
+            <article class="card"><h3>粒度护栏</h3><p>Java 类 ≤ 500 行、方法 ≤ 80 行；Vue 页面 ≤ 800 行、组件 ≤ 400 行——用约束守住可维护性，而非靠自觉。</p></article>
+            <article class="card"><h3>文档与复盘体系</h3><p>需求 / 设计 / 代码地图 / 部署 / 发布说明分层成文；每个 bug 按版本号归档分卷；配置项逐条写明「为什么」与回退语义。</p></article>
+            <article class="card"><h3>安全默认关</h3><p>子智能体、插话、Plan、命令执行等危险能力默认 <code>false</code>，仓库配置显式覆盖才打开；关掉即回到上一版行为。</p></article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 截图证据 ============ -->
+      <section id="shots" class="section">
+        <div class="container">
+          <h2>真实运行证据</h2>
+          <p class="section-lead">截图取自真实运行实例（含测试数据，非设计稿、非 mock），与仓库 <code>docs/images/</code> 同步生成；点击任意一张放大。若现场能连真实实例，可直接切换到真实系统演示。</p>
+          <div class="shots-grid" id="shots-grid">
+            <p class="shots-loading">截图加载中…</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 技术栈 ============ -->
+      <section id="stack" class="section section-alt">
+        <div class="container">
+          <h2>技术栈</h2>
+          <div class="table-wrap">
+            <table>
+              <tbody>
+                <tr><th scope="row">后端</th><td>Spring Boot 3.3.5 · Java 17 · WebFlux（响应式）· Spring Data JPA</td></tr>
+                <tr><th scope="row">AI 框架</th><td>LangChain4j 1.19.0（core 与 community 两套 BOM 主版本严格配对升级）</td></tr>
+                <tr><th scope="row">持久化</th><td>PostgreSQL 16 + pgvector（1536 维）；Redis 7（可选，memory 模式零连接）</td></tr>
+                <tr><th scope="row">前端</th><td>Vue 3 · Vite 5 · Element Plus · Pinia · ECharts · 自建双主题设计令牌层</td></tr>
+                <tr><th scope="row">协议</th><td>SSE 流式 · REST · Function Calling · MCP（官方 SDK，远程传输）</td></tr>
+                <tr><th scope="row">沙箱与可观测</th><td>OpenSandbox（自托管，应用零特权）· Micrometer Tracing + Zipkin · Prometheus · Actuator</td></tr>
+                <tr><th scope="row">测试</th><td>JUnit 5 + Mockito + Testcontainers；前端 node --test；真实 HTTP 冒烟回归脚本</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 复现验证 ============ -->
+      <section id="verify" class="section">
+        <div class="container">
+          <h2>本地复现与验证（约 5 分钟）</h2>
+          <p class="section-lead">个人自部署：本机 / Docker / 云主机均可。首次起前端需装依赖；后端单元测试零外部依赖。</p>
+          <div class="code-block">
+            <div class="code-bar">
+              <span>终端</span>
+              <button type="button" class="copy-btn" id="copy-start">复制</button>
+            </div>
+            <pre id="quickstart"><code># 1) 生成两项必需密钥（为空或用默认值，服务拒绝启动）
+JWT_SECRET=&lt;随机十六进制&gt;
+MODEL_API_KEY_SECRET=&lt;另一份随机十六进制，不要复用&gt;
+
+# 2) 起中间件：PostgreSQL / Redis / Zipkin / 沙箱（首次自动按版本序建库）
+docker compose up -d
+
+# 3) 起后端（Java 17）
+mvn spring-boot:run
+
+# 4) 起前端（Node 18+）
+cd frontend &amp;&amp; npm install &amp;&amp; npm run dev
+
+# 5) 只验证质量门禁（不依赖外部服务）
+mvn -o test                      # 后端 1201 条单元/装配测试
+cd frontend &amp;&amp; npm run test &amp;&amp; npm run lint &amp;&amp; npm run build</code></pre>
+          </div>
+          <p class="fine-print">密钥只放在本机 <code>.env</code>（已 gitignore），本页命令一律用占位符。不配模型 Key 时业务接口可达，但模型调用会明确失败——属外部依赖缺失，看日志即可定位。</p>
+        </div>
+      </section>
+
+      <!-- ============ 设计决策问答 ============ -->
+      <section id="faq" class="section section-alt">
+        <div class="container">
+          <h2>设计决策问答</h2>
+          <p class="section-lead">项目里几个关键取舍与依据，集中放在这里；更多背景在仓库的规划与设计文档中。</p>
+          <div class="faq-list">
+            <details>
+              <summary>为什么选 WebFlux 而不是 Spring MVC？</summary>
+              <p>核心链路是 SSE 长流和多轮工具循环，天然适合响应式非阻塞 IO；代价是纪律成本——禁止事件循环线程阻塞，确实要阻塞（文件 IO、外部 SDK、DB 批量）就统一切 <code>boundedElastic</code>，并禁止给链路加 <code>.block()</code>。这是刻意付的复杂度税。</p>
+            </details>
+            <details>
+              <summary>文档里说 DAG、市场、RBAC 都「冻结」了，是没做完吗？</summary>
+              <p>不是。它们是做出来后按产品定位主动冻结的：目标用户是一个人，DAG 编排、技能市场、多租户 HA 都偏离「在空间里把活干完」。原则是不删代码、改归属，冻结面不再投入也不在默认界面露出——取舍能力本身也是工程能力。</p>
+            </details>
+            <details>
+              <summary>最难定位的一个 bug 是哪个？</summary>
+              <p>「链路追踪静默失效」最典型：照新版本文档改键名后系统零报错但数据不来。根因是 Spring Boot 3.3 的 <code>management.zipkin.tracing.*</code> 与 3.4 的写法差异被框架静默忽略。教训是可观测配置必须用「数据到了没」做验收。完整记录在 <code>docs/bugs/</code> 对应版本分卷。</p>
+            </details>
+            <details>
+              <summary>怎么做测试才敢持续改提示词和编排逻辑？</summary>
+              <p>三层：后端 1201 条单元/装配测试守逻辑；评测集守引用忠实度等效果指标（换模型、改提示词都跑）；51 条真实 HTTP 冒烟守端到端契约。前端另有 lint、包体积预算等门禁。发布说明里有每版的实测数字。</p>
+            </details>
+            <details>
+              <summary>这张演示页本身是怎么跟代码同步的？</summary>
+              <p>它是一个 Vite 插件：构建时扫描仓库（版本号、源码文件数、控制器数、发布文档、截图目录）生成数据 JSON 并拷贝截图；开发时监听主仓库目录，改任何后端/前端代码都重新同步并整页刷新。页面的数据条就是实时扫描结果——可以现场改个文件验证。</p>
+            </details>
+            <details>
+              <summary>如果重新做一次，会改什么？</summary>
+              <p>按演进路径：继续把 <code>AgentOrchestrator</code> 内核化（Loop + Hook，新能力不再往编排器主体加代码）；Office 文件的保格式精确修改做深；把标杆任务（发票汇总、模板报价、调研报告）沉淀为接入 CI 的评测集，而不是仅靠手工冒烟。</p>
+            </details>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <p>
+          <strong>dcdr-agent</strong> <span data-version>v4.0.0</span> ·
+          <span id="release-title">最新发布</span> · 个人开源作品
+        </p>
+        <p class="fine-print">
+          本页为静态演示：版本号、代码量与截图在构建/预览时由仓库源码自动同步（<span class="sync-dot" aria-hidden="true"></span><span id="generated-at">—</span>），
+          本地开发期间改主仓库代码，页面会自动更新。
+        </p>
+      </div>
+    </footer>
+
+    <dialog class="lightbox" id="lightbox" aria-label="截图放大查看">
+      <form method="dialog"><button class="lightbox-close" aria-label="关闭">✕</button></form>
+      <img id="lightbox-img" alt="" />
+      <p id="lightbox-cap"></p>
+    </dialog>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
