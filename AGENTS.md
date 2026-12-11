@@ -160,6 +160,15 @@ docker compose up -d     # postgres 5432 / redis 6379 / zipkin 9411 / searxng 88
 11. **文件粒度**（到线就拆，拆时只搬家不改行为）：`views/*.vue` ≤ 800 行（`<script setup>` ≤ 450）、
     `components/*.vue` ≤ 400、composable/util ≤ 300、Java 类 ≤ 500、单方法 ≤ 80。细则见
     `dev-skills/coding-manual.md` 4.1。
+12. **前端视觉风格（强制）**：颜色/字号/间距/圆角/阴影/层级一律走 `theme.css` 的 `--dcdr-*`
+    令牌且两套主题同名成对定义（漏写一套会回落深色值穿帮），组件内禁硬编码色值与裸字号；
+    EP 形状覆盖只进 `styles/element.css`、颜色只进令牌映射；下拉一律 `el-select`，
+    禁新增原生 `<select>`；动效曲线用 `--dcdr-ease` / `--dcdr-ease-spring`，过渡只动颜色/
+    投影/透明度/位移（禁 `transition: all`）；页签滑块走既有体系（HubShell 组件内指示器 /
+    EP 页签自动 `.ste-indicator` / 自定义分段组加 `data-seg`），JS 创建的元素其样式必须写全局
+    （scoped 命中不了无 `data-v` 的节点），且禁止重复初始化 `interactions/uiFx.js`。
+    完整规范与交付验证清单见 `docs/03-设计与实现/08-前端视觉风格.md`，改样式前先看它，
+    改完深、浅两套主题各检查一遍。
 
 ---
 
@@ -208,6 +217,7 @@ docker compose up -d     # postgres 5432 / redis 6379 / zipkin 9411 / searxng 88
 | 把项目跑起来 / 部署 / 升级 | `docs/05-部署与运维/01-本地运行与部署教程.md` |
 | 知道产品做什么、边界在哪 | `docs/01-产品与需求/01-产品定位.md` |
 | 理解架构与选型理由 | `docs/03-设计与实现/01-设计说明书.md` |
+| 改前端样式 / 配色 / 动效 / 新组件外观 | `docs/03-设计与实现/08-前端视觉风格.md` |
 | 查某个版本改了什么 | `docs/release/RELEASE-*.md` |
 | 看规划（当前 V4.0） | `docs/02-版本规划/V4.0-规划.md`（第 18 节是批 1 交付记录） |
 | 查 bug 与踩坑 | `BUGS.md`（索引）→ `docs/bugs/`（按版本分卷） |
