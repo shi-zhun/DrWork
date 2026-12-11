@@ -23,10 +23,19 @@ body {
   font-size: var(--dcdr-fs-sm);
   line-height: var(--dcdr-lh-snug);
   overflow: hidden;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
+  /* 不要全局 antialiased: 它在 Windows 上强制灰度抗锯齿并关掉 ClearType 子像素渲染,
+     细笔画中文(小字号次级/弱级文字)会糊成灰边、显发虚。常规密度走系统默认子像素渲染,
+     只在高分屏(>=2dppx, 实际等于 macOS Retina)才启用灰度平滑。 */
+  -webkit-font-smoothing: subpixel-antialiased;
   font-feature-settings: 'kern' 1;
+}
+
+@media (min-resolution: 2dppx) {
+  body {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
 }
 
 #app {

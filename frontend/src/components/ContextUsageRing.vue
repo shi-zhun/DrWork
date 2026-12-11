@@ -61,7 +61,7 @@
             <span class="cu-swatch" :style="{ background: row.color }"></span>
             <span class="cu-row-name">{{ row.label }}</span>
             <!-- 行内只显示百分比: 五行 token 数并排会互相淹没, 具体数值放 hover -->
-            <span class="cu-row-value" :title="`${row.label} ${fmt(row.tokens)} tokens`">{{ row.percentText }}</span>
+            <span class="cu-row-value" :title="`${row.label} ${fmt(row.tokens)} token`">{{ row.percentText }}</span>
           </div>
         </div>
 
@@ -128,7 +128,7 @@ const CIRCUMFERENCE = 2 * Math.PI * 7
  */
 const CATEGORY = [
   { key: 'system', label: '系统提示词', color: '#00c29a' },
-  { key: 'tools', label: '工具及子智能体', color: '#e7b86d' },
+  { key: 'tools', label: '工具与子任务', color: '#e7b86d' },
   { key: 'messages', label: '对话消息', color: '#835cff' },
   { key: 'connectors', label: '连接器与MCP', color: '#2fcfe6' },
   { key: 'skills', label: '技能', color: '#5184ff' }

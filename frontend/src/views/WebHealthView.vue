@@ -35,45 +35,39 @@
     <div v-else class="wh-body">
       <!-- KPI 卡片 -->
       <div class="wh-cards">
-        <div class="stat-card">
-          <div class="s-value">{{ data?.webCalls ?? '-' }}</div>
-          <div class="s-label">
-            联网调用
-            <span class="s-sub">搜索 {{ data?.searchCalls ?? 0 }} · 抓取 {{ data?.extractCalls ?? 0 }}</span>
-          </div>
-        </div>
+        <StatCard label="联网调用" :hint="`搜索 ${data?.searchCalls ?? 0} · 抓取 ${data?.extractCalls ?? 0}`">
+          {{ data?.webCalls ?? '-' }}
+        </StatCard>
         <!-- 空结果率是第一指标: 它一涨, 回答就悄悄变成"模型自由发挥", 而对话界面毫无异常 -->
-        <div class="stat-card" :class="{ warn: (data?.emptyRate ?? 0) >= 0.2 }">
-          <div class="s-value">{{ pct(data?.emptyRate) }}</div>
-          <div class="s-label">
+        <StatCard :tone="(data?.emptyRate ?? 0) >= 0.2 ? 'danger' : 'default'">
+          <template #label>
             空结果率
             <span v-if="emptyDelta" :class="['delta', emptyDelta.cls]">{{ emptyDelta.text }}</span>
-          </div>
-        </div>
+          </template>
+          {{ pct(data?.emptyRate) }}
+        </StatCard>
         <!-- 清洗存活率: 上游给了不少却被自家规则扔掉时它会掉 -->
-        <div class="stat-card" :class="{ warn: data?.avgKeepRatio != null && data.avgKeepRatio < 0.5 }">
-          <div class="s-value">{{ pct(data?.avgKeepRatio) }}</div>
-          <div class="s-label">
+        <StatCard :tone="data?.avgKeepRatio != null && data.avgKeepRatio < 0.5 ? 'danger' : 'default'">
+          <template #label>
             清洗存活率
             <span v-if="keepDelta" :class="['delta', keepDelta.cls]">{{ keepDelta.text }}</span>
-          </div>
-        </div>
-        <div class="stat-card" :class="{ warn: data?.extractSuccessRate != null && data.extractSuccessRate < 0.7 }">
-          <div class="s-value">{{ pct(data?.extractSuccessRate) }}</div>
-          <div class="s-label">
+          </template>
+          {{ pct(data?.avgKeepRatio) }}
+        </StatCard>
+        <StatCard :tone="data?.extractSuccessRate != null && data.extractSuccessRate < 0.7 ? 'danger' : 'default'">
+          <template #label>
             抓取成功率
             <span v-if="extractDelta" :class="['delta', extractDelta.cls]">{{ extractDelta.text }}</span>
-          </div>
-        </div>
+          </template>
+          {{ pct(data?.extractSuccessRate) }}
+        </StatCard>
         <!-- 薄页: 抓取成功率会骗人 —— 抓回登录页也算成功, 但模型只拿到一句"请先登录" -->
-        <div class="stat-card" :class="{ warn: (data?.thinRate ?? 0) >= 0.3 }">
-          <div class="s-value">{{ pct(data?.thinRate) }}</div>
-          <div class="s-label">薄页占比</div>
-        </div>
-        <div class="stat-card" :class="{ warn: (data?.p95CostMs ?? 0) > 15000 }">
-          <div class="s-value">{{ data?.p95CostMs != null ? data.p95CostMs + 'ms' : '-' }}</div>
-          <div class="s-label">耗时 P95(含抓取)</div>
-        </div>
+        <StatCard label="薄页占比" :tone="(data?.thinRate ?? 0) >= 0.3 ? 'danger' : 'default'">
+          {{ pct(data?.thinRate) }}
+        </StatCard>
+        <StatCard label="耗时 P95(含抓取)" :tone="(data?.p95CostMs ?? 0) > 15000 ? 'danger' : 'default'">
+          {{ data?.p95CostMs != null ? data.p95CostMs + 'ms' : '-' }}
+        </StatCard>
       </div>
 
       <div v-if="data?.prev" class="wh-prev">
@@ -101,26 +95,16 @@
             <el-tag v-if="usage.truncated" size="small" type="info">样本已截断</el-tag>
           </div>
           <div class="ub-cards">
-            <div class="stat-card">
-              <div class="s-value">{{ usage.searchCalls }}</div>
-              <div class="s-label">
-                搜索次数<span class="s-sub">web_search · 计费 {{ usage.billableSearchCalls }}</span>
-              </div>
-            </div>
-            <div class="stat-card">
-              <div class="s-value">{{ usage.extractCalls }}</div>
-              <div class="s-label">
-                抓取次数<span class="s-sub">web_extract · 计费 {{ usage.billableExtractCalls }}</span>
-              </div>
-            </div>
-            <div class="stat-card">
-              <div class="s-value">{{ usage.estimatedCost == null ? '—' : '¥ ' + usage.estimatedCost }}</div>
-              <div class="s-label">
-                估算费用
-                <span v-if="pricingUnmatched" class="s-sub">单价 key 与来源名对不上，检查配置</span>
-                <span v-else-if="usage.estimatedCost == null" class="s-sub">未配置单价，只统计次数</span>
-              </div>
-            </div>
+            <StatCard label="搜索次数" :hint="`web_search · 计费 ${usage.billableSearchCalls}`">
+              {{ usage.searchCalls }}
+            </StatCard>
+            <StatCard label="抓取次数" :hint="`web_extract · 计费 ${usage.billableExtractCalls}`">
+              {{ usage.extractCalls }}
+            </StatCard>
+            <StatCard label="估算费用"
+                      :hint="pricingUnmatched ? '单价 key 与来源名对不上，检查配置' : usage.estimatedCost == null ? '未配置单价，只统计次数' : undefined">
+              {{ usage.estimatedCost == null ? '—' : '¥ ' + usage.estimatedCost }}
+            </StatCard>
           </div>
           <table v-if="usage.providers.length" class="ub-table">
             <thead>
@@ -263,6 +247,7 @@ import { getWebHealth, getWebUsage } from '@/api'
 import PageHeader from '@/components/PageHeader.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import SkeletonState from '@/components/SkeletonState.vue'
+import StatCard from '@/components/StatCard.vue'
 import { useLoadError } from '@/composables/useLoadError'
 import { fmtCost, fmtDateTimeSec } from '@/utils/format'
 
@@ -432,17 +417,8 @@ watch(days, () => {
 .web-health { flex: 1; overflow-y: auto; padding: var(--dcdr-space-7) var(--dcdr-space-8); background: var(--dcdr-bg-subtle); }
 .wh-body { display: flex; flex-direction: column; gap: var(--dcdr-space-6); }
 
-/* KPI 卡片: 与检索健康度保持同一视觉语言 */
+/* KPI 卡片: 统一走公共 StatCard 组件(标签行/大数字/脚注), 本页只管排布与 delta 小字 */
 .wh-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--dcdr-space-4); }
-.stat-card {
-  background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); border-radius: 10px;
-  padding: 16px; text-align: center; transition: border-color 0.2s;
-}
-.stat-card.warn { border-color: var(--dcdr-danger); background: var(--dcdr-bg-subtle); }
-.stat-card .s-value { font-size: var(--dcdr-fs-4xl); font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-text-1); }
-.stat-card.warn .s-value { color: var(--dcdr-danger); }
-.stat-card .s-label { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); margin-top: 6px; }
-.stat-card .s-sub { display: block; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); margin-top: 2px; }
 .delta { margin-left: 6px; font-size: var(--dcdr-fs-2xs); }
 .delta.up { color: var(--dcdr-success); }
 .delta.down { color: var(--dcdr-danger); }
@@ -460,7 +436,8 @@ watch(days, () => {
 .ub-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .ub-title { font-size: var(--dcdr-fs-xs); font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-text-1); }
 .ub-sub { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
-.ub-cards { display: flex; gap: 10px; margin-bottom: 12px; }
+.ub-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+@media (max-width: 640px) { .ub-cards { grid-template-columns: 1fr; } }
 .ub-table { width: 100%; border-collapse: collapse; font-size: var(--dcdr-fs-xs); }
 .ub-table th, .ub-table td { padding: 6px 10px; border-bottom: 1px solid var(--dcdr-border); text-align: left; }
 .ub-table th { font-size: var(--dcdr-fs-2xs); font-weight: var(--dcdr-fw-medium); color: var(--dcdr-text-3); }

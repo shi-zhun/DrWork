@@ -10,10 +10,14 @@
    自托管进来、替换 --dcdr-font-sans 的第一顺位即可。
    ========================================================================== */
 
+/* @font-face 描述符不解析 var(): 三个字重曾全部注册成 normal(400) —— 浏览器实测
+   document.fonts 全为 weight=normal, 等宽英文(模型名/徽章/时间戳)永远拿同一个
+   字重文件顶、其余靠合成字重, 看着发糊。描述符必须写字面量, 与令牌取值保持一致:
+   regular=400 / medium=500 / bold=700。 */
 @font-face {
   font-family: 'JetBrains Mono';
   font-style: normal;
-  font-weight: var(--dcdr-fw-regular);
+  font-weight: 400;
   font-display: swap;
   src: url('../assets/fonts/jetbrains-mono-latin-400-normal.woff2') format('woff2');
 }
@@ -21,7 +25,7 @@
 @font-face {
   font-family: 'JetBrains Mono';
   font-style: normal;
-  font-weight: var(--dcdr-fw-medium);
+  font-weight: 500;
   font-display: swap;
   src: url('../assets/fonts/jetbrains-mono-latin-500-normal.woff2') format('woff2');
 }
@@ -29,7 +33,7 @@
 @font-face {
   font-family: 'JetBrains Mono';
   font-style: normal;
-  font-weight: var(--dcdr-fw-bold);
+  font-weight: 700;
   font-display: swap;
   src: url('../assets/fonts/jetbrains-mono-latin-700-normal.woff2') format('woff2');
 }

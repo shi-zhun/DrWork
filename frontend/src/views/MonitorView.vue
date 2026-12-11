@@ -1,7 +1,7 @@
 <template>
   <div class="monitor-mode">
     <PageHeader title="监控与成本"
-                subtitle="工作流执行监控 / LLM token 成本统计 / 配额使用情况 / 回答反馈" />
+                subtitle="工作流执行监控 / LLM Token 成本统计 / 配额使用情况 / 回答反馈" />
 
     <div class="toolbar">
       <el-select v-model="days" size="small" style="width:130px" @change="reloadAll">
@@ -28,8 +28,8 @@
       </div>
       <SkeletonState variant="stats" :rows="8" />
       <div class="sk-chart-row">
-        <SkeletonState variant="chart" :plot-height="150" />
-        <SkeletonState variant="chart" :plot-height="150" />
+        <SkeletonState variant="chart" :plot-height="240" />
+        <SkeletonState variant="chart" :plot-height="240" />
       </div>
       <div class="sk-panel">
         <SkeletonState variant="table" :rows="4" :columns="7" />
@@ -133,7 +133,7 @@
     <!-- LLM 服务调用与熔断 (F-40.2/F-40.4, 内置监控面板) -->
     <div class="chart-card">
       <div class="c-title">LLM 服务调用与熔断</div>
-      <div class="stat-cards">
+      <div class="stat-cards stat-cards--3">
         <StatCard label="LLM 调用总数">{{ llm ? llm.totalCalls : '-' }}</StatCard>
         <StatCard label="失败总数" :tone="(llm?.totalErrors || 0) > 0 ? 'danger' : 'default'">{{ llm ? llm.totalErrors : '-' }}</StatCard>
         <StatCard label="总体失败率" :tone="(llm?.overallErrorRate || 0) > 0.05 ? 'danger' : 'default'">{{ llm ? (llm.overallErrorRate * 100).toFixed(1) + '%' : '-' }}</StatCard>
@@ -189,12 +189,12 @@
         <template v-if="costLoading && !costReport">
           <SkeletonState variant="stats" :rows="5" />
           <div class="sk-chart-row">
-            <SkeletonState variant="chart" :plot-height="150" />
-            <SkeletonState variant="chart" :plot-height="150" />
+            <SkeletonState variant="chart" :plot-height="240" />
+            <SkeletonState variant="chart" :plot-height="240" />
           </div>
         </template>
         <template v-else>
-        <div class="stat-cards">
+        <div class="stat-cards stat-cards--5">
           <StatCard label="总 Token">{{ costReport ? fmtCompact(costReport.totalTokens) : '-' }}</StatCard>
           <StatCard label="输入 Token">{{ costReport ? fmtCompact(costReport.inputTokens) : '-' }}</StatCard>
           <StatCard label="输出 Token">{{ costReport ? fmtCompact(costReport.outputTokens) : '-' }}</StatCard>
@@ -303,8 +303,8 @@
     <template v-if="loading && !stats">
       <SkeletonState variant="stats" :rows="4" />
       <div class="sk-chart-row">
-        <SkeletonState variant="chart" :plot-height="150" />
-        <SkeletonState variant="chart" :plot-height="150" />
+        <SkeletonState variant="chart" :plot-height="240" />
+        <SkeletonState variant="chart" :plot-height="240" />
       </div>
       <div class="sk-panel">
         <SkeletonState variant="table" :rows="5" :columns="7" />
@@ -685,17 +685,22 @@ onMounted(() => {
 .monitor-mode > .ph { margin-bottom: 0; }
 .toolbar { display: flex; align-items: center; gap: var(--dcdr-space-3); }
 
-.quota-card { background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); border-radius: 10px; padding: var(--dcdr-space-6) var(--dcdr-space-7); }
+.quota-card { background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-inner); padding: var(--dcdr-space-6) var(--dcdr-space-7); }
 .quota-title { font-weight: var(--dcdr-fw-semibold); font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-1); margin-bottom: var(--dcdr-space-4); display: flex; align-items: center; gap: var(--dcdr-space-2); }
 .quota-bars { display: grid; grid-template-columns: 1fr 1fr; gap: var(--dcdr-space-8); }
 .q-label { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-2); margin-bottom: var(--dcdr-space-1); }
 .q-text { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); margin-top: var(--dcdr-space-1); }
 
 .stat-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--dcdr-space-5); }
+/* 非 4 张的行用与数量一致的列数, 避免 3 张占 4 列空一格、5 张 4+1 孤一张 */
+.stat-cards--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.stat-cards--5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 
-/* 窄屏：统计卡 4 → 2 列，图表上下堆叠；否则数字被压到换行 */
+/* 窄屏：统计卡 4 → 2 列，图表上下堆叠；否则数字被压到换行。
+   3/5 张的行在窄屏各保持 3 列（卡片最小内容放得下），避免孤儿卡片 */
 @media (max-width: 1280px) {
   .stat-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stat-cards--3, .stat-cards--5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 /* 卡片外观在 StatCard 里，这里只管排布 */
 
@@ -708,7 +713,8 @@ onMounted(() => {
 .c-title { font-weight: var(--dcdr-fw-semibold); font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-1); margin-bottom: var(--dcdr-space-4); display: flex; align-items: center; gap: var(--dcdr-space-3); flex-wrap: wrap; }
 .c-sub { font-size: var(--dcdr-fs-sm); font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-text-2); margin-bottom: var(--dcdr-space-3); }
 .c-hint { font-weight: var(--dcdr-fw-regular); font-size: var(--dcdr-fs-xs); color: #a0a6b5; }
-.bar-chart { display: flex; flex-direction: column; gap: var(--dcdr-space-2); max-height: 280px; overflow-y: auto; }
+/* 列表区定高而非限高: 两张图表卡(按天/按模型)无论行数多少外框等高, 短列表在内部留白、长列表内部滚动 */
+.bar-chart { display: flex; flex-direction: column; gap: var(--dcdr-space-2); height: 240px; overflow-y: auto; }
 .bar-row { display: flex; align-items: center; gap: var(--dcdr-space-2); }
 .bar-date { width: 52px; font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); text-align: right; flex-shrink: 0; }
 .bar-date.model { width: 140px; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -721,7 +727,7 @@ onMounted(() => {
 /* ===== V3.1 F-48 回答反馈看板 ===== */
 .bar-fill.up { background: linear-gradient(90deg, var(--dcdr-success), #95d475); border-radius: 6px 0 0 6px; }
 .bar-fill.down { background: linear-gradient(90deg, var(--dcdr-danger), #f89898); border-radius: 0 6px 6px 0; }
-.reason-list { display: flex; flex-direction: column; gap: var(--dcdr-space-2); max-height: 280px; overflow-y: auto; }
+.reason-list { display: flex; flex-direction: column; gap: var(--dcdr-space-2); height: 240px; overflow-y: auto; }
 .reason-row { display: flex; align-items: center; gap: var(--dcdr-space-2); }
 .reason-label { width: 96px; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-2); text-align: right; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .reason-track { flex: 1; height: 12px; background: var(--dcdr-bg-subtle); border-radius: 6px; overflow: hidden; }

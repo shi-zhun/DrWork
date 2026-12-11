@@ -37,7 +37,7 @@ const WebSearchEvalView = asyncView(() => import('@/views/WebSearchEvalView.vue'
  * 全是只读数据页, 没有"创建/编辑"这类破坏性动作, 所以合在一起也不会互相干扰。
  */
 const TABS = [
-  { key: 'monitor', label: '监控与成本', hint: '工作流执行监控 / token 成本 / 配额 / 回答反馈' },
+  { key: 'monitor', label: '监控与成本', hint: '工作流执行监控 / Token 成本 / 配额 / 回答反馈' },
   { key: 'llm-logs', label: '调用链', hint: '每次请求的完整调用链(路由判断 / 生成轮 / 工具步骤 / token / 耗时)' },
   // 与调用链互补: 调用链看"一次请求花了什么", 这里看"什么被压掉了、哪次没压成"
   { key: 'compactions', label: '压缩记录', hint: '上下文压缩成功/降级/作废的时间线(触发阈值、前后 token、摘要字数、失败原因)' },

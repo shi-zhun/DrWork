@@ -326,7 +326,7 @@
           <div class="preview-item-head">
             <span class="preview-index">#{{ c.chunkIndex + 1 }}</span>
             <span class="preview-len">
-              {{ c.length }} 字符<template v-if="c.tokenCount"> · ~{{ c.tokenCount }} tokens</template>
+              {{ c.length }} 字符<template v-if="c.tokenCount"> · ~{{ c.tokenCount }} token</template>
             </span>
           </div>
           <div class="preview-content">{{ c.content }}</div>
