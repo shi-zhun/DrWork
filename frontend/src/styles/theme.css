@@ -23,7 +23,12 @@
   --dcdr-font-sans: -apple-system, 'Segoe UI Variable Text', 'Segoe UI', 'PingFang SC',
     'HarmonyOS Sans SC', 'MiSans', 'Source Han Sans SC', 'Noto Sans CJK SC',
     'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif;
-  --dcdr-font-mono: 'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
+  /* 末尾必须接中文字体回退: JetBrains Mono/Consolas 都没有汉字, 直接落到通用
+     monospace 时 Windows 映射成衬线字体 —— 等宽行里中英文两套字面(专家卡片
+     meta「默认模型·无知识库」即此故障)。显式列 YaHei/PingFang 在泛型之前,
+     汉字一律落无衬线, 与正文字体一致。 */
+  --dcdr-font-mono: 'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Menlo, Consolas,
+    'Microsoft YaHei UI', 'PingFang SC', 'Source Han Sans SC', 'Noto Sans CJK SC', sans-serif;
 
   --dcdr-radius-card: 16px;
   --dcdr-radius-inner: 10px;
@@ -364,7 +369,7 @@
    其余地方写着 `class="mono"` 却渲染成普通无衬线，等宽完全没生效。
    在全局补一份别名，比逐个组件补更不容易再漏；组件内已有的 scoped 定义优先级更高，
    仍会覆盖这里（想额外改字号/颜色不受影响）。
-   等宽字体只覆盖拉丁与数字，中文会回退到 --dcdr-font-sans，不会出现"中文变方块"。 */
+   拉丁与数字走等宽、中文靠字体栈末尾的回退落到无衬线(见 --dcdr-font-mono 定义处注释)。 */
 .mono {
   font-family: var(--dcdr-font-mono);
   font-variant-numeric: tabular-nums;
