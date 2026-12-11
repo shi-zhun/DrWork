@@ -21,6 +21,7 @@ import App from './App.vue'
 import '@/styles/index.css'
 import { useThemeStore } from '@/stores/theme'
 import { installErrorHandlers } from '@/utils/errorReporter'
+import { initUiFx } from '@/interactions/uiFx'
 
 const app = createApp(App)
 
@@ -34,5 +35,9 @@ app.use(pinia)
 // 主题要在挂载前初始化一次：index.html 的内联脚本已设好首屏，
 // 这里补上"跟随系统"的监听，并保证 Pinia 内的状态与 DOM 一致
 useThemeStore(pinia).init()
+
+// 全站交互层（聚光灯/倾斜/磁吸/光标氛围/页签滑块）：三套主题共用，颜色走令牌，
+// 见 interactions/uiFx.js
+initUiFx()
 
 app.mount('#app')

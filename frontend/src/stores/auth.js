@@ -15,7 +15,11 @@ export const useAuthStore = defineStore('auth', () => {
   const accessToken = ref(localStorage.getItem(TOKEN_KEY) || '')
   const refreshToken = ref(localStorage.getItem(REFRESH_KEY) || '')
   const user = ref(JSON.parse(localStorage.getItem(USER_KEY) || 'null'))
-  const loading = ref(false)
+  /* 按动作区分的加载态（null | 'login' | 'register' | 'guest'）：
+     登录页三个按钮若共绑一个布尔 loading，点任意一个三个一起转圈（实测 bug）；
+     loading 保留为派生布尔给其他只关心「在不在忙」的消费方 */
+  const loadingAction = ref(null)
+  const loading = computed(() => loadingAction.value !== null)
 
   const isLoggedIn = computed(() => !!accessToken.value)
   const isAdmin = computed(() => user.value?.role === 'admin')
@@ -48,25 +52,25 @@ export const useAuthStore = defineStore('auth', () => {
 
   /** 登录 */
   async function login(name, password) {
-    loading.value = true
+    loadingAction.value = 'login'
     try {
       const resp = await authApi.login(name, password)
       setAuth(resp)
       return resp
     } finally {
-      loading.value = false
+      loadingAction.value = null
     }
   }
 
   /** 注册(captcha 为滑块+PoW 验证结果对象, 后端关闭验证码时可不传) */
   async function register(name, password, email, captcha) {
-    loading.value = true
+    loadingAction.value = 'register'
     try {
       const resp = await authApi.register(name, password, email, captcha)
       setAuth(resp)
       return resp
     } finally {
-      loading.value = false
+      loadingAction.value = null
     }
   }
 
@@ -76,13 +80,13 @@ export const useAuthStore = defineStore('auth', () => {
    * （Token 过期后重新点游客体验即可）。
    */
   async function guestLogin() {
-    loading.value = true
+    loadingAction.value = 'guest'
     try {
       const resp = await authApi.guestLogin()
       setAuth(resp)
       return resp
     } finally {
-      loading.value = false
+      loadingAction.value = null
     }
   }
 
@@ -108,7 +112,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   return {
-    accessToken, refreshToken, user, loading,
+    accessToken, refreshToken, user, loading, loadingAction,
     isLoggedIn, isAdmin, username,
     setAuth, clearAuth, login, register, guestLogin, logout, fetchCurrentUser, fetchCaptcha
   }

@@ -24,11 +24,11 @@
 
       <div class="ws-row">
         <span class="ws-row-label">文件权限</span>
-        <select class="ws-select" :value="workspace.accessLevel" :disabled="busy" @change="changeLevel($event.target.value)">
-          <option value="READ">只读（list / read / search）</option>
-          <option value="WRITE">可写（+ write / edit）</option>
-          <option value="FULL">可写可删（+ delete）</option>
-        </select>
+        <el-select :model-value="workspace.accessLevel" :disabled="busy" class="ws-select" size="small" @update:model-value="changeLevel">
+          <el-option label="只读（list / read / search）" value="READ" />
+          <el-option label="可写（+ write / edit）" value="WRITE" />
+          <el-option label="可写可删（+ delete）" value="FULL" />
+        </el-select>
       </div>
 
       <!-- 部署方未提供命令能力时整行不渲染：一个永远开不了的开关只会让用户反复尝试 -->
@@ -274,11 +274,8 @@ async function remove() {
   padding: 8px 0; border-top: 1px solid var(--dcdr-border);
 }
 .ws-row-label { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-2); white-space: nowrap; }
-.ws-select {
-  border: 1px solid var(--dcdr-border); border-radius: 6px; padding: 4px 6px; font-size: var(--dcdr-fs-xs);
-  background: var(--dcdr-surface-2); color: var(--dcdr-text-1); max-width: 260px;
-}
-.ws-select:focus { border-color: var(--dcdr-accent-line); outline: none; }
+/* el-select 接管原生 select 后这里只剩宽度职责（外观与全站下拉统一走 EP + theme.css） */
+.ws-select { width: 260px; max-width: 62%; flex: none; }
 .ws-toggle {
   display: inline-flex; align-items: center; gap: 6px; font-size: var(--dcdr-fs-xs);
   color: var(--dcdr-text-2); cursor: pointer; white-space: nowrap; user-select: none;

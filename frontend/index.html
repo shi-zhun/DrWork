@@ -15,16 +15,18 @@
       var root = document.documentElement;
       try {
         var stored = localStorage.getItem(KEY);
+        // 历史档迁移：旧独立 apple 档已并入浅色，存量值直接按浅色生效（store 初始化时写回）
+        if (stored === 'apple') stored = 'light';
         var mode = stored === 'light' || stored === 'dark' || stored === 'auto' ? stored : 'dark';
         var dark = mode === 'dark' ||
           (mode === 'auto' && window.matchMedia &&
             window.matchMedia('(prefers-color-scheme: dark)').matches);
         var theme = dark ? 'dark' : 'light';
         root.setAttribute('data-theme', theme);
-        if (dark) root.classList.add('dark');
+        if (theme === 'dark') root.classList.add('dark');
         root.style.colorScheme = theme;
         var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute('content', dark ? '#06070f' : '#f6f8fc');
+        if (meta) meta.setAttribute('content', theme === 'dark' ? '#06070f' : '#fbfbfd');
       } catch (e) {
         // localStorage 被禁（隐私模式）：按深色兜底
         root.setAttribute('data-theme', 'dark');
@@ -36,7 +38,7 @@
        只用内联样式 + 两个颜色变量, 不依赖任何打包产物; 颜色跟随上面脚本已设好的 data-theme -->
   <style>
     :root { --sk-bg: #06070f; --sk-line: rgba(255, 255, 255, 0.06); --sk-block: rgba(255, 255, 255, 0.05); }
-    :root[data-theme='light'] { --sk-bg: #f6f8fc; --sk-line: rgba(11, 18, 32, 0.08); --sk-block: rgba(11, 18, 32, 0.06); }
+    :root[data-theme='light'] { --sk-bg: #fbfbfd; --sk-line: rgba(29, 29, 31, 0.08); --sk-block: rgba(29, 29, 31, 0.06); }
     html, body { margin: 0; background: var(--sk-bg); }
     .sk { position: fixed; inset: 0; display: grid; grid-template-rows: 64px 1fr; grid-template-columns: 64px 240px 1fr; }
     .sk-head { grid-column: 1 / -1; border-bottom: 1px solid var(--sk-line); }

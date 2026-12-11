@@ -1,5 +1,7 @@
 <template>
   <div class="auth-container">
+    <!-- 液态光影铺底（全主题：着色器内按 dark prop 混亮/暗配色） -->
+    <FluidCanvas class="auth-fluid" :dark="isDarkTheme" />
     <div class="auth-card">
       <div class="auth-header">
         <img :src="logoUrl" class="auth-logo" alt="DCDR" />
@@ -19,7 +21,7 @@
               <el-input v-model="loginForm.password" type="password" placeholder="请输入密码"
                         :prefix-icon="Lock" size="large" show-password @keyup.enter="handleLogin" />
             </el-form-item>
-            <el-button type="primary" size="large" class="auth-submit" :loading="authStore.loading" @click="handleLogin">
+            <el-button type="primary" size="large" class="auth-submit dcdr-magnetic" :loading="busyAction === 'login'" :disabled="!!busyAction && busyAction !== 'login'" @click="handleLogin">
               登录
             </el-button>
           </el-form>
@@ -57,7 +59,7 @@
                 </div>
               </div>
             </el-form-item>
-            <el-button type="primary" size="large" class="auth-submit" :loading="authStore.loading" @click="handleRegister">
+            <el-button type="primary" size="large" class="auth-submit dcdr-magnetic" :loading="busyAction === 'register'" :disabled="!!busyAction && busyAction !== 'register'" @click="handleRegister">
               注册
             </el-button>
             <p class="auth-tip">首位注册用户自动成为管理员</p>
@@ -67,7 +69,7 @@
 
       <div class="guest-entry">
         <div class="guest-divider"><span>或</span></div>
-        <el-button size="large" class="guest-button" :loading="authStore.loading" @click="handleGuest">
+        <el-button size="large" class="guest-button" :loading="busyAction === 'guest'" :disabled="!!busyAction && busyAction !== 'guest'" @click="handleGuest">
           游客体验（无需注册）
         </el-button>
         <p class="auth-tip">体验账号仅开放只读空间，额度用尽后次日重置</p>
@@ -82,10 +84,17 @@ import { User, Lock, Message, DArrowRight } from '@element-plus/icons-vue'
 import { solvePow } from '@/utils/pow'
 import { ElMessage } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
+import { useThemeStore } from '@/stores/theme'
 import { extractMessage } from '@/api/http'
 import logoUrl from '@/assets/dcdr-logo.png'
+import FluidCanvas from '@/components/FluidCanvas.vue'
 
 const authStore = useAuthStore()
+const themeStore = useThemeStore()
+// 流体底全主题挂载，亮/暗由 prop 切换（着色器内混合，不卸载不重建 GL）
+const isDarkTheme = computed(() => themeStore.resolved === 'dark')
+// 三个入口各转各的圈（store 按动作记 loadingAction），其余按钮忙时禁用防连点
+const busyAction = computed(() => authStore.loadingAction)
 const emit = defineEmits(['success'])
 
 const activeTab = ref('login')
@@ -285,6 +294,8 @@ async function handleGuest() {
 
 <style scoped>
 .auth-container {
+  position: relative;
+  overflow: hidden;
   min-height: 100vh;
   display: flex;
   align-items: center;
@@ -295,7 +306,15 @@ async function handleGuest() {
     var(--dcdr-bg);
   padding: 20px;
 }
+.auth-fluid {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
 .auth-card {
+  position: relative;
+  z-index: 1;
   background: var(--dcdr-surface);
   border: 1px solid var(--dcdr-border);
   border-radius: var(--dcdr-radius-card);

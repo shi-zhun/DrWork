@@ -23,11 +23,11 @@
       </div>
       <div class="ws-form ws-form-second">
         <input v-model="form.name" class="ws-input" placeholder="名称（留空则用目录名）" />
-        <select v-model="form.accessLevel" class="ws-select">
-          <option value="READ">只读</option>
-          <option value="WRITE">可写</option>
-          <option value="FULL">可写可删</option>
-        </select>
+        <el-select v-model="form.accessLevel" class="ws-select" size="small">
+          <el-option label="只读" value="READ" />
+          <el-option label="可写" value="WRITE" />
+          <el-option label="可写可删" value="FULL" />
+        </el-select>
       </div>
 
       <div class="ws-actions">
@@ -249,10 +249,8 @@ watch(() => props.visible, (v) => {
 }
 .ws-input::placeholder { color: var(--dcdr-text-3); }
 .ws-input:focus { border-color: var(--dcdr-accent-line); outline: none; }
-.ws-select {
-  height: 30px; border: 1px solid var(--dcdr-border); border-radius: 6px; padding: 0 6px;
-  font-size: var(--dcdr-fs-xs); background: var(--dcdr-surface-2); color: var(--dcdr-text-1);
-}
+/* el-select 接管原生 select 后这里只剩宽度职责（外观与全站下拉统一走 EP + theme.css） */
+.ws-select { width: 138px; flex: none; }
 .ws-browse {
   height: 30px; padding: 0 10px; border-radius: 6px; font-size: var(--dcdr-fs-xs); cursor: pointer;
   border: 1px solid var(--dcdr-border); background: var(--dcdr-surface-2);

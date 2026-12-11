@@ -6,10 +6,9 @@
           <b>空间主页</b>
           <span class="sh-sub">只读：看目录与产物，不在这里改文件</span>
         </div>
-        <select v-model="workspaceId" class="sh-ws" aria-label="选择空间" @change="onWorkspaceChange">
-          <option value="">选择空间</option>
-          <option v-for="w in workspaces" :key="w.id" :value="w.id">{{ w.name }}</option>
-        </select>
+        <el-select v-model="workspaceId" class="sh-ws" size="small" placeholder="选择空间" aria-label="选择空间" @change="onWorkspaceChange">
+          <el-option v-for="w in workspaces" :key="w.id" :label="w.name" :value="w.id" />
+        </el-select>
         <button class="sh-close" type="button" title="关闭" @click="close" aria-label="关闭">×</button>
       </div>
 
@@ -21,7 +20,7 @@
 
         <!-- 右侧两栏: 产物（可导出）+ 最近改动（只读，不含撤回入口） -->
         <div class="sh-col sh-artifacts">
-          <div class="sh-tabs">
+          <div class="sh-tabs" data-seg="bar">
             <button class="sh-tab" :class="{ active: tab === 'artifacts' }" type="button"
                     @click="tab = 'artifacts'">产物（最近 {{ days }} 天）</button>
             <button class="sh-tab" :class="{ active: tab === 'activity' }" type="button"
@@ -287,10 +286,8 @@ watch(() => props.visible, async (v) => {
 .sh-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .sh-title b { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-1); }
 .sh-sub { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
-.sh-ws {
-  margin-left: auto; height: 26px; max-width: 220px; padding: 0 8px; border-radius: 6px;
-  border: 1px solid var(--dcdr-border); background: var(--dcdr-surface-2); color: var(--dcdr-text-1); font-size: var(--dcdr-fs-xs);
-}
+/* el-select 接管原生 select 后这里只剩宽度与对齐职责 */
+.sh-ws { margin-left: auto; width: 200px; max-width: 220px; flex: none; }
 .sh-close {
   flex: none; width: 24px; height: 24px; border: none; border-radius: 6px; cursor: pointer;
   background: transparent; color: var(--dcdr-text-3); font-size: var(--dcdr-fs-lg); line-height: 1;
@@ -317,12 +314,16 @@ watch(() => props.visible, async (v) => {
 .sh-close:focus-visible { outline: 2px solid var(--dcdr-accent-line); outline-offset: 1px; }
 
 /* tab: 产物（可导出）/ 最近改动（只读） */
-.sh-tabs { display: flex; gap: 2px; padding: 4px 8px 0; border-bottom: 1px solid var(--dcdr-border); background: var(--dcdr-surface-faint); }
+.sh-tabs { position: relative; display: flex; gap: 2px; padding: 4px 8px 0; border-bottom: 1px solid var(--dcdr-border); background: var(--dcdr-surface-faint); }
+/* data-seg="bar" 滑块外观（2px 强调色下划线）在 styles/theme.css：
+   指示器由 JS 创建、无本组件 data-v，scoped 规则命中不了 */
 .sh-tab {
+  position: relative; z-index: 1;
   border: none; background: transparent; cursor: pointer; padding: 5px 8px; font-size: var(--dcdr-fs-2xs);
   color: var(--dcdr-text-3); border-bottom: 2px solid transparent;
 }
-.sh-tab.active { color: var(--dcdr-text-1); border-bottom-color: var(--dcdr-accent); }
+/* 下划线改由滑块承担 */
+.sh-tab.active { color: var(--dcdr-text-1); border-bottom-color: transparent; }
 
 /* 最近改动: 按会话分组, 条目点击回到对应会话 */
 .sh-preview {

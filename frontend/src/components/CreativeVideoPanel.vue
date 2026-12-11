@@ -57,10 +57,14 @@
   </template>
   <div class="section-title">参数</div>
   <div class="param-row"><span>时长</span>
-    <select :value="videoDuration" @change="$emit('update:videoDuration', Number($event.target.value))" class="select"><option :value="5">5 秒</option><option :value="10">10 秒</option></select>
+    <el-select :model-value="videoDuration" class="cv-param-select" @update:model-value="$emit('update:videoDuration', $event)">
+      <el-option v-for="o in [{ value: 5, label: '5 秒' }, { value: 10, label: '10 秒' }]" :key="o.value" :label="o.label" :value="o.value" />
+    </el-select>
   </div>
   <div class="param-row"><span>比例</span>
-    <select :value="videoAspect" @change="$emit('update:videoAspect', $event.target.value)" class="select"><option value="16:9">16:9 横版</option><option value="9:16">9:16 竖版</option><option value="1:1">1:1 方形</option></select>
+    <el-select :model-value="videoAspect" class="cv-param-select" @update:model-value="$emit('update:videoAspect', $event)">
+      <el-option v-for="o in [{ value: '16:9', label: '16:9 横版' }, { value: '9:16', label: '9:16 竖版' }, { value: '1:1', label: '1:1 方形' }]" :key="o.value" :label="o.label" :value="o.value" />
+    </el-select>
   </div>
 </template>
 

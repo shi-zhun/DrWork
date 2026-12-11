@@ -38,14 +38,22 @@
     <input type="file" ref="fileInput" accept="image/*" style="display:none" @change="onUpload" />
   </div>
   <div class="section-title">参数</div>
+  <!-- 参数下拉统一走 el-select（与上方模型选择同构）：原生 <select> 的系统弹出菜单无法样式化，
+       且触发框外观与 el-select 两张皮；值契约（字符串/数字）与原来一致 -->
   <div class="param-row"><span>尺寸</span>
-    <select :value="size" @change="$emit('update:size', $event.target.value)" class="select"><option value="1024x1024">1024x1024</option><option value="1024x1536">1024x1536</option><option value="1536x1024">1536x1024</option><option value="2048x2048">2048x2048</option><option value="2688x1536">2688x1536</option><option value="1536x2688">1536x2688</option></select>
+    <el-select :model-value="size" class="cv-param-select" @update:model-value="$emit('update:size', $event)">
+      <el-option v-for="s in ['1024x1024', '1024x1536', '1536x1024', '2048x2048', '2688x1536', '1536x2688']" :key="s" :label="s" :value="s" />
+    </el-select>
   </div>
   <div class="param-row"><span>风格</span>
-    <select :value="styleVal" @change="$emit('update:styleVal', $event.target.value)" class="select"><option value="vivid">生动</option><option value="natural">自然</option><option value="anime">动漫</option><option value="oil">油画</option></select>
+    <el-select :model-value="styleVal" class="cv-param-select" @update:model-value="$emit('update:styleVal', $event)">
+      <el-option v-for="o in [{ value: 'vivid', label: '生动' }, { value: 'natural', label: '自然' }, { value: 'anime', label: '动漫' }, { value: 'oil', label: '油画' }]" :key="o.value" :label="o.label" :value="o.value" />
+    </el-select>
   </div>
   <div class="param-row"><span>生成数量</span>
-    <select :value="n" @change="$emit('update:n', Number($event.target.value))" class="select"><option :value="1">1</option><option :value="2">2</option><option :value="3">3</option><option :value="4">4</option><option :value="5">5</option><option :value="6">6</option></select>
+    <el-select :model-value="n" class="cv-param-select" @update:model-value="$emit('update:n', $event)">
+      <el-option v-for="c in 6" :key="c" :label="c" :value="c" />
+    </el-select>
   </div>
   <div class="param-row"><span>智能改写</span>
     <label class="switch"><input type="checkbox" :checked="promptExtend" @change="$emit('update:promptExtend', $event.target.checked)" /><span class="slider"></span></label>

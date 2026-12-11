@@ -1,5 +1,12 @@
 <template>
-  <div class="sc" :class="[`is-${tone}`, { 'is-dense': dense }]">
+  <!-- dcdr-spot / data-tilt 是全站交互层（interactions/uiFx.js）的挂载点：
+       聚光灯描边与倾斜在三套主题下一致（颜色走令牌），倾斜只给非 dense 的独立统计卡
+       （表格上方紧凑条不倾斜） -->
+  <div
+    class="sc dcdr-spot"
+    :class="[`is-${tone}`, { 'is-dense': dense }]"
+    :data-tilt="dense ? undefined : 6"
+  >
     <span class="sc__label">
       <slot name="label">{{ label }}</slot>
       <!-- 迷你分布条：传入的必须是真实数据的构成值，不要在调用方编造趋势 -->
@@ -59,6 +66,8 @@ function sparkHeight(n) {
 
 <style scoped>
 .sc {
+  position: relative;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 6px;

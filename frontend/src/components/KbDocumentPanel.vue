@@ -11,7 +11,7 @@
         </svg>
         <input v-model="keyword" type="search" placeholder="搜索文档名" aria-label="搜索文档" />
       </label>
-      <div class="doc-filters" role="group" aria-label="按状态筛选">
+      <div class="doc-filters" role="group" aria-label="按状态筛选" data-seg>
         <button
           v-for="f in filters"
           :key="f.value"

@@ -55,26 +55,21 @@
   display: flex; justify-content: space-between; align-items: center;
   margin-bottom: 10px; font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-2);
 }
-.select {
-  background: var(--cv-surface); border: 1px solid var(--dcdr-border);
-  border-radius: var(--cv-radius-input); padding: 7px 12px; color: var(--dcdr-text-1);
-  font-size: var(--dcdr-fs-sm); outline: none; cursor: pointer; min-width: 130px;
-  transition: 0.2s var(--cv-ease); transition-property: var(--dcdr-transition-props);
-}
-.select:hover { border-color: var(--dcdr-border-strong); background: var(--cv-surface-2); }
-.select:focus { border-color: var(--dcdr-accent); box-shadow: 0 0 0 3px var(--cv-accent-glow); }
-.select option { background: var(--dcdr-surface); color: var(--dcdr-text-1); }
+/* 参数下拉统一 el-select（原原生 <select class="select"> 的系统弹出菜单无法样式化，
+   且与同面板模型下拉两张皮，2026-12 全部收编；各面板的值契约不变）。
+   宽度要容得下最长选项（2688x1536 / 16:9 横版），行内 label 与控件仍是左右两端对齐 */
+.cv-param-select { width: 172px; flex: none; }
 
 .switch { position: relative; display: inline-block; width: 42px; height: 24px; }
 .switch input { opacity: 0; width: 0; height: 0; }
 .switch .slider {
   position: absolute; cursor: pointer; inset: 0;
   background: var(--dcdr-hover); border-radius: var(--dcdr-radius-pill);
-  transition: 0.25s var(--cv-ease); border: 1px solid var(--dcdr-border);
+  transition: 0.25s var(--dcdr-ease-spring); border: 1px solid var(--dcdr-border);
 }
 .switch .slider:before {
   content: ""; position: absolute; height: 18px; width: 18px; left: 2px; top: 2px;
-  background: var(--dcdr-text-3); border-radius: 50%; transition: 0.25s var(--cv-ease);
+  background: var(--dcdr-text-3); border-radius: 50%; transition: 0.25s var(--dcdr-ease-spring);
 }
 .switch input:checked + .slider {
   background: linear-gradient(135deg, var(--dcdr-success), #2dd4bf);
@@ -94,4 +89,45 @@
   flex: none; max-width: 55%; margin-left: auto; overflow: hidden;
   color: var(--dcdr-text-3); font-size: var(--dcdr-fs-2xs);
   text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* ===== 浅色档：参数控件与全站 el-select 输入框同语言（灰底无描边、聚焦白底蓝环） =====
+   只覆盖外观不动布局；开关换 iOS 系统绿（#34c759）+ 白色滑块投影，
+   去掉深色档的青绿渐变与辉光。 */
+:root[data-theme='light'] .num-input,
+:root[data-theme='light'] .prompt-input {
+  background: var(--dcdr-bg-subtle);
+  border-color: transparent;
+  border-radius: 10px;
+}
+:root[data-theme='light'] .prompt-input {
+  border-radius: 12px;
+}
+:root[data-theme='light'] .num-input:focus,
+:root[data-theme='light'] .prompt-input:focus {
+  background: var(--dcdr-surface);
+  border-color: var(--dcdr-accent);
+  box-shadow: 0 0 0 4px rgba(0, 113, 227, 0.18);
+}
+:root[data-theme='light'] .switch .slider {
+  background: #e9e9ea;
+  border-color: transparent;
+}
+:root[data-theme='light'] .switch .slider:before {
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(29, 29, 31, 0.25);
+}
+:root[data-theme='light'] .switch input:checked + .slider {
+  background: #34c759;
+  border-color: transparent;
+  box-shadow: none;
+}
+:root[data-theme='light'] .upload-zone {
+  border-radius: 16px;
+  background: var(--dcdr-bg-subtle);
+}
+:root[data-theme='light'] .model-card {
+  border-radius: 16px;
+  background: var(--dcdr-surface);
+  box-shadow: 0 2px 10px rgba(29, 29, 31, 0.04);
 }

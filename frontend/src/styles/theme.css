@@ -2,7 +2,8 @@
    DCDR 设计令牌 · Design Tokens
    --------------------------------------------------------------------------
    一套结构，两套取值。切换主题不改布局、圆角与字号，只改色彩与投影。
-   深色是默认主题（html[data-theme="dark"]），浅色由 [data-theme="light"] 覆盖。
+   深色是默认主题（html[data-theme="dark"]），浅色由 [data-theme="light"] 覆盖
+   （中性近白黑白体系：亮白底 #fbfbfd / 纯黑文字 #1d1d1f / 按钮蓝 #0071e3、无蓝紫渐变）。
 
    命名约定：
      --dcdr-bg*       页面底色
@@ -88,6 +89,8 @@
   --dcdr-rail-w: 64px;
 
   --dcdr-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* 滑块/分页签/下拉展开共用的回弹弹簧：520ms 体系（HubShell 指示器同值），略微过冲 */
+  --dcdr-ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
   --dcdr-dur: 180ms;
   /* 过渡只动颜色/投影/透明度/位移。不要写 transition: all —— 会把 width/padding 也带进来,
      hover 时触发重排(见 docs/04-测试与质量/04-前端优化清单.md 第 1 项) */
@@ -203,88 +206,438 @@
 }
 
 /* ---------------------------------- 浅色 ---------------------------------- */
+/* 浅色档：中性近白黑白体系（亮白底、中性灰文字、按钮蓝），与深色档共用同一套
+   布局/字号/圆角，仅色彩与投影不同；各级文字与语义色对比度见各令牌旁注释。 */
 :root[data-theme='light'] {
   color-scheme: light;
 
-  --dcdr-bg: #f6f8fc;
-  --dcdr-bg-subtle: #eef2f8;
+  --dcdr-bg: #fbfbfd;
+  --dcdr-bg-subtle: #f5f5f7;
   --dcdr-surface: #ffffff;
-  --dcdr-surface-2: #fbfcfe;
-  --dcdr-surface-glass: rgba(255, 255, 255, 0.78);
-  --dcdr-surface-faint: rgba(11, 18, 32, 0.03);
+  --dcdr-surface-2: #f5f5f7;
+  --dcdr-surface-glass: rgba(251, 251, 253, 0.8);
+  --dcdr-surface-faint: rgba(29, 29, 31, 0.03);
 
-  --dcdr-border: rgba(11, 18, 32, 0.1);
-  --dcdr-border-strong: rgba(11, 18, 32, 0.18);
+  --dcdr-border: rgba(29, 29, 31, 0.1);
+  --dcdr-border-strong: rgba(29, 29, 31, 0.16);
 
   /* 浅色下 mermaid 图区就是白底; 边框不能复用深色代码块的白描边, 否则在白底上等于没有 */
   --dcdr-mermaid-bg: #ffffff;
-  --dcdr-mermaid-border: rgba(11, 18, 32, 0.18);
+  --dcdr-mermaid-border: rgba(29, 29, 31, 0.12);
 
-  --dcdr-text-1: #10131c;
-  --dcdr-text-2: #454e61;
-  /* 原 #8b94a8 在 #f6f8fc 上只有 2.86:1 —— 浅色模式"看不清"的主因。
-     取 #5f6a80 后在最深的叠加底 #e9eaec 上仍有 4.52:1，与 text-2 的 8.1:1 仍拉得开。 */
-  --dcdr-text-3: #5f6a80;
+  --dcdr-text-1: #1d1d1f;
+  --dcdr-text-2: #6e6e73;
+  /* text-3 #6f6f76 在 #fbfbfd 上 4.82:1，小字达 AA（更浅的取值只有约 3.5:1）；
+     text-2 与 text-3 明度接近，层级主要靠字号与字重区隔 */
+  --dcdr-text-3: #6f6f76;
   --dcdr-text-inverse: #ffffff;
 
-  /* 浅色下强调色同色相压深两档：原 #0a72d6 恰好卡在 4.50，压到 #0864bd 得 5.54，
-     同时让白字按钮的对比更稳。 */
-  --dcdr-accent: #0864bd;
-  --dcdr-accent-soft: #1c6fc4;
-  --dcdr-accent-2: #5b45cf;
-  --dcdr-accent-wash: rgba(8, 100, 189, 0.1);
-  --dcdr-accent-line: rgba(8, 100, 189, 0.38);
-  --dcdr-accent-grad: linear-gradient(135deg, #0864bd 0%, #5b45cf 100%);
+  /* 按钮蓝 #0071e3 只用作按钮面/大字（白字对比约 4.0:1），小字链接与激活态文字
+     走更深的 #0066cc（5.39:1）；渐变收敛在同一蓝系，不引入蓝紫 */
+  --dcdr-accent: #0071e3;
+  --dcdr-accent-soft: #0066cc;
+  --dcdr-accent-2: #2997ff;
+  --dcdr-accent-wash: rgba(0, 113, 227, 0.1);
+  --dcdr-accent-line: rgba(0, 113, 227, 0.35);
+  --dcdr-accent-grad: linear-gradient(135deg, #2997ff 0%, #0071e3 100%);
 
-  /* 语义色原来只按"看着对"取，实测在浅底上 3.4–4.3，小字不可读，统一压深 */
+  /* 语义色在 #fbfbfd 上实测均在 5.2:1 以上，小字可读 */
   --dcdr-success: #067a55;
   --dcdr-warning: #8f5f06;
   --dcdr-danger: #c22c45;
 
-  --dcdr-header-bg: #ffffff;
-  --dcdr-rail-bg: rgba(255, 255, 255, 0.6);
-  --dcdr-hover: rgba(11, 18, 32, 0.045);
-  --dcdr-active: rgba(10, 114, 214, 0.1);
+  --dcdr-header-bg: rgba(251, 251, 253, 0.85);
+  --dcdr-rail-bg: rgba(29, 29, 31, 0.02);
+  --dcdr-hover: rgba(29, 29, 31, 0.045);
+  --dcdr-active: rgba(0, 113, 227, 0.1);
 
   /* 浅色下靠实色 + 投影分层 */
-  --dcdr-shadow-card: 0 1px 2px rgba(16, 24, 40, 0.06), 0 8px 24px rgba(16, 24, 40, 0.06);
-  --dcdr-shadow-pop: 0 20px 48px rgba(16, 24, 40, 0.16);
-  --dcdr-glow-accent: 0 4px 14px rgba(10, 114, 214, 0.22);
+  --dcdr-shadow-card: 0 1px 2px rgba(29, 29, 31, 0.05), 0 8px 24px rgba(29, 29, 31, 0.06);
+  --dcdr-shadow-pop: 0 20px 48px rgba(29, 29, 31, 0.16);
+  --dcdr-glow-accent: 0 4px 14px rgba(0, 113, 227, 0.22);
 
-  --dcdr-scroll-thumb: rgba(11, 18, 32, 0.16);
-  --dcdr-scroll-thumb-hover: rgba(11, 18, 32, 0.28);
+  --dcdr-scroll-thumb: rgba(29, 29, 31, 0.16);
+  --dcdr-scroll-thumb-hover: rgba(29, 29, 31, 0.28);
 
-  --dcdr-grid: rgba(11, 18, 32, 0.05);
+  --dcdr-grid: rgba(29, 29, 31, 0.05);
   /* 浅色下只留一成：再高就成灰雾，压住正文 */
-  --dcdr-glow-opacity: 0.1;
+  --dcdr-glow-opacity: 0.12;
 
   /* 取值 = 各组件原先写死的值, 浅色下外观不变 */
   --dcdr-shadow-xs: 0 2px 8px rgba(0, 0, 0, 0.04);
-  --dcdr-shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.1);
-  --dcdr-shadow-sm-hover: 0 6px 20px rgba(0, 0, 0, 0.15);
-  --dcdr-mask: rgba(15, 23, 42, 0.35);
-  --dcdr-mask-strong: rgba(15, 23, 42, 0.45);
+  --dcdr-shadow-sm: 0 4px 12px rgba(29, 29, 31, 0.1);
+  --dcdr-shadow-sm-hover: 0 6px 20px rgba(29, 29, 31, 0.15);
+  --dcdr-mask: rgba(29, 29, 31, 0.35);
+  --dcdr-mask-strong: rgba(29, 29, 31, 0.45);
 
   /* 查看器浅色: 图片舞台保持偏暗(看图需要对比), 右侧信息面板跟随浅色 */
-  --dcdr-viewer-backdrop: rgba(15, 23, 42, 0.72);
+  --dcdr-viewer-backdrop: rgba(29, 29, 31, 0.72);
   --dcdr-viewer-panel: rgba(255, 255, 255, 0.97);
-  --dcdr-viewer-line: rgba(11, 18, 32, 0.12);
-  --dcdr-viewer-line-soft: rgba(11, 18, 32, 0.1);
-  --dcdr-viewer-line-strong: rgba(11, 18, 32, 0.22);
-  --dcdr-viewer-well: #f2f5fa;
-  --dcdr-viewer-cell: #f6f8fc;
-  --dcdr-viewer-cell-hover: #eef2f8;
-  --dcdr-viewer-btn: rgba(11, 18, 32, 0.04);
-  --dcdr-viewer-btn-hover: rgba(11, 18, 32, 0.08);
-  --dcdr-viewer-text: #10131c;
-  --dcdr-viewer-text-2: #2a3142;
-  --dcdr-viewer-text-3: #454e61;
-  --dcdr-viewer-text-4: #5f6a80;
-  --dcdr-viewer-violet: #5b45cf;
+  --dcdr-viewer-line: rgba(29, 29, 31, 0.12);
+  --dcdr-viewer-line-soft: rgba(29, 29, 31, 0.1);
+  --dcdr-viewer-line-strong: rgba(29, 29, 31, 0.25);
+  --dcdr-viewer-well: #f5f5f7;
+  --dcdr-viewer-cell: #fbfbfd;
+  --dcdr-viewer-cell-hover: #f5f5f7;
+  --dcdr-viewer-btn: rgba(29, 29, 31, 0.04);
+  --dcdr-viewer-btn-hover: rgba(29, 29, 31, 0.08);
+  --dcdr-viewer-text: #1d1d1f;
+  --dcdr-viewer-text-2: #424245;
+  --dcdr-viewer-text-3: #6e6e73;
+  --dcdr-viewer-text-4: #6f6f76;
+  --dcdr-viewer-violet: #5e5ce6;
   --dcdr-viewer-violet-fg: #4a36b8;
   --dcdr-viewer-ok-fg: #067a55;
-  --dcdr-viewer-shadow: -20px 0 60px rgba(16, 24, 40, 0.18);
-  --dcdr-viewer-img-shadow: 0 24px 80px rgba(0, 0, 0, 0.45);
+  --dcdr-viewer-shadow: -20px 0 60px rgba(29, 29, 31, 0.18);
+  --dcdr-viewer-img-shadow: 0 24px 80px rgba(29, 29, 31, 0.45);
+}
+
+/* 全主题指针：蓝色箭头（白描边、热点对准箭尖）。
+   只覆盖 body 与链接/按钮/页签（选择器特异性压过 EP 与组件 scoped 的 pointer 小手），
+   文本框保留 I 型光标，画布类可拖拽元素的 grab 等各组件规则不受影响（非 a/button）。 */
+@media (pointer: fine) {
+  :root body,
+  :root a,
+  :root button,
+  :root [role='tab'] {
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26' viewBox='0 0 24 24'%3E%3Cpath d='M5 2 L5 20 L9.8 15.8 L12.6 22 L15.2 20.9 L12.5 14.6 L19.5 14.6 Z' fill='%230071e3' stroke='white' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E") 5 2, auto;
+  }
+  :root input,
+  :root textarea {
+    cursor: text;
+  }
+}
+
+/* 全主题交互层（js 见 interactions/uiFx.js；三套主题共用同一套交互手感，
+   颜色一律走令牌）：卡片聚光灯（.dcdr-spot 光标跟随径向光 + 边缘辉光）、
+   [data-tilt] 3D 倾斜的 preserve-3d、.dcdr-magnetic 磁吸位移变量、
+   光标氛围光（无形状、慢跟随）、点击涟漪（原地扩散一次即消失）、
+   上下文标签（[data-cursor] 贴随光标）。
+   入场动画挂在 .app-main 直接子级：路由视图挂载时播放一次，KeepAlive 的
+   对话页返回时不重播（组件未卸载）。位移类动画只在动画期间存在，结束后
+   transform 回到 none，不会给 fixed 子元素留下包含块。 */
+.dcdr-spot {
+  position: relative;
+  overflow: hidden;
+}
+.dcdr-spot::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(320px circle at var(--dcdr-sx, 50%) var(--dcdr-sy, 50%), color-mix(in srgb, var(--dcdr-accent) 12%, transparent), transparent 65%);
+  transition: opacity var(--dcdr-dur) ease;
+}
+.dcdr-spot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(240px circle at var(--dcdr-sx, 50%) var(--dcdr-sy, 50%), color-mix(in srgb, var(--dcdr-accent) 55%, transparent), transparent 70%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  transition: opacity var(--dcdr-dur) ease;
+}
+.dcdr-spot:hover::before,
+.dcdr-spot:hover::after {
+  opacity: 1;
+}
+[data-tilt] {
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+.dcdr-magnetic {
+  transform: translate(var(--dcdr-mx, 0), var(--dcdr-my, 0));
+  will-change: transform;
+  /* EP 的 button 过渡含 transform，会与弹簧逐帧写入叠成橡皮筋；这里只留颜色类过渡 */
+  transition-property: background-color, border-color, color;
+}
+.app-main > * {
+  animation: dcdr-ui-in 450ms var(--dcdr-ease) backwards;
+}
+@keyframes dcdr-ui-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.dcdr-cursor-glow {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  width: 560px;
+  height: 560px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(70, 145, 255, 0.16) 0%, rgba(70, 145, 255, 0.05) 42%, transparent 68%);
+  mix-blend-mode: screen;
+  opacity: 0;
+  transition: opacity 600ms ease;
+}
+body.dcdr-cursor-visible .dcdr-cursor-glow {
+  opacity: 1;
+}
+.dcdr-cursor-tag {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 300;
+  pointer-events: none;
+  background: #1d1d1f;
+  color: #f5f5f7;
+  font-size: var(--dcdr-fs-2xs);
+  font-weight: var(--dcdr-fw-semibold);
+  letter-spacing: var(--dcdr-ls-snug);
+  white-space: nowrap;
+  padding: 7px 13px;
+  border-radius: var(--dcdr-radius-pill);
+  box-shadow: 0 8px 24px rgba(29, 29, 31, 0.25);
+  opacity: 0;
+  transition: opacity 220ms ease;
+}
+.dcdr-cursor-tag.is-on {
+  opacity: 1;
+}
+.dcdr-cursor-ripple {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 299;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  pointer-events: none;
+  border: 1.5px solid rgba(0, 113, 227, 0.55);
+  transform: translate(-50%, -50%) scale(1);
+  animation: dcdr-ripple-expand 640ms var(--dcdr-ease) forwards;
+}
+@keyframes dcdr-ripple-expand {
+  to {
+    transform: translate(-50%, -50%) scale(5.2);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-main > * {
+    animation: none;
+  }
+  .dcdr-cursor-glow,
+  .dcdr-cursor-tag,
+  .dcdr-cursor-ripple {
+    display: none !important;
+  }
+  .ste-indicator,
+  .seg-indicator {
+    transition: none;
+  }
+}
+
+/* 浅色页签滑动：HubShell 二级页签与 EP 页签的滑块指示器在浅色下为白 pill
+   （亮底上靠灰轨 + 白块 + 轻投影分层，选中文字回主文字色）。 */
+:root[data-theme='light'] .hub-tab-indicator,
+:root[data-theme='light'] .ste-indicator {
+  background: var(--dcdr-surface);
+  border-color: rgba(29, 29, 31, 0.08);
+  box-shadow: 0 1px 5px rgba(29, 29, 31, 0.1);
+}
+:root[data-theme='light'] .hub-tab {
+  background: transparent;
+}
+:root[data-theme='light'] .hub-tab:hover {
+  background: var(--dcdr-hover);
+}
+:root[data-theme='light'] .hub-tab.active {
+  background: transparent;
+  border-color: transparent;
+  color: var(--dcdr-text-1);
+  /* 不在这里加粗：HubShell 既有约定——选中态加粗会改变页签字宽、切换时邻位横跳 */
+}
+:root[data-theme='light'] .hub-tab.active:hover {
+  background: transparent;
+}
+/* EP 页签条的激活线在 styles/element.css 里全局 display:none（全站胶囊化），
+   弹簧滑动只落在 HubShell 的滑块指示器上，这里不再重复声明 */
+
+/* 浅色下拉（el-select）：触发框走 iOS 输入框语言——灰底、无描边，悬停略深，
+   聚焦时回白底 + 蓝描边 + 4px 外发光环；下拉面板是 14px 白浮层，
+   选项行 hover 为内嵌圆角灰底，单选选中态补勾（EP 默认只有多选带勾、单选靠变色）。
+   el-input 单行输入框同步同一底色/聚焦环，避免同行控件两张皮；textarea 不动
+   （对话输入框等有自己的容器底，灰底会翻车）。 */
+:root[data-theme='light'] .el-select__wrapper,
+:root[data-theme='light'] .el-input__wrapper {
+  border-radius: 10px;
+  background-color: var(--dcdr-bg-subtle);
+  box-shadow: inset 0 0 0 1px transparent;
+  transition:
+    background-color var(--dcdr-dur) ease,
+    box-shadow var(--dcdr-dur) ease;
+}
+:root[data-theme='light'] .el-select__wrapper:hover,
+:root[data-theme='light'] .el-input__wrapper:hover {
+  background-color: color-mix(in srgb, var(--dcdr-bg-subtle), var(--dcdr-text-1) 4%);
+  box-shadow: inset 0 0 0 1px transparent;
+}
+:root[data-theme='light'] .el-select__wrapper.is-focused,
+:root[data-theme='light'] .el-input__wrapper.is-focus {
+  background-color: var(--dcdr-surface);
+  box-shadow:
+    inset 0 0 0 1px var(--dcdr-accent),
+    0 0 0 4px rgba(0, 113, 227, 0.18);
+}
+:root[data-theme='light'] .el-select__selected-item {
+  color: var(--dcdr-text-1);
+}
+:root[data-theme='light'] .el-select__caret {
+  color: var(--dcdr-text-3);
+  transition:
+    transform 380ms var(--dcdr-ease-spring),
+    color var(--dcdr-dur) ease;
+}
+:root[data-theme='light'] .el-select__popper.el-popper {
+  border-radius: 14px;
+  border-color: var(--dcdr-border);
+  background: var(--dcdr-surface);
+  box-shadow:
+    0 12px 40px rgba(29, 29, 31, 0.14),
+    0 2px 8px rgba(29, 29, 31, 0.06);
+}
+:root[data-theme='light'] .el-select__popper .el-popper__arrow::before {
+  background: var(--dcdr-surface);
+  border-color: var(--dcdr-border);
+}
+:root[data-theme='light'] .el-select-dropdown__item {
+  position: relative;
+  height: 36px;
+  line-height: 36px;
+  margin: 0 6px;
+  padding: 0 36px 0 12px;
+  border-radius: 8px;
+  font-size: var(--dcdr-fs-sm);
+  color: var(--dcdr-text-1);
+  transition: background-color var(--dcdr-dur) ease, color var(--dcdr-dur) ease;
+}
+:root[data-theme='light'] .el-select-dropdown__item:hover,
+:root[data-theme='light'] .el-select-dropdown__item.hover {
+  background: var(--dcdr-bg-subtle);
+}
+:root[data-theme='light'] .el-select-dropdown__item.is-selected {
+  color: var(--dcdr-accent-soft);
+  font-weight: var(--dcdr-fw-medium);
+  background: transparent;
+}
+/* 单选补勾：EP 只在多选时给 ::after 画勾（mask svg），这里用边框勾并重置 mask，
+   选择器多叠一层 .el-select-dropdown 确保压过 EP 多选规则（同特异性会输给后加载的 chunk 样式） */
+:root[data-theme='light'] .el-select-dropdown .el-select-dropdown__item.is-selected::after {
+  content: '';
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  width: 10px;
+  height: 6px;
+  border-left: 2px solid var(--dcdr-accent);
+  border-bottom: 2px solid var(--dcdr-accent);
+  border-top: none;
+  border-right: none;
+  background: transparent;
+  background-color: transparent;
+  -webkit-mask: none;
+  mask: none;
+  transform: translateY(-70%) rotate(-45deg);
+}
+:root[data-theme='light'] .el-select-dropdown__item.is-disabled {
+  color: var(--dcdr-text-3);
+  background: transparent;
+}
+:root[data-theme='light'] .el-select-group__title {
+  padding: 10px 12px 2px;
+  color: var(--dcdr-text-3);
+  font-size: var(--dcdr-fs-2xs);
+  letter-spacing: var(--dcdr-ls-wide);
+}
+:root[data-theme='light'] .el-select-dropdown__empty,
+:root[data-theme='light'] .el-select-dropdown__loading {
+  padding: 14px 0;
+  color: var(--dcdr-text-3);
+  font-size: var(--dcdr-fs-sm);
+}
+:root[data-theme='light'] .el-select__tags .el-tag {
+  border-radius: var(--dcdr-radius-pill);
+  background: var(--dcdr-surface);
+  border-color: var(--dcdr-border);
+  color: var(--dcdr-text-1);
+}
+/* 下拉展开弹簧曲线已上提全主题：见 styles/element.css 的 .el-select__popper 过渡规则 */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme='light'] .el-select__caret {
+    transition: none;
+  }
+}
+
+/* 通用页签滑块（全主题，定位由 interactions/uiFx.js 写入）：
+   EP 页签 .ste-indicator 与自定义分段组 [data-seg]（如创作模式切换、知识库筛选 pill、
+   空间页签下划线式 data-seg="bar"）共用一套外观与弹簧曲线；
+   活跃子项自身底色改透明避免双层（EP 在 element.css，各组件在各自 scoped 里处理）。
+   HubShell 有组件内指示器（.hub-tab-indicator），外观同源但定位自理，不走这里。 */
+[data-seg] {
+  position: relative;
+}
+[data-seg] > button,
+[data-seg] > .dcdr-pill {
+  position: relative;
+  z-index: 1;
+}
+.ste-indicator,
+.seg-indicator {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+  border-radius: var(--dcdr-radius-pill);
+  background: var(--dcdr-accent-wash);
+  border: 1px solid var(--dcdr-accent-line);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 520ms var(--dcdr-ease-spring),
+    width 520ms var(--dcdr-ease-spring),
+    height 520ms var(--dcdr-ease-spring),
+    opacity 180ms ease;
+}
+:root .el-tabs__nav {
+  position: relative;
+}
+:root .el-tabs__item {
+  position: relative;
+  z-index: 1;
+}
+/* 知识库筛选 pill 的活跃底色在 .dcdr-pill.is-active（本文件后段），
+   data-seg 容器里改透明让滑块承担，特异性叠加确保压过 */
+:root [data-seg] > .dcdr-pill.is-active {
+  background: transparent;
+  border-color: transparent;
+}
+/* 创作模式切换滑块沿用品牌渐变、空间页签滑块为强调色下划线。
+   这两条必须放全局：指示器由 uiFx.js 动态创建、没有组件的 data-v 属性，
+   组件 scoped 里的 .seg-indicator 规则命中不了它（2026-12 实测：位置正确但背景 none）。 */
+:root .gen-type-tabs .seg-indicator {
+  background: linear-gradient(135deg, var(--dcdr-accent), var(--dcdr-accent-2));
+  border: none;
+  box-shadow: 0 2px 12px var(--cv-accent-glow);
+}
+:root .sh-tabs .seg-indicator {
+  background: var(--dcdr-accent);
+  border: none;
+  border-radius: 2px;
 }
 
 /* ==========================================================================
@@ -339,15 +692,15 @@
 }
 
 :root[data-theme='light'] {
-  --el-fill-color: #eef2f8;
-  --el-fill-color-light: #f2f5fa;
-  --el-fill-color-lighter: #f7f9fc;
-  --el-fill-color-extra-light: #fafbfd;
+  --el-fill-color: #ededf2;
+  --el-fill-color-light: #f5f5f7;
+  --el-fill-color-lighter: #fbfbfd;
+  --el-fill-color-extra-light: #ffffff;
   --el-fill-color-blank: #ffffff;
-  --el-fill-color-dark: #e6ebf3;
-  --el-fill-color-darker: #dde4ee;
-  --el-mask-color: rgba(255, 255, 255, 0.72);
-  --el-disabled-bg-color: #f2f5fa;
+  --el-fill-color-dark: #e3e3e8;
+  --el-fill-color-darker: #d8d8de;
+  --el-mask-color: rgba(251, 251, 253, 0.72);
+  --el-disabled-bg-color: #f5f5f7;
 }
 
 /* ==========================================================================

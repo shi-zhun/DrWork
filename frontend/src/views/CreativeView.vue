@@ -4,7 +4,7 @@
     <aside class="control-panel">
       <div class="cp-tabs">
         <!-- 图片 / 视频 生成切换(第 20 项: 可键盘操作, aria-pressed 表达当前选中) -->
-        <div class="gen-type-tabs">
+        <div class="gen-type-tabs" data-seg>
           <div class="gtab" :class="{active: genType==='image'}" role="button" tabindex="0"
                :aria-pressed="genType==='image'" @click="genType='image'"
                @keydown.enter.prevent="genType='image'" @keydown.space.prevent="genType='image'">图片生成</div>
@@ -998,10 +998,13 @@ onUnmounted(() => { stopVideoPolling() })
 }
 
 /* ===== 图片/视频 切换 Tab ===== */
-.gen-type-tabs { display: flex; gap: 6px; background: var(--cv-surface); border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-pill); padding: 4px; }
-.gtab { flex: 1; text-align: center; padding: 8px 0; font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-2); border-radius: var(--dcdr-radius-pill); cursor: pointer; transition: 0.2s var(--cv-ease); transition-property: var(--dcdr-transition-props); user-select: none; }
+.gen-type-tabs { position: relative; display: flex; gap: 6px; background: var(--cv-surface); border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-pill); padding: 4px; }
+/* 滑块指示器外观（品牌渐变）在 styles/theme.css：指示器由 JS 创建、没有本组件 data-v，
+   scoped 规则命中不了它，故不能写在这里 */
+.gtab { position: relative; z-index: 1; flex: 1; text-align: center; padding: 8px 0; font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-2); border-radius: var(--dcdr-radius-pill); cursor: pointer; transition: 0.2s var(--cv-ease); transition-property: var(--dcdr-transition-props); user-select: none; }
 .gtab:hover { color: var(--dcdr-text-1); background: var(--cv-surface-hover); }
-.gtab.active { color: #fff; background: linear-gradient(135deg, var(--dcdr-accent), var(--dcdr-accent-2)); box-shadow: 0 2px 12px var(--cv-accent-glow); }
+/* active 底色改由滑块承担（与其同宽同位滑过去），自身只留白字 */
+.gtab.active { color: #fff; background: transparent; box-shadow: none; }
 
 /* 表单控件的样式在两个面板组件里，共用 styles/creative-form.css（--cv-* 令牌会继承进去） */
 

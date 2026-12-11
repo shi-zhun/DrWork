@@ -221,10 +221,13 @@
   color: var(--dcdr-text-1);
 }
 
+/* 活跃底色改由滑块指示器承担（theme.css 的 .ste-indicator + interactions/uiFx.js 定位），
+   本身只留文字色：切换时 pill 滑动而非两个胶囊交替变色；JS 首帧定位完成前
+   指示器 opacity 为 0，这里透明的极短窗口与原底色切换在同一帧内，不可见 */
 :root .el-tabs__item.is-active {
   color: var(--dcdr-accent-soft);
-  background: var(--dcdr-accent-wash);
-  box-shadow: inset 0 0 0 1px var(--dcdr-accent-line);
+  background: transparent;
+  box-shadow: none;
 }
 
 :root .el-tabs__item.is-disabled {
@@ -299,6 +302,27 @@
   border-radius: 7px;
   background: transparent;
   border: 1px solid var(--dcdr-border);
+}
+
+/* ---------- 动效曲线：下拉 / 抽屉 / 弹窗 / 开关统一弹簧 ---------- */
+/* 选择器下拉展开：EP 的 zoom 过渡换弹簧（短版 380ms，overshoot 让面板"弹"出来）；
+   抽屉滑入、弹窗淡入缩放、el-switch 滑块都只换 timing-function，不动 EP 的时长与位移，
+   避免改坏各组件的进出场逻辑。reduced-motion 由 base.css 全局兜底统一关停。 */
+:root .el-select__popper.el-zoom-in-top-enter-active,
+:root .el-select__popper.el-zoom-in-top-leave-active {
+  transition:
+    opacity 200ms ease,
+    transform 380ms var(--dcdr-ease-spring);
+}
+:root .el-drawer {
+  transition-timing-function: var(--dcdr-ease-spring);
+}
+:root .el-dialog {
+  animation-timing-function: var(--dcdr-ease-spring);
+}
+:root .el-switch__core,
+:root .el-switch__action {
+  transition-timing-function: var(--dcdr-ease-spring);
 }
 
 /* ---------- 弹窗 / 抽屉：圆角与描边对齐卡片 ---------- */

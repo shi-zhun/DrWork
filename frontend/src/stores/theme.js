@@ -7,8 +7,8 @@ import { computed, ref } from 'vue'
  * 三态：auto（跟随系统）/ light / dark。
  * 生效方式是在 <html> 上写两个东西：
  *   - data-theme="dark|light"  → 我们自己组件的令牌（theme.css）
- *   - class="dark"             → Element Plus 的暗色变量
- * 两个都写，是为了不依赖任何构建期插件，也不给 EP 的组件单独造一套样式。
+ *   - class="dark"             → Element Plus 的暗色变量（仅 dark 时加）
+ * 两个标记都写，是为了不依赖任何构建期插件，也不给 EP 的组件单独造一套样式。
  *
  * 首屏防闪烁在 index.html 的内联脚本里做（比 Vue 挂载早），
  * 这里的 init() 只负责兜底 + 监听系统外观变化。
@@ -26,6 +26,11 @@ const VALID = THEME_MODES.map((m) => m.value)
 function readStored() {
   try {
     const v = localStorage.getItem(THEME_STORAGE_KEY)
+    // 历史档迁移：旧版独立的 apple 档已并入浅色，存量值映射回 light 并写回
+    if (v === 'apple') {
+      try { localStorage.setItem(THEME_STORAGE_KEY, 'light') } catch { /* 隐私模式下写不进去也无妨，仍按 light 生效 */ }
+      return 'light'
+    }
     // 首次访问默认深色：深色是这个产品的品牌主张，用户可在切换器里改成跟随系统
     return VALID.includes(v) ? v : 'dark'
   } catch {
@@ -62,7 +67,7 @@ export const useThemeStore = defineStore('theme', () => {
     const root = document.documentElement
     root.setAttribute('data-theme', theme)
     root.classList.toggle('dark', theme === 'dark')
-    root.style.colorScheme = theme
+    root.style.colorScheme = theme === 'dark' ? 'dark' : 'light'
   }
 
   /** 带 200ms 过渡地切换；过渡类只挂 220ms，避免常驻拖慢渲染 */
