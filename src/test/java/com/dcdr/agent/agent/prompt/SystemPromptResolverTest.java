@@ -101,7 +101,7 @@ class SystemPromptResolverTest {
             String chat = r.resolveChat();
 
             assertNotNull(chat, "L1 或 L2 至少要有一份，否则 system 消息根本不会注入");
-            assertTrue(chat.contains("dcdr"), "L1 人设应由 prompts/identity.md 提供");
+            assertTrue(chat.contains("底层身份是 Dr"), "L1 人设应由 prompts/identity.md 提供");
             assertTrue(chat.contains("你的任务是"), "L2 应由 prompts/chat.md 提供");
             assertTrue(chat.indexOf("【身份层级】") < chat.indexOf("你的任务是"),
                     "L1 人设必须排在 chat.md 之前");

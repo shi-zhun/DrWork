@@ -14,8 +14,8 @@
     <groupId>com.dcdr</groupId>
     <artifactId>dcdr-agent</artifactId>
     <version>4.0.0</version>
-    <name>一人公司多模态 AI 助手工作台</name>
-    <description>一人公司多模态 AI 助手工作台</description>
+    <name>DrWork</name>
+    <description>DrWork —— 一人公司多模态 AI 助手工作台</description>
 
     <properties>
         <java.version>17</java.version>

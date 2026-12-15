@@ -3,11 +3,11 @@
     <!-- 只有助手消息带头像与角色名: 用户消息靠右 + 浅蓝底, 已经能说明"这是我说的话",
          再加一个"U / 你"只是噪音, 还白白占掉 54px 内容宽度 -->
     <div v-if="msg.role !== 'user'" class="msg-avatar">
-      <img :src="logoUrl" class="avatar-img" alt="DCDR" />
+      <img :src="logoUrl" class="avatar-img" alt="Dr" />
     </div>
     <div class="msg-content">
       <div v-if="msg.role !== 'user'" class="msg-head">
-        <span class="msg-role">DCDR</span>
+        <span class="msg-role">Dr</span>
         <span v-if="msgTime" class="msg-time">{{ msgTime }}</span>
         <span v-if="!hideBody && (msg.durationMs != null || msg.tokenUsage != null)" class="msg-meta">
           <span v-if="msg.durationMs != null" title="本轮耗时（含工具调用，不含准备阶段）">{{ (msg.durationMs / 1000).toFixed(1) }}s</span>
@@ -377,7 +377,7 @@ function onBubbleClick(e) {
 @keyframes fadeInUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 .msg-content { flex: 1; min-width: 0; }
 .msg-role { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-3); margin-bottom: 6px; font-weight: var(--dcdr-fw-medium); }
-/* 角色行：DCDR + 时间 + 耗时/token 同排（UI Demo），正文下面只留操作区 */
+/* 角色行：Dr + 时间 + 耗时/token 同排（UI Demo），正文下面只留操作区 */
 .msg-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
 .msg-head .msg-role { margin-bottom: 0; }
 .msg-time { color: var(--dcdr-text-3); font-size: var(--dcdr-fs-2xs); font-variant-numeric: tabular-nums; }

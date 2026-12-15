@@ -98,12 +98,12 @@
       <div class="messages-wrap" ref="msgWrap">
       <!-- 读屏播报(第 20 项): 只在回答开始 / 结束时说一句, 不把流式正文逐字读出来。
            live 区域只播报"变化", 页面初次渲染与切换会话时文本不变, 不会误报 -->
-      <div class="sr-only" role="status" aria-live="polite">{{ streaming ? 'DCDR 正在回答' : (streamFailed ? '回答失败，请查看提示' : (messages.length ? '回答完成' : '')) }}</div>
+      <div class="sr-only" role="status" aria-live="polite">{{ streaming ? 'Dr 正在回答' : (streamFailed ? '回答失败，请查看提示' : (messages.length ? '回答完成' : '')) }}</div>
       <div class="messages" ref="msgBox" @scroll.passive="onMessagesScroll">
         <div v-if="messages.length === 0 && !streaming" class="welcome">
           <div class="welcome-badge">
             <span class="welcome-halo" aria-hidden="true" />
-            <img :src="logoUrl" class="welcome-icon" alt="DCDR" />
+            <img :src="logoUrl" class="welcome-icon" alt="Dr" />
           </div>
           <!-- 两种模式的欢迎页不只是文案不同: 快捷入口代表"这个入口默认能干什么",
                对话给看/画, 空间给读/改/跑。混用会让用户第一眼就误判这个页面能做什么 -->
@@ -148,7 +148,7 @@
             <div class="welcome-hint mono">Enter 发送 · Shift + Enter 换行 · 文件改动可撤回，命令不可撤回</div>
           </template>
           <template v-else>
-            <h2>你好，我是 DCDR</h2>
+            <h2>你好，我是 Dr</h2>
             <p>文字对话、图片理解、视频分析，也可以直接让我画</p>
             <div class="quick-actions">
               <button class="quick-card" @mousemove="spotlight" @click="quickSend('帮我分析这张图片')">
@@ -268,9 +268,9 @@
         <!-- 流式输出中(仅当当前会话正是该流归属会话时展示; 切走则不显示, 返回继续) -->
         <div v-if="streaming && streamSessionId === currentSessionId"
              class="msg-item msg-assistant" :class="{ 'msg-continuation': streamContinuation }">
-          <div v-if="!streamContinuation" class="msg-avatar"><img :src="logoUrl" class="avatar-img" alt="DCDR" /></div>
+          <div v-if="!streamContinuation" class="msg-avatar"><img :src="logoUrl" class="avatar-img" alt="Dr" /></div>
           <div class="msg-content">
-            <div v-if="!streamContinuation" class="msg-role">DCDR</div>
+            <div v-if="!streamContinuation" class="msg-role">Dr</div>
             <!-- 思考流: 思考文本与工具步骤按发生顺序排在同一条时间线上, 边流边跟在最新一步
                  提问已回答的续写轮不在这里重复开一个思考块 —— 它接在上一块的合并时间线后面 -->
             <ThinkingTrace

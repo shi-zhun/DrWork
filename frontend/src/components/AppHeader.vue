@@ -1,8 +1,8 @@
 <template>
   <header class="app-header">
     <div class="brand">
-      <img class="brand-mark" :src="logoUrl" alt="DCDR" />
-      <span class="brand-name">DCDR<span class="brand-agent"> Agent</span></span>
+      <img class="brand-mark" :src="logoUrl" alt="DrWork" />
+      <span class="brand-name">DrWork</span>
       <span class="brand-ver">v{{ appVersion }}</span>
     </div>
 

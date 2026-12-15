@@ -94,7 +94,7 @@
             <SkeletonState variant="media" label="正在加载项目" />
           </div>
           <div v-else-if="!generating && images.length===0" class="empty">
-            <img :src="logoUrl" class="empty-icon" alt="DCDR" /><p>等待生成</p><p class="hint">输入提示词并点击生成</p>
+            <img :src="logoUrl" class="empty-icon" alt="Dr" /><p>等待生成</p><p class="hint">输入提示词并点击生成</p>
           </div>
           <!-- 选中失败记录: 用破裂图片占位 + 错误原因 -->
           <div v-else-if="!generating && selectedGenFailed" class="failed-preview">
@@ -106,10 +106,10 @@
           </div>
           <img v-else-if="currentImg" :src="currentImg" class="result-img" />
           <div v-else-if="generating" class="empty">
-            <img :src="logoUrl" class="empty-icon" alt="DCDR" /><p>正在生成 {{ doneCount }} / {{ totalCount }}</p><p class="hint">结果会实时出现在下方胶片条</p>
+            <img :src="logoUrl" class="empty-icon" alt="Dr" /><p>正在生成 {{ doneCount }} / {{ totalCount }}</p><p class="hint">结果会实时出现在下方胶片条</p>
           </div>
           <div v-else class="empty">
-            <img :src="logoUrl" class="empty-icon" alt="DCDR" /><p>等待生成</p><p class="hint">从下方胶片条选择一张查看</p>
+            <img :src="logoUrl" class="empty-icon" alt="Dr" /><p>等待生成</p><p class="hint">从下方胶片条选择一张查看</p>
           </div>
           <div v-if="!generating && (currentImg || currentSel)" class="stage-actions">
             <button class="act primary" @click="regenerate">重新生成</button>
@@ -145,7 +145,7 @@
             <p class="vp-tip">视频生成无真实进度，进度为阶段估算；排队/渲染时间取自后端真实时间节点</p>
           </div>
           <div v-else-if="!currentVideo && !resultVideo && !currentVideoSelFailed" class="empty">
-            <img :src="logoUrl" class="empty-icon" alt="DCDR" /><p>等待生成视频</p><p class="hint">输入提示词并点击生成视频</p>
+            <img :src="logoUrl" class="empty-icon" alt="Dr" /><p>等待生成视频</p><p class="hint">输入提示词并点击生成视频</p>
           </div>
           <!-- 选中失败视频记录: 占位展示 -->
           <div v-else-if="currentVideoSelFailed" class="failed-preview">

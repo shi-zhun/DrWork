@@ -92,9 +92,9 @@
             所以过程中能给的只有这个状态, 真正的内容要等消息回来 —— 5 秒轮询会自动补上。
           -->
           <div v-if="executing" class="tc-thinking">
-            <div class="tc-think-avatar"><img :src="logoUrl" alt="DCDR" /></div>
+            <div class="tc-think-avatar"><img :src="logoUrl" alt="Dr" /></div>
             <div class="tc-think-body">
-              <div class="tc-think-role">DCDR</div>
+              <div class="tc-think-role">Dr</div>
               <div class="msg-thinking">
                 <span class="think-dots"><i></i><i></i><i></i></span>
                 <span class="think-label">执行中，正在思考…</span>

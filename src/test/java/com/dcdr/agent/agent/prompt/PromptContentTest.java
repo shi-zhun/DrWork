@@ -58,12 +58,12 @@ class PromptContentTest {
     class IdentityTiers {
 
         @Test
-        @DisplayName("明确底层身份与专家角色的关系，挂载专家时不再以 dcdr 自居")
+        @DisplayName("明确底层身份与专家角色的关系，挂载专家时不再以 Dr 自居")
         void declaresRoleLayering() {
             String md = read(IDENTITY);
             assertTrue(md.contains("【身份层级】"), "L1 必须有身份层级段，否则专家场景下人设会与 L2 抢身份");
-            assertTrue(md.contains("底层身份是 dcdr"), "需说明 dcdr 是底层人格而非唯一的对外身份");
-            assertTrue(md.contains("不再以 dcdr 自居"), "挂载专家时必须让位，否则翻译专家会自称多肉");
+            assertTrue(md.contains("底层身份是 Dr"), "需说明 Dr 是底层人格而非唯一的对外身份");
+            assertTrue(md.contains("不再以 Dr 自居"), "挂载专家时必须让位，否则翻译专家会自称多肉");
         }
 
         @Test

@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="DCDR">
-  <title>DCDR · 多肉莲座（应用图标）</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="Dr">
+  <title>Dr · 多肉莲座（应用图标）</title>
   <!--
     应用图标（512 / 64 / 32）。底板沿用旧图标的对角渐变圆角方块构成，只是渐变改成
     「青绿 → 蓝 → 紫」三段（与透明标同一套主题色），所以换标后桌面 / 任务栏上的观感不会突变。

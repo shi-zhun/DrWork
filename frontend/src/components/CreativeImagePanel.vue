@@ -1,6 +1,6 @@
 <template>
   <div class="model-card">
-    <div class="model-avatar"><img :src="logoUrl" class="avatar-img" alt="DCDR" /></div>
+    <div class="model-avatar"><img :src="logoUrl" class="avatar-img" alt="Dr" /></div>
     <div class="model-select-wrap">
       <el-select :model-value="selectedImageModel" @update:model-value="onModelChange" placeholder="选择图片模型" size="default" style="width:100%">
         <template #prefix>

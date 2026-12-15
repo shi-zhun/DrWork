@@ -4,10 +4,10 @@
     <FluidCanvas class="auth-fluid" :dark="isDarkTheme" />
     <div class="auth-card">
       <div class="auth-header">
-        <img :src="logoUrl" class="auth-logo" alt="DCDR" />
+        <img :src="logoUrl" class="auth-logo" alt="DrWork" />
         <div>
-          <h2 class="auth-title">DCDR Agent</h2>
-          <p class="auth-subtitle">一人公司 AI 助手工作台</p>
+          <h2 class="auth-title">DrWork</h2>
+          <p class="auth-subtitle">一人公司多模态 AI 助手工作台</p>
         </div>
       </div>
 

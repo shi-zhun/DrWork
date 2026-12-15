@@ -1,4 +1,4 @@
-# constitution.md —— 一人公司多模态 AI 助手工作台
+# constitution.md —— DrWork（一人公司多模态 AI 助手工作台）
 
 > SDD 项目的不可协商约束。与 `AGENTS.md` 同源：**AGENTS.md 是入口与索引，本文件只保留"任何功能都不能破"的判据**。
 > 冲突时以 AGENTS.md 与 `dev-skills/coding-manual.md` 为准；本文件随其变更同步。

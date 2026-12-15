@@ -40,13 +40,13 @@ export function reportError(error, context = {}) {
     for (const [k, t] of recent) if (now - t > DEDUPE_WINDOW_MS) recent.delete(k)
   }
 
-  console.error('[DCDR] 未捕获异常', { ...context, message }, error)
+  console.error('[Dr] 未捕获异常', { ...context, message }, error)
   if (!reporter) return
   try {
     reporter(error, { ...context, message })
   } catch (e) {
     // 上报通道坏了不能再抛, 否则递归进这里
-    console.error('[DCDR] 错误上报通道抛出异常', e)
+    console.error('[Dr] 错误上报通道抛出异常', e)
   }
 }
 

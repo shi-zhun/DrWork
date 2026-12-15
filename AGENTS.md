@@ -9,7 +9,8 @@
 
 | 项 | 值 |
 |---|---|
-| 名称 | 一人公司多模态 AI 助手工作台 |
+| 名称 | DrWork |
+| 定位 | 一人公司多模态 AI 助手工作台 |
 | 坐标 | `com.dcdr:dcdr-agent:4.0.0` |
 | 主类 | `com.dcdr.agent.JavaAgentApplication` |
 | 形态 | 单体 WebFlux 后端 + Vue3 前端 + Tauri 桌面宠物（独立子项目） |

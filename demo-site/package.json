@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "一人公司多模态 AI 助手工作台的静态演示站：数据由主仓库代码自动同步，本地开发热更新，产物可部署到任意静态托管。",
+  "description": "DrWork（一人公司多模态 AI 助手工作台）的静态演示站：数据由主仓库代码自动同步，本地开发热更新，产物可部署到任意静态托管。",
   "scripts": {
     "sync": "node scripts/sync-content.mjs",
     "dev": "vite",
