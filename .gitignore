@@ -107,3 +107,9 @@ output/playwright/
 # (Cargo 会自动加载 .cargo/config.toml, 别人 clone 后直接构建失败)。
 # 模板 config.local.toml.example 入库, 本机复制成 config.local.toml 后再填路径。
 /desktop-pet/.cargo/config.local.toml
+
+# Python 技能脚本的运行缓存(dev-skills/vendor/*/scripts), 与源码无关
+__pycache__/
+*.pyc
+# 例外: ui-ux-pro-max 的 data/ 是技能检索的数据源(本体组成部分), 不受上方 data/ 忽略影响
+!dev-skills/vendor/ui-ux-pro-max/data/

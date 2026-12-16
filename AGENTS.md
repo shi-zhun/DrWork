@@ -266,6 +266,7 @@ dev-skills/vendor/<name>/               ← 第三方技能整包（SKILL.md + r
 |---|---|---|
 | `web-design-guidelines` | 按 Vercel Web Interface Guidelines 审查 UI（无障碍/焦点/表单/动效/排版） | 无；`PROJECT.md` 有 React→Vue 换算表，**评审前必读** |
 | `playwright` | 终端驱动真实浏览器：截图、快照、点按、UI 流程回归 | `playwright-cli` 已全局装（v0.1.25），`--browser=chrome` 走系统 Chrome |
+| `ui-ux-pro-max` | UI/UX 设计情报（nextlevelbuilder 上游整包，MIT）：本地数据库做风格/配色/排版选型与走查，`scripts/search.py` 检索（`--stack vue` 口径） | 需 Python 3（纯标准库）；`PROJECT.md` 有映射到 `--dcdr-*` 令牌的换算表，**设计时必读**；与 `web-design-guidelines` 分工（前者生成、后者评审） |
 
 **落盘代码前先加载 `coding-manual`** —— 上面第 5 节只是摘要，完整口径在技能里。
 

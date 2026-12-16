@@ -33,9 +33,10 @@ const TOOLS = {
   codebuddy: '.codebuddy/skills',
   trae: '.trae/skills',
   claude: '.claude/skills',
+  opencode: '.opencode/skills',
 };
 
-const DEFAULT_TOOLS = ['codebuddy', 'trae'];
+const DEFAULT_TOOLS = ['codebuddy', 'trae', 'opencode'];
 
 // ---------------------------------------------------------------- frontmatter
 
