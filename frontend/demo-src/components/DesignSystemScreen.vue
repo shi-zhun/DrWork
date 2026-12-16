@@ -123,7 +123,7 @@ function notify(text) {
             <span />
           </button>
         </div>
-        <div class="seg" role="group" aria-label="视图切换">
+        <div class="seg" role="group" aria-label="视图切换" data-seg>
           <button class="seg__item is-active" type="button">对话</button>
           <button class="seg__item" type="button">空间</button>
           <button class="seg__item" type="button">创作</button>
@@ -147,7 +147,7 @@ function notify(text) {
           <span class="dotline"><span class="dcdr-dot is-danger" />已中断</span>
           <span class="dotline"><span class="dcdr-dot is-idle" />已归档</span>
         </div>
-        <div class="row">
+        <div class="row" data-seg>
           <button class="dcdr-pill is-active" type="button">全部</button>
           <button class="dcdr-pill" type="button">已就绪</button>
           <button class="dcdr-pill" type="button">处理中</button>

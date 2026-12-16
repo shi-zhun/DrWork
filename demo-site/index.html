@@ -1,7 +1,9 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
+    <!-- 首屏主题：切换记忆在 localStorage，默认深色（与主站默认主题一致）；必须在样式生效前设好，防止浅色用户首屏闪一下深色 -->
+    <script>try{var t=localStorage.getItem('dcdr-demo-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(e){}</script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="dcdr-agent 个人开源作品：多模态 AI Agent 工作台 —— Spring Boot WebFlux + Vue 3，双模式会话、工具循环、RAG、工作流、沙箱命令执行与成本治理。本页数据由仓库源码自动同步生成。" />
     <title>dcdr-agent · 个人开源作品</title>
@@ -18,15 +20,15 @@
           <span>dcdr-agent</span>
           <span class="badge" data-version>v4.0.0</span>
         </a>
-        <nav class="site-nav" aria-label="站内导航">
+        <nav class="site-nav" aria-label="站内导航" data-seg>
           <a href="#tour">导览路线</a>
           <a href="#arch">架构</a>
           <a href="#how">执行链路</a>
           <a href="#stories">攻坚记录</a>
           <a href="#quality">质量工程</a>
           <a href="#shots">运行证据</a>
-          <a href="#verify">复现验证</a>
         </nav>
+        <button type="button" class="theme-toggle" id="theme-toggle" aria-pressed="false" aria-label="切换到浅色主题">浅色</button>
       </div>
     </header>
 
@@ -53,11 +55,11 @@
             </ul>
           </div>
 
-          <div class="mock" aria-label="产品界面示意">
+          <div class="mock" aria-label="产品界面示意" data-tilt="4">
             <div class="mock-bar">
               <span class="dot"></span><span class="dot"></span><span class="dot"></span>
               <span class="mock-title">空间模式 · agent</span>
-              <div class="mode-switch" role="tablist" aria-label="模式切换示意">
+              <div class="mode-switch" role="tablist" aria-label="模式切换示意" data-seg>
                 <button type="button" role="tab" aria-selected="false" data-mode-btn="chat">对话 chat</button>
                 <button type="button" role="tab" aria-selected="true" class="is-active" data-mode-btn="agent">空间 agent</button>
               </div>
@@ -126,8 +128,8 @@
             </li>
             <li>
               <span class="tour-time">1.5 分钟</span>
-              <h3>证据与复现</h3>
-              <p>真实截图与本地验证命令，<a href="#shots">截图</a> · <a href="#verify">复现</a>。</p>
+              <h3>运行证据</h3>
+              <p>真实运行截图，<a href="#shots">看截图</a>。</p>
             </li>
           </ol>
         </div>
@@ -318,70 +320,6 @@
         </div>
       </section>
 
-      <!-- ============ 复现验证 ============ -->
-      <section id="verify" class="section">
-        <div class="container">
-          <h2>本地复现与验证（约 5 分钟）</h2>
-          <p class="section-lead">个人自部署：本机 / Docker / 云主机均可。首次起前端需装依赖；后端单元测试零外部依赖。</p>
-          <div class="code-block">
-            <div class="code-bar">
-              <span>终端</span>
-              <button type="button" class="copy-btn" id="copy-start">复制</button>
-            </div>
-            <pre id="quickstart"><code># 1) 生成两项必需密钥（为空或用默认值，服务拒绝启动）
-JWT_SECRET=&lt;随机十六进制&gt;
-MODEL_API_KEY_SECRET=&lt;另一份随机十六进制，不要复用&gt;
-
-# 2) 起中间件：PostgreSQL / Redis / Zipkin / 沙箱（首次自动按版本序建库）
-docker compose up -d
-
-# 3) 起后端（Java 17）
-mvn spring-boot:run
-
-# 4) 起前端（Node 18+）
-cd frontend &amp;&amp; npm install &amp;&amp; npm run dev
-
-# 5) 只验证质量门禁（不依赖外部服务）
-mvn -o test                      # 后端 1201 条单元/装配测试
-cd frontend &amp;&amp; npm run test &amp;&amp; npm run lint &amp;&amp; npm run build</code></pre>
-          </div>
-          <p class="fine-print">密钥只放在本机 <code>.env</code>（已 gitignore），本页命令一律用占位符。不配模型 Key 时业务接口可达，但模型调用会明确失败——属外部依赖缺失，看日志即可定位。</p>
-        </div>
-      </section>
-
-      <!-- ============ 设计决策问答 ============ -->
-      <section id="faq" class="section section-alt">
-        <div class="container">
-          <h2>设计决策问答</h2>
-          <p class="section-lead">项目里几个关键取舍与依据，集中放在这里；更多背景在仓库的规划与设计文档中。</p>
-          <div class="faq-list">
-            <details>
-              <summary>为什么选 WebFlux 而不是 Spring MVC？</summary>
-              <p>核心链路是 SSE 长流和多轮工具循环，天然适合响应式非阻塞 IO；代价是纪律成本——禁止事件循环线程阻塞，确实要阻塞（文件 IO、外部 SDK、DB 批量）就统一切 <code>boundedElastic</code>，并禁止给链路加 <code>.block()</code>。这是刻意付的复杂度税。</p>
-            </details>
-            <details>
-              <summary>文档里说 DAG、市场、RBAC 都「冻结」了，是没做完吗？</summary>
-              <p>不是。它们是做出来后按产品定位主动冻结的：目标用户是一个人，DAG 编排、技能市场、多租户 HA 都偏离「在空间里把活干完」。原则是不删代码、改归属，冻结面不再投入也不在默认界面露出——取舍能力本身也是工程能力。</p>
-            </details>
-            <details>
-              <summary>最难定位的一个 bug 是哪个？</summary>
-              <p>「链路追踪静默失效」最典型：照新版本文档改键名后系统零报错但数据不来。根因是 Spring Boot 3.3 的 <code>management.zipkin.tracing.*</code> 与 3.4 的写法差异被框架静默忽略。教训是可观测配置必须用「数据到了没」做验收。完整记录在 <code>docs/bugs/</code> 对应版本分卷。</p>
-            </details>
-            <details>
-              <summary>怎么做测试才敢持续改提示词和编排逻辑？</summary>
-              <p>三层：后端 1201 条单元/装配测试守逻辑；评测集守引用忠实度等效果指标（换模型、改提示词都跑）；51 条真实 HTTP 冒烟守端到端契约。前端另有 lint、包体积预算等门禁。发布说明里有每版的实测数字。</p>
-            </details>
-            <details>
-              <summary>这张演示页本身是怎么跟代码同步的？</summary>
-              <p>它是一个 Vite 插件：构建时扫描仓库（版本号、源码文件数、控制器数、发布文档、截图目录）生成数据 JSON 并拷贝截图；开发时监听主仓库目录，改任何后端/前端代码都重新同步并整页刷新。页面的数据条就是实时扫描结果——可以现场改个文件验证。</p>
-            </details>
-            <details>
-              <summary>如果重新做一次，会改什么？</summary>
-              <p>按演进路径：继续把 <code>AgentOrchestrator</code> 内核化（Loop + Hook，新能力不再往编排器主体加代码）；Office 文件的保格式精确修改做深；把标杆任务（发票汇总、模板报价、调研报告）沉淀为接入 CI 的评测集，而不是仅靠手工冒烟。</p>
-            </details>
-          </div>
-        </div>
-      </section>
     </main>
 
     <footer class="site-footer">

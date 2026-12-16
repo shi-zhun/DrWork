@@ -266,12 +266,25 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
 .demo-bg {
   position: absolute;
-  inset: 0;
+  inset: -12%;
   pointer-events: none;
   background:
     radial-gradient(760px 340px at 82% -6%, rgba(46, 167, 255, 0.16), transparent 70%),
     radial-gradient(620px 320px at 4% 106%, rgba(19, 221, 196, 0.08), transparent 72%);
   opacity: var(--dcdr-glow-opacity);
+  /* 与主站 .app-bg__glow 同款漂移（26s 交替缓动）；单层承载两团渐变，整体游走 */
+  animation: demo-aurora-drift 26s ease-in-out infinite alternate;
+}
+
+@keyframes demo-aurora-drift {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(4%, -3%, 0) scale(1.08); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .demo-bg {
+    animation: none;
+  }
 }
 
 .skip-link {
@@ -282,7 +295,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   padding: 8px 14px;
   border-radius: 8px;
   background: var(--dcdr-accent);
-  color: #fff;
+  color: var(--dcdr-text-inverse);
   font-size: var(--dcdr-fs-sm);
 }
 
@@ -440,7 +453,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   border-radius: 50%;
   border: 1px solid var(--dcdr-border-strong);
   background: var(--dcdr-accent-grad);
-  color: #fff;
+  color: var(--dcdr-text-inverse);
   font-size: var(--dcdr-fs-xs);
   font-weight: 600;
 }

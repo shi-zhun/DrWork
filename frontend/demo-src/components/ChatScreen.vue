@@ -600,7 +600,7 @@ onUnmounted(() => {
   place-items: center;
   border-radius: 14px;
   background: var(--dcdr-accent-grad);
-  color: #fff;
+  color: var(--dcdr-text-inverse);
   font-size: var(--dcdr-fs-2xl);
   font-weight: 600;
   box-shadow: var(--dcdr-glow-accent);
@@ -735,7 +735,7 @@ onUnmounted(() => {
   place-items: center;
   border-radius: 10px;
   background: var(--dcdr-accent);
-  color: #fff;
+  color: var(--dcdr-text-inverse);
   box-shadow: var(--dcdr-glow-accent);
   transition:
     transform var(--dcdr-dur) var(--dcdr-ease),

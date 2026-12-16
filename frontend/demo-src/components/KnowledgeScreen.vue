@@ -81,7 +81,7 @@ function notify(text) {
             </svg>
             <input v-model="keyword" class="search__input" type="search" placeholder="搜索文档、知识库或负责人" aria-label="搜索文档" />
           </label>
-          <div class="pills" role="group" aria-label="按状态筛选">
+          <div class="pills" role="group" aria-label="按状态筛选" data-seg>
             <button
               v-for="item in filters"
               :key="item.value"

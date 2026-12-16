@@ -152,7 +152,7 @@ const isRunning = computed(() => props.message.streaming)
   place-items: center;
   border-radius: 9px;
   background: var(--dcdr-accent-grad);
-  color: #fff;
+  color: var(--dcdr-text-inverse);
   font-size: var(--dcdr-fs-xs);
   font-weight: 600;
   box-shadow: var(--dcdr-glow-accent);

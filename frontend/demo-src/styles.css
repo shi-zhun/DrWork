@@ -8,9 +8,9 @@
    页面级布局一律写在各自组件的 scoped 样式里。
    ========================================================================== */
 
-@import '../styles/fonts.css';
-@import '../styles/base.css';
-@import '../styles/theme.css';
+@import '../src/styles/fonts.css';
+@import '../src/styles/base.css';
+@import '../src/styles/theme.css';
 
 /* 字号、字体栈、颜色与圆角已并入 styles/theme.css，demo 不再单独覆盖，
    这样 demo 与主站永远共用同一套令牌。 */
@@ -65,7 +65,7 @@ body {
 .u-btn--primary {
   border-color: transparent;
   background: var(--dcdr-accent);
-  color: #fff;
+  color: var(--dcdr-text-inverse);
   box-shadow: 0 6px 18px rgba(46, 167, 255, 0.24);
 }
 
@@ -236,6 +236,12 @@ body {
 .u-divider {
   height: 1px;
   background: var(--dcdr-border);
+}
+
+/* data-seg 滑块就位时，活跃项自身底色让给指示器（.dcdr-pill 的同款规则在 theme.css，
+   这里补 demo 自己的 .seg__item，与主站分段组在 data-seg 容器里的处理一致） */
+:root [data-seg] > .seg__item.is-active {
+  background: transparent;
 }
 
 @media (prefers-reduced-motion: reduce) {

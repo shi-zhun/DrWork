@@ -15,7 +15,7 @@ const entries = [
 
 <template>
   <section class="empty-screen">
-    <div class="card">
+    <div class="card dcdr-spot">
       <span class="card__icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none">
           <rect x="3.6" y="4.6" width="16.8" height="14.8" rx="2.4" stroke="currentColor" stroke-width="1.6" />

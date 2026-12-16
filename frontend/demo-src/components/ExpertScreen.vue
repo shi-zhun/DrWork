@@ -63,7 +63,7 @@ function toggleSkill(skill) {
     </header>
 
     <div class="tabsbar">
-      <div class="seg" role="tablist" aria-label="专家相关页面">
+      <div class="seg" role="tablist" aria-label="专家相关页面" data-seg>
         <button
           v-for="item in tabs"
           :key="item.value"
@@ -87,7 +87,7 @@ function toggleSkill(skill) {
     </div>
 
     <div v-if="tab === 'agents'" class="grid">
-      <article v-for="agent in filteredAgents" :key="agent.id" class="acard">
+      <article v-for="agent in filteredAgents" :key="agent.id" class="acard dcdr-spot" data-tilt="3">
         <div class="acard__top">
           <span class="acard__avatar" :class="`tone-${agent.tone}`" aria-hidden="true">{{ agent.initial }}</span>
           <span class="u-tag">{{ agent.version }}</span>
@@ -104,7 +104,7 @@ function toggleSkill(skill) {
         </footer>
       </article>
 
-      <button class="acard acard--new" type="button" @click="notify('新建专家（demo）')">
+      <button class="acard acard--new dcdr-spot" data-tilt="3" type="button" @click="notify('新建专家（demo）')">
         <span class="acard__plus" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" /></svg>
         </span>
@@ -141,7 +141,7 @@ function toggleSkill(skill) {
     </div>
 
     <div v-else class="grid grid--market">
-      <article v-for="item in market" :key="item.id" class="acard mcard">
+      <article v-for="item in market" :key="item.id" class="acard mcard dcdr-spot" data-tilt="3">
         <div class="mcard__head">
           <span class="u-tag u-tag--accent">{{ item.tag }}</span>
           <span class="acard__calls">{{ item.installs }} 次安装</span>
@@ -288,14 +288,13 @@ function toggleSkill(skill) {
   border-radius: var(--dcdr-radius-card);
   background: var(--dcdr-surface-glass);
   text-align: left;
+  /* transform 不进过渡：倾斜弹簧逐帧写 transform（同主站 StatCard），CSS 过渡会拖出橡皮筋 */
   transition:
-    transform var(--dcdr-dur) var(--dcdr-ease),
     border-color var(--dcdr-dur) var(--dcdr-ease),
     box-shadow var(--dcdr-dur) var(--dcdr-ease);
 }
 
 .acard:hover {
-  transform: translateY(-2px);
   border-color: var(--dcdr-border-strong);
   box-shadow: var(--dcdr-shadow-sm);
 }
@@ -312,7 +311,7 @@ function toggleSkill(skill) {
   display: grid;
   place-items: center;
   border-radius: 11px;
-  color: #fff;
+  color: var(--dcdr-text-inverse);
   font-size: var(--dcdr-fs-md);
   font-weight: 600;
   background: var(--dcdr-accent);
@@ -322,8 +321,10 @@ function toggleSkill(skill) {
   background: linear-gradient(135deg, #13ddc4, #0e9d94);
 }
 
+/* 四个头像色调是跨主题的身份色（非主题色，全部主题下同一组），
+   但端点色锚定当前主题档取值：紫端 #5e5ce6、蓝端 #0071e3（旧值 #5b45cf/#0864bd 是上一代浅色档 accent）。 */
 .tone-violet {
-  background: linear-gradient(135deg, #9381ff, #5b45cf);
+  background: linear-gradient(135deg, #9381ff, #5e5ce6);
 }
 
 .tone-amber {
@@ -331,7 +332,7 @@ function toggleSkill(skill) {
 }
 
 .tone-blue {
-  background: linear-gradient(135deg, #2ea7ff, #0864bd);
+  background: linear-gradient(135deg, #2ea7ff, #0071e3);
 }
 
 .acard h3 {
