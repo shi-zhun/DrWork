@@ -4,8 +4,11 @@ import com.dcdr.agent.config.AgentProperties;
 import com.dcdr.agent.dto.ChatRequest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -72,6 +75,28 @@ class LangChain4jThinkingParamsTest {
         AgentProperties.ModelConfig cfg = config("https://api.openai.com/v1");
         assertEquals(List.of("low", "medium", "high"), new LangChain4jChatProvider(cfg).getReasoningEfforts());
         assertTrue(wire(cfg, request("high", true)).contains("\"reasoning_effort\":\"high\""));
+    }
+
+    @Test
+    @DisplayName("显式配置 thinking-dialect: 网关域名不写死, base-url 换成任意聚合端点也按配置方言下发")
+    void explicitDialectOverridesBaseUrlDetection() {
+        AgentProperties.ModelConfig cfg = config("https://gateway.example.com/v1");
+        cfg.setProvider("deepseek");
+        cfg.setThinkingDialect(ThinkingDialect.DEEPSEEK);
+        assertEquals(List.of("low", "high", "max"), new LangChain4jChatProvider(cfg).getReasoningEfforts());
+        assertTrue(wire(cfg, request("high", true)).contains("\"reasoning_effort\":\"high\""));
+
+        AgentProperties.ModelConfig custom = config("https://gateway.example.com/v1");
+        custom.setProvider("custom");
+        custom.setModel("DeepSeek-V4.1-Flash");
+        custom.setThinkingDialect(ThinkingDialect.DEEPSEEK);
+        assertEquals(List.of("low", "high", "max"), new LangChain4jChatProvider(custom).getReasoningEfforts());
+        assertTrue(wire(custom, request("high", true)).contains("\"reasoning_effort\":\"high\""));
+
+        AgentProperties.ModelConfig hy = config("https://gateway.example.com/v1");
+        hy.setProvider("hunyuan");
+        assertTrue(new LangChain4jChatProvider(hy).getReasoningEfforts().isEmpty());
+        assertFalse(wire(hy, request("high", true)).contains("reasoning_effort"));
     }
 
     @Test
@@ -183,5 +208,38 @@ class LangChain4jThinkingParamsTest {
         String json = wire(cfg, request("high", false));
         assertFalse(json.contains("reasoning_effort"));
         assertFalse(json.contains("enable_thinking"));
+    }
+
+    @Test
+    @DisplayName("配置绑定: yml 写小写 deepseek 能绑定到 ThinkingDialect 枚举")
+    void bindsEnumFromConfig() {
+        var source = new MapConfigurationPropertySource(Map.of("thinking-dialect", "deepseek"));
+        ThinkingDialect bound = new Binder(source)
+                .bind("thinking-dialect", ThinkingDialect.class).get();
+        assertEquals(ThinkingDialect.DEEPSEEK, bound);
+        assertEquals(ThinkingDialect.DEEPSEEK, ThinkingDialect.fromCode("DeepSeek"));
+        assertEquals(null, ThinkingDialect.fromCode("auto"));
+    }
+
+    @Test
+    @DisplayName("网关返回 reasoning 字段时归一化为 reasoning_content, 已有 reasoning_content 不覆盖")
+    void normalizeGatewayReasoningField() {
+        // JSON 允许字段名与冒号之间有空格, 快速判断不能只认紧凑写法
+        String spaced = "{\"choices\":[{\"delta\":{\"reasoning\" : \"想一想\"}}]}";
+        assertTrue(LangChain4jHttp.normalizeReasoningAlias(spaced).contains("\"reasoning_content\":\"想一想\""));
+
+        String delta = "{\"choices\":[{\"delta\":{\"role\":\"assistant\",\"reasoning\":\"想一想\"}}]}";
+        String normalized = LangChain4jHttp.normalizeReasoningAlias(delta);
+        assertTrue(normalized.contains("\"reasoning_content\":\"想一想\""));
+        assertFalse(normalized.contains("\"reasoning\":\"想一想\""));
+
+        String message = "{\"choices\":[{\"message\":{\"reasoning\":\"想\",\"content\":\"4\"}}]}";
+        assertTrue(LangChain4jHttp.normalizeReasoningAlias(message).contains("\"reasoning_content\":\"想\""));
+
+        String official = "{\"choices\":[{\"delta\":{\"reasoning_content\":\"已有\"}}]}";
+        assertEquals(official, LangChain4jHttp.normalizeReasoningAlias(official));
+
+        String plain = "{\"choices\":[{\"delta\":{\"content\":\"4\"}}]}";
+        assertEquals(plain, LangChain4jHttp.normalizeReasoningAlias(plain));
     }
 }

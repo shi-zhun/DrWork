@@ -95,6 +95,15 @@ public class UserModelConfigEntity implements OwnedEntity {
     @Column(name = "thinking_efforts", length = 128)
     private String thinkingEfforts;
 
+    /**
+     * 思考方言(可选): dashscope/openai/deepseek/moonshot/ark/zhipu/minimax/hunyuan/none。
+     * <p>中转/聚合网关的 base-url 不在内置识别名单时由用户显式指定; 空 = 按 base-url 自动识别。
+     */
+    @Schema(description = "思考方言(空=按 base-url 自动识别)", example = "deepseek")
+    @Column(name = "thinking_dialect", length = 32)
+    @jakarta.persistence.Convert(converter = com.dcdr.agent.model.langchain4j.ThinkingDialectConverter.class)
+    private com.dcdr.agent.model.langchain4j.ThinkingDialect thinkingDialect;
+
     @Schema(description = "是否启用 (禁用则路由时不可用)", defaultValue = "true")
     @Column(nullable = false)
     private boolean enabled = true;

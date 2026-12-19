@@ -92,7 +92,7 @@ class SubagentServiceTest {
     @DisplayName("token 累加进父任务计数器, 并以 SUBAGENT 来源落库(父会话 ID)")
     void tokenCountsIntoParentBudget() {
         ChatModelProvider provider = mock(ChatModelProvider.class);
-        when(provider.getName()).thenReturn("mock-model");
+        when(provider.getKey()).thenReturn("mock-model");
         when(provider.stream(any(), anyList(), anyBoolean()))
                 .thenReturn(Flux.just(ChatChunk.usage(10, 5, 15), ChatChunk.chunk("日志已统一。")));
         CostTracker costTracker = mock(CostTracker.class);
@@ -115,7 +115,7 @@ class SubagentServiceTest {
     @DisplayName("两轮工具循环: 结果回灌、改动清单与统计都对, token 跨轮累加")
     void toolRoundsAreExecutedAndReported() {
         ChatModelProvider provider = mock(ChatModelProvider.class);
-        when(provider.getName()).thenReturn("mock-model");
+        when(provider.getKey()).thenReturn("mock-model");
         when(provider.stream(any(), anyList(), anyBoolean())).thenReturn(
                 Flux.just(ChatChunk.usage(10, 10, 20),
                         ChatChunk.toolCall("c1", "workspace_edit", "{\"path\":\"src/A.java\"}")),
@@ -140,7 +140,7 @@ class SubagentServiceTest {
     @DisplayName("白名单外的工具被拒绝且不执行(越权不等于'没注入就完了')")
     void outsideWhitelistIsRejected() {
         ChatModelProvider provider = mock(ChatModelProvider.class);
-        when(provider.getName()).thenReturn("mock-model");
+        when(provider.getKey()).thenReturn("mock-model");
         when(provider.stream(any(), anyList(), anyBoolean())).thenReturn(
                 Flux.just(ChatChunk.usage(10, 10, 20),
                         ChatChunk.toolCall("c1", "workspace_delete", "{\"path\":\"src/A.java\"}")),
@@ -159,7 +159,7 @@ class SubagentServiceTest {
     @DisplayName("取消传播: 工具执行中途被取消, 下一轮模型调用不再发起, 报告写「已终止」")
     void cancelStopsNextRound() {
         ChatModelProvider provider = mock(ChatModelProvider.class);
-        when(provider.getName()).thenReturn("mock-model");
+        when(provider.getKey()).thenReturn("mock-model");
         when(provider.stream(any(), anyList(), anyBoolean())).thenReturn(
                 Flux.just(ChatChunk.usage(10, 10, 20),
                         ChatChunk.toolCall("c1", "workspace_read", "{\"path\":\"src/A.java\"}")),

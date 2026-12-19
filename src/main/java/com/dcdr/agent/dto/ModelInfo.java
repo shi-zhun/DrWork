@@ -14,8 +14,11 @@ import java.util.List;
 @Schema(description = "模型信息")
 public class ModelInfo {
 
-    /** 模型唯一标识 */
-    @Schema(description = "模型唯一标识", example = "deepseek-chat")
+    /** 逻辑主键: 内置=上游 model id; 自定义模型=custom:<uuid>。前端选值与所有落库关联都用它 */
+    @Schema(description = "逻辑主键(内置=上游 model id; 自定义=custom:<uuid>)", example = "deepseek-v4.1-flash")
+    private String key;
+    /** 展示名(只展示, 不参与逻辑关联) */
+    @Schema(description = "展示名(仅展示)", example = "deepseek-chat-flash-1214")
     private String name;
     /** 模型类型 */
     @Schema(description = "模型类型", allowableValues = {"CHAT", "IMAGE", "VIDEO", "AUDIO"}, example = "CHAT")

@@ -7,7 +7,7 @@
           <span v-if="currentIcon" class="cm-ico trigger-ico" aria-hidden="true" v-html="currentIcon" />
         </template>
         <el-option-group label="内置模型">
-          <el-option v-for="m in builtinModels" :key="m.name" :label="m.label" :value="m.name">
+          <el-option v-for="m in builtinModels" :key="m.key" :label="m.label" :value="m.key">
             <span class="cm-opt">
               <span v-if="iconOf(m)" class="cm-ico" aria-hidden="true" v-html="iconOf(m)" />
               <span class="cm-label">{{ m.label }}</span>
@@ -16,7 +16,7 @@
           </el-option>
         </el-option-group>
         <el-option-group v-if="customModels.length" label="我的自定义模型">
-          <el-option v-for="m in customModels" :key="m.name" :label="m.label" :value="m.name">
+          <el-option v-for="m in customModels" :key="m.key" :label="m.label" :value="m.key">
             <span class="cm-opt">
               <span v-if="iconOf(m)" class="cm-ico" aria-hidden="true" v-html="iconOf(m)" />
               <span class="cm-label">{{ m.label }}</span>
@@ -104,14 +104,14 @@ const CUSTOM_NEW = '__custom_new__'
 
 // 与对话模型下拉同构：内置/自定义分组 + 品牌图标 + 一行说明
 const modelIcons = useModelIcons()
-const isCustom = (m) => typeof m.name === 'string' && m.name.startsWith('custom:')
+const isCustom = (m) => typeof m.key === 'string' && m.key.startsWith('custom:')
 const builtinModels = computed(() => (props.imageModels || []).filter((m) => !isCustom(m)))
 const customModels = computed(() => (props.imageModels || []).filter(isCustom))
-const iconOf = (m) => modelIcons.value[resolveModelBrand(m?.name, props.imageModels)] || ''
+const iconOf = (m) => modelIcons.value[resolveModelBrand(m?.key, props.imageModels)] || ''
 const descOf = (m) => creativeModelDesc(m)
 /** 收起状态的触发区也带图标：与下拉项一致，一眼看出当前选的是哪家模型 */
 const currentIcon = computed(() => {
-  const hit = (props.imageModels || []).find((m) => m.name === props.selectedImageModel)
+  const hit = (props.imageModels || []).find((m) => m.key === props.selectedImageModel)
   return hit ? iconOf(hit) : ''
 })
 

@@ -140,7 +140,7 @@ public class QueryRewriteService {
             if (resp == null) return original;
             // 改写同样是真实开销, 记进成本报表(按来源单列, 才能评估这笔钱值不值)
             costTracker.record(userId, sessionId, null, CostSource.RAG_REWRITE,
-                    provider.getName(), resp.getTokenUsage());
+                    provider.getKey(), resp.getTokenUsage());
             String rewritten = firstLine(resp.getContent());
             if (rewritten.isEmpty() || rewritten.equals(original)) return original;
             // 跑偏兜底: 模型有时会把整段历史复述一遍, 超长的一律不用

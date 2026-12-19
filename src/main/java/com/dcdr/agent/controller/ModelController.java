@@ -3,6 +3,8 @@ package com.dcdr.agent.controller;
 import com.dcdr.agent.auth.SecurityContext;
 import com.dcdr.agent.common.Result;
 import com.dcdr.agent.dto.ModelInfo;
+import com.dcdr.agent.dto.OptionDTO;
+import com.dcdr.agent.model.langchain4j.ThinkingDialect;
 import com.dcdr.agent.model.registry.ModelRegistry;
 import com.dcdr.agent.service.UserModelService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -43,5 +45,16 @@ public class ModelController {
             list.addAll(userModelService.listModels(userId));
         }
         return Result.success(list);
+    }
+
+    @Operation(summary = "思考方言选项", description = "思考方言枚举的唯一真值源: value 为配置/接口取值, label 为界面文案")
+    @GetMapping("/thinking-dialects")
+    public Result<List<OptionDTO>> thinkingDialects() {
+        List<OptionDTO> options = new ArrayList<>();
+        options.add(new OptionDTO(ThinkingDialect.CONFIG_AUTO, "自动（按 Base URL 识别）"));
+        for (ThinkingDialect d : ThinkingDialect.values()) {
+            options.add(new OptionDTO(d.getCode(), d.getLabel()));
+        }
+        return Result.success(options);
     }
 }

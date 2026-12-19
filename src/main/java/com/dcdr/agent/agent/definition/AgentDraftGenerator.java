@@ -160,14 +160,14 @@ public class AgentDraftGenerator {
             req.setResponseFormat("json_object");
 
             ChatResponse resp = provider.invoke(req, List.of(Message.system(SYSTEM_PROMPT)));
-            costTracker.record(userId, null, null, CostSource.AGENT_GENERATE, provider.getName(),
+            costTracker.record(userId, null, null, CostSource.AGENT_GENERATE, provider.getKey(),
                     resp == null ? null : resp.getTokenUsage());
 
             AgentDtos.AgentDraft draft = parseDraft(resp == null ? null : resp.getContent(),
                     new ArrayList<>(tools.keySet()));
-            draft.setGeneratedBy(provider.getName());
+            draft.setGeneratedBy(provider.getKey());
             log.info("专家生成完成: user={}, model={}, name={}, tools={}",
-                    userId, provider.getName(), draft.getName(), draft.getTools());
+                    userId, provider.getKey(), draft.getName(), draft.getTools());
             return draft;
         } catch (BusinessException e) {
             throw e;

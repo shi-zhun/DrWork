@@ -44,15 +44,17 @@ public class QwenAudioProvider implements AudioModelProvider {
 
     private final String baseUrl;
     private final String apiKey;
+    private final String key;
     private final String name;
     private final String model;
 
-    public QwenAudioProvider(String baseUrl, String apiKey, String name, String model) {
+    public QwenAudioProvider(String baseUrl, String apiKey, String key, String name, String model) {
         this.baseUrl = (baseUrl == null || baseUrl.isBlank()) ? "https://dashscope.aliyuncs.com" : baseUrl;
         this.apiKey = apiKey;
         if (model == null || model.isBlank()) {
             throw new IllegalArgumentException("语音合成模型未配置: " + name + " 需在 agent.models.audio 指定 model");
         }
+        this.key = key;
         this.name = name;
         this.model = model;
     }
@@ -73,6 +75,11 @@ public class QwenAudioProvider implements AudioModelProvider {
             ws += "api-ws/v1/inference/";
         }
         return ws;
+    }
+
+    @Override
+    public String getKey() {
+        return key;
     }
 
     @Override

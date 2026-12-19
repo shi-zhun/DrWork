@@ -5,23 +5,23 @@ import { resolveModelBrand } from './modelLogo.js'
 /**
  * 消息 → 厂商图标的判定规则。
  * <p>
- * 后端落库的是模型配置 name，自定义模型是 custom:&lt;uuid&gt;，只能靠配置里的
- * provider / model 字段认厂商；清单没加载到、模型被删时还得退化成扫 name 本身。
+ * 后端落库的是模型逻辑主键 key（内置=上游 model id，自定义是 custom:&lt;uuid&gt;），只能靠配置里的
+ * provider / model 字段认厂商；清单没加载到、模型被删时还得退化成扫标识本身。
  */
 
 const MODELS = [
-  { name: 'deepseek-chat', provider: 'deepseek', model: 'deepseek-v4-flash', label: 'DeepSeek' },
-  { name: 'qwen-chat', provider: 'qwen', model: 'qwen3.8-flash', label: '通义千问' },
-  { name: 'zhipu-chat', provider: 'zhipu', model: 'glm-4-plus', label: '智谱 GLM' },
-  { name: 'openai-chat', provider: 'openai', model: 'gpt-4o', label: 'GPT-4o' },
-  { name: 'ollama-chat', provider: 'ollama', model: 'qwen3:8b', label: '本地 Ollama' },
-  { name: 'hunyuan-chat', provider: 'hunyuan', model: 'hy4', label: '腾讯混元' },
-  { name: 'minimax-chat', provider: 'minimax', model: 'MiniMax-M3.1-Flash', label: 'MiniMax' },
-  { name: 'doubao-chat', provider: 'bytedance', model: 'doubao-seed-evolving', label: '豆包' },
-  { name: 'ernie-chat', provider: 'qianfan', model: 'ernie-5.1', label: '文心一言' },
-  { name: 'kling-video', provider: 'kuaishou', model: 'kling-v1', label: '可灵' },
-  { name: 'mimo-chat', provider: 'xiaomi', model: 'MiMo-V2-Flash', label: '小米 MiMo' },
-  { name: 'wan-video', provider: 'wan', model: 'wan2.7-t2v-2026-06-12', label: '通义万相' }
+  { key: 'deepseek-chat', provider: 'deepseek', model: 'deepseek-v4-flash', label: 'DeepSeek' },
+  { key: 'qwen-chat', provider: 'qwen', model: 'qwen3.8-flash', label: '通义千问' },
+  { key: 'zhipu-chat', provider: 'zhipu', model: 'glm-4-plus', label: '智谱 GLM' },
+  { key: 'openai-chat', provider: 'openai', model: 'gpt-4o', label: 'GPT-4o' },
+  { key: 'ollama-chat', provider: 'ollama', model: 'qwen3:8b', label: '本地 Ollama' },
+  { key: 'hunyuan-chat', provider: 'hunyuan', model: 'hy4', label: '腾讯混元' },
+  { key: 'minimax-chat', provider: 'minimax', model: 'MiniMax-M3.1-Flash', label: 'MiniMax' },
+  { key: 'doubao-chat', provider: 'bytedance', model: 'doubao-seed-evolving', label: '豆包' },
+  { key: 'ernie-chat', provider: 'qianfan', model: 'ernie-5.1', label: '文心一言' },
+  { key: 'kling-video', provider: 'kuaishou', model: 'kling-v1', label: '可灵' },
+  { key: 'mimo-chat', provider: 'xiaomi', model: 'MiMo-V2-Flash', label: '小米 MiMo' },
+  { key: 'wan-video', provider: 'wan', model: 'wan2.7-t2v-2026-06-12', label: '通义万相' }
 ]
 
 test('内置模型按 provider 判定', () => {
@@ -51,17 +51,17 @@ test('小米 MiMo: provider=xiaomi 与型号关键词都归到 mimo', () => {
 
 test('自定义模型靠真实模型名判定', () => {
   const custom = [
-    { name: 'custom:1a2b3c4d', provider: 'openai-compatible', model: 'deepseek-ai/DeepSeek-V3' },
-    { name: 'custom:9f8e7d6c', provider: 'openai-compatible', model: 'Qwen/Qwen3-235B' },
-    { name: 'custom:aaaa1111', provider: 'openai-compatible', model: 'glm-4.6' },
-    { name: 'custom:bbbb2222', provider: 'openai-compatible', model: 'gpt-4o-mini' },
-    { name: 'custom:cccc3333', provider: 'openai-compatible', model: 'claude-sonnet-4' },
-    { name: 'custom:dddd4444', provider: 'openai-compatible', model: 'kimi-k2' },
-    { name: 'custom:11112222', provider: 'openai-compatible', model: 'hy3-x' },
-    { name: 'custom:33334444', provider: 'openai-compatible', model: 'MiniMax-M2.7' },
-    { name: 'custom:55556666', provider: 'openai-compatible', model: 'doubao-seed-1.8' },
-    { name: 'custom:77778888', provider: 'openai-compatible', model: 'ernie-5.1' },
-    { name: 'custom:88889999', provider: 'openai-compatible', model: 'MiMo-V2-Flash' }
+    { key: 'custom:1a2b3c4d', provider: 'openai-compatible', model: 'deepseek-ai/DeepSeek-V3' },
+    { key: 'custom:9f8e7d6c', provider: 'openai-compatible', model: 'Qwen/Qwen3-235B' },
+    { key: 'custom:aaaa1111', provider: 'openai-compatible', model: 'glm-4.6' },
+    { key: 'custom:bbbb2222', provider: 'openai-compatible', model: 'gpt-4o-mini' },
+    { key: 'custom:cccc3333', provider: 'openai-compatible', model: 'claude-sonnet-4' },
+    { key: 'custom:dddd4444', provider: 'openai-compatible', model: 'kimi-k2' },
+    { key: 'custom:11112222', provider: 'openai-compatible', model: 'hy3-x' },
+    { key: 'custom:33334444', provider: 'openai-compatible', model: 'MiniMax-M2.7' },
+    { key: 'custom:55556666', provider: 'openai-compatible', model: 'doubao-seed-1.8' },
+    { key: 'custom:77778888', provider: 'openai-compatible', model: 'ernie-5.1' },
+    { key: 'custom:88889999', provider: 'openai-compatible', model: 'MiMo-V2-Flash' }
   ]
   assert.equal(resolveModelBrand('custom:1a2b3c4d', custom), 'deepseek')
   assert.equal(resolveModelBrand('custom:9f8e7d6c', custom), 'qwen')
@@ -78,7 +78,7 @@ test('自定义模型靠真实模型名判定', () => {
 })
 
 test('openai-compatible 本身不算厂商线索', () => {
-  const custom = [{ name: 'custom:eeee5555', provider: 'openai-compatible', model: 'my-finetune-v2' }]
+  const custom = [{ key: 'custom:eeee5555', provider: 'openai-compatible', model: 'my-finetune-v2' }]
   assert.equal(resolveModelBrand('custom:eeee5555', custom), '')
 })
 
@@ -94,5 +94,5 @@ test('认不出 / 空值 → 空字符串（调用方回退平台 logo）', () =
 })
 
 test('provider 大小写不敏感', () => {
-  assert.equal(resolveModelBrand('x', [{ name: 'x', provider: 'DeepSeek' }]), 'deepseek')
+  assert.equal(resolveModelBrand('x', [{ key: 'x', provider: 'DeepSeek' }]), 'deepseek')
 })

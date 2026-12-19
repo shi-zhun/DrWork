@@ -49,6 +49,9 @@ public class CircuitBreakerChatProvider implements ChatModelProvider {
     }
 
     @Override
+    public String getKey() { return delegate.getKey(); }
+
+    @Override
     public String getName() { return delegate.getName(); }
 
     @Override
@@ -88,15 +91,15 @@ public class CircuitBreakerChatProvider implements ChatModelProvider {
 
     @Override
     public ChatResponse invoke(ChatRequest request, List<Message> history) {
-        circuitBreaker.check(delegate.getName());
+        circuitBreaker.check(delegate.getKey());
         long start = System.nanoTime();
         try {
             ChatResponse resp = delegate.invoke(request, history);
-            circuitBreaker.recordSuccess(delegate.getName());
+            circuitBreaker.recordSuccess(delegate.getKey());
             record(true, start);
             return resp;
         } catch (RuntimeException e) {
-            circuitBreaker.recordFailure(delegate.getName());
+            circuitBreaker.recordFailure(delegate.getKey());
             record(false, start);
             throw e;
         }
@@ -115,24 +118,24 @@ public class CircuitBreakerChatProvider implements ChatModelProvider {
     private Flux<ChatChunk> wrap(Flux<ChatChunk> source) {
         return Flux.defer(() -> {
             // defer 内 check: 订阅时刻校验熔断状态 (非构造时刻)
-            circuitBreaker.check(delegate.getName());
+            circuitBreaker.check(delegate.getKey());
             AtomicBoolean failed = new AtomicBoolean(false);
             AtomicLong start = new AtomicLong(System.nanoTime());
             return source
                     .doOnNext(chunk -> {
                         // provider 把上游错误包装为 error 块 (type=error), 而非 Flux error 信号
                         if ("error".equals(chunk.getType()) && failed.compareAndSet(false, true)) {
-                            circuitBreaker.recordFailure(delegate.getName());
+                            circuitBreaker.recordFailure(delegate.getKey());
                             record(false, start.get());
                         }
                     })
                     .doOnError(e -> {
-                        circuitBreaker.recordFailure(delegate.getName());
+                        circuitBreaker.recordFailure(delegate.getKey());
                         record(false, start.get());
                     })
                     .doOnComplete(() -> {
                         if (!failed.get()) {
-                            circuitBreaker.recordSuccess(delegate.getName());
+                            circuitBreaker.recordSuccess(delegate.getKey());
                             record(true, start.get());
                         }
                     });
@@ -141,7 +144,7 @@ public class CircuitBreakerChatProvider implements ChatModelProvider {
 
     private void record(boolean success, long startNanos) {
         if (metrics == null) return;
-        String provider = delegate.getName();
+        String provider = delegate.getKey();
         if (success) metrics.recordCall(provider);
         else metrics.recordError(provider);
         metrics.recordLatency(provider, Duration.ofNanos(System.nanoTime() - startNanos));

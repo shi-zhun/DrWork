@@ -390,7 +390,7 @@ public class ToolResultCompressor {
             // 摘要调用同样是真实 LLM 开销, 计入用量 —— 否则 F-39/F-44 的成本报表会出现"看不见的费用"
             if (response.getTokenUsage() != null) {
                 costTracker.record(ToolResultContextHolder.userId(), ToolResultContextHolder.sessionId(),
-                        null, CostSource.SUMMARY, provider.getName(), response.getTokenUsage());
+                        null, CostSource.SUMMARY, provider.getKey(), response.getTokenUsage());
             }
             return "[工具结果摘要(原文 " + text.length() + " 字符)]\n" + response.getContent().trim();
         } catch (Exception e) {

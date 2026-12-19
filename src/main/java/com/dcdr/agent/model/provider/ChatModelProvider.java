@@ -18,7 +18,14 @@ import java.util.List;
  */
 public interface ChatModelProvider {
 
-    /** 提供者唯一标识, 如 "openai-chat" */
+    /**
+     * 逻辑主键: 内置模型=上游 model id(内置只收官方端点, 同名即同一模型);
+     * 用户自定义模型=custom:&lt;uuid&gt;(同名 model 可在不同 base-url/Key 下重复)。
+     * 注册表、路由、会话/消息落库一律用本值, 不用展示名。
+     */
+    String getKey();
+
+    /** 展示名(只用于界面/日志展示, 不参与逻辑关联) */
     String getName();
 
     /** 模型类型 */

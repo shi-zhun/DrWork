@@ -86,14 +86,14 @@ const BY_KEYWORD = [
 ]
 
 /**
- * @param {string} name  消息里的模型标识（模型配置 name）
+ * @param {string} name  消息里的模型标识（模型配置逻辑主键 key）
  * @param {Array}  models 全局模型列表（/api/models 返回，可为空/未加载）
  * @returns {string} 品牌 key；认不出时返回 ''（调用方回退到平台 logo）
  */
 export function resolveModelBrand(name, models) {
   if (!name) return ''
   const list = Array.isArray(models) ? models : []
-  const cfg = list.find((m) => m && m.name === name)
+  const cfg = list.find((m) => m && m.key === name)
 
   const provider = cfg ? String(cfg.provider || '').toLowerCase() : ''
   if (BY_PROVIDER[provider]) return BY_PROVIDER[provider]

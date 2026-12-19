@@ -32,6 +32,7 @@ public class OpenAiAudioProvider implements AudioModelProvider {
 
     private final WebClient webClient;
     private final ObjectMapper mapper = new ObjectMapper();
+    private final String key;
     private final String name;
     /** STT 模型名(来自 agent.models.audio[].model) */
     private final String model;
@@ -39,18 +40,20 @@ public class OpenAiAudioProvider implements AudioModelProvider {
     private final String ttsModel;
     private final boolean demo;
 
-    public OpenAiAudioProvider(String baseUrl, String apiKey, String name, String model, String ttsModel) {
+    public OpenAiAudioProvider(String baseUrl, String apiKey, String key, String name, String model, String ttsModel) {
         this.webClient = com.dcdr.agent.common.util.WebClientFactory.build(baseUrl, null,
                 java.util.Map.of("Authorization", "Bearer " + apiKey));
         if (model == null || model.isBlank()) {
             throw new IllegalArgumentException("语音模型未配置: " + name + " 需在 agent.models.audio 指定 model");
         }
+        this.key = key;
         this.name = name;
         this.model = model;
         this.ttsModel = (ttsModel == null || ttsModel.isBlank()) ? model : ttsModel;
         this.demo = apiKey == null || apiKey.isBlank() || apiKey.contains("demo");
     }
 
+    @Override public String getKey() { return key; }
     @Override public String getName() { return name; }
     @Override public ModelType getType() { return ModelType.AUDIO; }
     @Override public String getLabel() { return model; }

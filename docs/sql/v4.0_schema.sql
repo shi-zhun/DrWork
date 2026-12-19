@@ -158,6 +158,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_messages_session_seq ON messages(session_id
 -- =============================================================================
 ALTER TABLE user_model_configs ADD COLUMN IF NOT EXISTS thinking_efforts VARCHAR(128);
 COMMENT ON COLUMN user_model_configs.thinking_efforts IS '思考档位声明: NULL=按端点自动, none=不支持, 其余为逗号分隔档位名';
+-- 思考方言: 中转/聚合网关域名不在内置识别名单时由用户显式选择(如 deepseek); NULL=按 base-url 自动识别
+ALTER TABLE user_model_configs ADD COLUMN IF NOT EXISTS thinking_dialect VARCHAR(32);
+COMMENT ON COLUMN user_model_configs.thinking_dialect IS '思考方言: NULL=按 base-url 自动识别; deepseek/dashscope/openai/moonshot/ark/zhipu/minimax/hunyuan/none';
 
 -- =============================================================================
 -- 用户自定义模型类型 (V4.0)
@@ -237,4 +240,175 @@ CREATE TABLE IF NOT EXISTS access_token_revocations (
 );
 COMMENT ON TABLE access_token_revocations IS
     'Access Token 作废边界(按用户): 此刻之前签发的 Access Token 一律失效; 落库防重启复活';
+
+-- =============================================================================
+-- 模型逻辑主键迁移: 展示名 name -> 上游 model id (V4.0, 2026-12)
+--   背景: 内置模型的 name 只做展示, 逻辑关联统一改用 model(内置只收官方端点, 同类型下同名即同一模型)。
+--   本脚本把存量数据里按旧 name 保存的模型标识批量改成新的 model 主键; 自定义模型是 custom:<uuid>, 不在迁移范围。
+--   可重复执行: 每条 UPDATE 都带旧值条件, 已迁移的行不会被二次改动。
+--   映射以本仓库 agent-models.yml 为准; 若部署方改过 model 值, 需按自己的配置调整下面映射。
+-- =============================================================================
+
+-- 对话模型
+UPDATE sessions SET model = 'glm-5.3' WHERE model = 'zhipu-chat';
+UPDATE sessions SET model = 'glm-5.3-flash' WHERE model = 'zhipu-flash-chat';
+UPDATE sessions SET model = 'glm-5v-turbo' WHERE model = 'zhipu-vision-chat';
+UPDATE sessions SET model = 'qwen3.8-flash' WHERE model = 'qwen-chat';
+UPDATE sessions SET model = 'qwen4-max' WHERE model = 'qwen-max-chat';
+UPDATE sessions SET model = 'DeepSeek-V4.1-Flash' WHERE model = 'deepseek-chat';
+UPDATE sessions SET model = 'deepseek-v4-pro' WHERE model = 'deepseek-pro-chat';
+UPDATE sessions SET model = 'kimi-k3' WHERE model = 'kimi-chat';
+UPDATE sessions SET model = 'doubao-seed-evolving' WHERE model = 'doubao-chat';
+UPDATE sessions SET model = 'ernie-5.1' WHERE model = 'ernie-chat';
+UPDATE sessions SET model = 'hy4' WHERE model = 'hunyuan-chat';
+UPDATE sessions SET model = 'hy4-flash' WHERE model = 'hunyuan-lite-chat';
+UPDATE sessions SET model = 'MiniMax-M3.1-Flash' WHERE model = 'minimax-chat';
+UPDATE sessions SET model = 'MiniMax-M2.7' WHERE model = 'minimax-lite-chat';
+UPDATE sessions SET model = 'qwen3:8b' WHERE model = 'ollama-chat';
+-- 创作模型
+UPDATE sessions SET model = 'qwen-image-2.0-pro-2026-06-22' WHERE model = 'qwen-image';
+UPDATE sessions SET model = 'cogview-3' WHERE model = 'zhipu-image';
+UPDATE sessions SET model = 'kling-v1' WHERE model = 'kling-video';
+UPDATE sessions SET model = 'wan2.7-t2v-2026-06-12' WHERE model = 'wan-video';
+UPDATE sessions SET model = 'sambert-zhide-v1' WHERE model = 'qwen-audio';
+
+UPDATE messages SET model = 'glm-5.3' WHERE model = 'zhipu-chat';
+UPDATE messages SET model = 'glm-5.3-flash' WHERE model = 'zhipu-flash-chat';
+UPDATE messages SET model = 'glm-5v-turbo' WHERE model = 'zhipu-vision-chat';
+UPDATE messages SET model = 'qwen3.8-flash' WHERE model = 'qwen-chat';
+UPDATE messages SET model = 'qwen4-max' WHERE model = 'qwen-max-chat';
+UPDATE messages SET model = 'DeepSeek-V4.1-Flash' WHERE model = 'deepseek-chat';
+UPDATE messages SET model = 'deepseek-v4-pro' WHERE model = 'deepseek-pro-chat';
+UPDATE messages SET model = 'kimi-k3' WHERE model = 'kimi-chat';
+UPDATE messages SET model = 'doubao-seed-evolving' WHERE model = 'doubao-chat';
+UPDATE messages SET model = 'ernie-5.1' WHERE model = 'ernie-chat';
+UPDATE messages SET model = 'hy4' WHERE model = 'hunyuan-chat';
+UPDATE messages SET model = 'hy4-flash' WHERE model = 'hunyuan-lite-chat';
+UPDATE messages SET model = 'MiniMax-M3.1-Flash' WHERE model = 'minimax-chat';
+UPDATE messages SET model = 'MiniMax-M2.7' WHERE model = 'minimax-lite-chat';
+UPDATE messages SET model = 'qwen3:8b' WHERE model = 'ollama-chat';
+
+UPDATE messages SET vision_model = 'glm-5.3' WHERE vision_model = 'zhipu-chat';
+UPDATE messages SET vision_model = 'glm-5.3-flash' WHERE vision_model = 'zhipu-flash-chat';
+UPDATE messages SET vision_model = 'glm-5v-turbo' WHERE vision_model = 'zhipu-vision-chat';
+UPDATE messages SET vision_model = 'qwen3.8-flash' WHERE vision_model = 'qwen-chat';
+UPDATE messages SET vision_model = 'qwen4-max' WHERE vision_model = 'qwen-max-chat';
+UPDATE messages SET vision_model = 'DeepSeek-V4.1-Flash' WHERE vision_model IN ('deepseek-chat', 'deepseek-chat-flash-1214');
+UPDATE messages SET vision_model = 'deepseek-v4-pro' WHERE vision_model = 'deepseek-pro-chat';
+UPDATE messages SET vision_model = 'kimi-k3' WHERE vision_model = 'kimi-chat';
+UPDATE messages SET vision_model = 'doubao-seed-evolving' WHERE vision_model = 'doubao-chat';
+UPDATE messages SET vision_model = 'ernie-5.1' WHERE vision_model = 'ernie-chat';
+UPDATE messages SET vision_model = 'hy4' WHERE vision_model = 'hunyuan-chat';
+UPDATE messages SET vision_model = 'hy4-flash' WHERE vision_model = 'hunyuan-lite-chat';
+UPDATE messages SET vision_model = 'MiniMax-M3.1-Flash' WHERE vision_model = 'minimax-chat';
+UPDATE messages SET vision_model = 'MiniMax-M2.7' WHERE vision_model = 'minimax-lite-chat';
+UPDATE messages SET vision_model = 'qwen3:8b' WHERE vision_model = 'ollama-chat';
+
+UPDATE agent_definitions SET model = 'glm-5.3' WHERE model = 'zhipu-chat';
+UPDATE agent_definitions SET model = 'glm-5.3-flash' WHERE model = 'zhipu-flash-chat';
+UPDATE agent_definitions SET model = 'glm-5v-turbo' WHERE model = 'zhipu-vision-chat';
+UPDATE agent_definitions SET model = 'qwen3.8-flash' WHERE model = 'qwen-chat';
+UPDATE agent_definitions SET model = 'qwen4-max' WHERE model = 'qwen-max-chat';
+UPDATE agent_definitions SET model = 'DeepSeek-V4.1-Flash' WHERE model = 'deepseek-chat';
+UPDATE agent_definitions SET model = 'deepseek-v4-pro' WHERE model = 'deepseek-pro-chat';
+UPDATE agent_definitions SET model = 'kimi-k3' WHERE model = 'kimi-chat';
+UPDATE agent_definitions SET model = 'doubao-seed-evolving' WHERE model = 'doubao-chat';
+UPDATE agent_definitions SET model = 'ernie-5.1' WHERE model = 'ernie-chat';
+UPDATE agent_definitions SET model = 'hy4' WHERE model = 'hunyuan-chat';
+UPDATE agent_definitions SET model = 'hy4-flash' WHERE model = 'hunyuan-lite-chat';
+UPDATE agent_definitions SET model = 'MiniMax-M3.1-Flash' WHERE model = 'minimax-chat';
+UPDATE agent_definitions SET model = 'MiniMax-M2.7' WHERE model = 'minimax-lite-chat';
+UPDATE agent_definitions SET model = 'qwen3:8b' WHERE model = 'ollama-chat';
+
+UPDATE agent_definition_versions SET model = 'glm-5.3' WHERE model = 'zhipu-chat';
+UPDATE agent_definition_versions SET model = 'glm-5.3-flash' WHERE model = 'zhipu-flash-chat';
+UPDATE agent_definition_versions SET model = 'glm-5v-turbo' WHERE model = 'zhipu-vision-chat';
+UPDATE agent_definition_versions SET model = 'qwen3.8-flash' WHERE model = 'qwen-chat';
+UPDATE agent_definition_versions SET model = 'qwen4-max' WHERE model = 'qwen-max-chat';
+UPDATE agent_definition_versions SET model = 'DeepSeek-V4.1-Flash' WHERE model = 'deepseek-chat';
+UPDATE agent_definition_versions SET model = 'deepseek-v4-pro' WHERE model = 'deepseek-pro-chat';
+UPDATE agent_definition_versions SET model = 'kimi-k3' WHERE model = 'kimi-chat';
+UPDATE agent_definition_versions SET model = 'doubao-seed-evolving' WHERE model = 'doubao-chat';
+UPDATE agent_definition_versions SET model = 'ernie-5.1' WHERE model = 'ernie-chat';
+UPDATE agent_definition_versions SET model = 'hy4' WHERE model = 'hunyuan-chat';
+UPDATE agent_definition_versions SET model = 'hy4-flash' WHERE model = 'hunyuan-lite-chat';
+UPDATE agent_definition_versions SET model = 'MiniMax-M3.1-Flash' WHERE model = 'minimax-chat';
+UPDATE agent_definition_versions SET model = 'MiniMax-M2.7' WHERE model = 'minimax-lite-chat';
+UPDATE agent_definition_versions SET model = 'qwen3:8b' WHERE model = 'ollama-chat';
+
+UPDATE scheduled_tasks SET model = 'glm-5.3' WHERE model = 'zhipu-chat';
+UPDATE scheduled_tasks SET model = 'glm-5.3-flash' WHERE model = 'zhipu-flash-chat';
+UPDATE scheduled_tasks SET model = 'glm-5v-turbo' WHERE model = 'zhipu-vision-chat';
+UPDATE scheduled_tasks SET model = 'qwen3.8-flash' WHERE model = 'qwen-chat';
+UPDATE scheduled_tasks SET model = 'qwen4-max' WHERE model = 'qwen-max-chat';
+UPDATE scheduled_tasks SET model = 'DeepSeek-V4.1-Flash' WHERE model = 'deepseek-chat';
+UPDATE scheduled_tasks SET model = 'deepseek-v4-pro' WHERE model = 'deepseek-pro-chat';
+UPDATE scheduled_tasks SET model = 'kimi-k3' WHERE model = 'kimi-chat';
+UPDATE scheduled_tasks SET model = 'doubao-seed-evolving' WHERE model = 'doubao-chat';
+UPDATE scheduled_tasks SET model = 'ernie-5.1' WHERE model = 'ernie-chat';
+UPDATE scheduled_tasks SET model = 'hy4' WHERE model = 'hunyuan-chat';
+UPDATE scheduled_tasks SET model = 'hy4-flash' WHERE model = 'hunyuan-lite-chat';
+UPDATE scheduled_tasks SET model = 'MiniMax-M3.1-Flash' WHERE model = 'minimax-chat';
+UPDATE scheduled_tasks SET model = 'MiniMax-M2.7' WHERE model = 'minimax-lite-chat';
+UPDATE scheduled_tasks SET model = 'qwen3:8b' WHERE model = 'ollama-chat';
+
+UPDATE context_compactions SET model = 'glm-5.3' WHERE model = 'zhipu-chat';
+UPDATE context_compactions SET model = 'glm-5.3-flash' WHERE model = 'zhipu-flash-chat';
+UPDATE context_compactions SET model = 'glm-5v-turbo' WHERE model = 'zhipu-vision-chat';
+UPDATE context_compactions SET model = 'qwen3.8-flash' WHERE model = 'qwen-chat';
+UPDATE context_compactions SET model = 'qwen4-max' WHERE model = 'qwen-max-chat';
+UPDATE context_compactions SET model = 'DeepSeek-V4.1-Flash' WHERE model = 'deepseek-chat';
+UPDATE context_compactions SET model = 'deepseek-v4-pro' WHERE model = 'deepseek-pro-chat';
+UPDATE context_compactions SET model = 'kimi-k3' WHERE model = 'kimi-chat';
+UPDATE context_compactions SET model = 'doubao-seed-evolving' WHERE model = 'doubao-chat';
+UPDATE context_compactions SET model = 'ernie-5.1' WHERE model = 'ernie-chat';
+UPDATE context_compactions SET model = 'hy4' WHERE model = 'hunyuan-chat';
+UPDATE context_compactions SET model = 'hy4-flash' WHERE model = 'hunyuan-lite-chat';
+UPDATE context_compactions SET model = 'MiniMax-M3.1-Flash' WHERE model = 'minimax-chat';
+UPDATE context_compactions SET model = 'MiniMax-M2.7' WHERE model = 'minimax-lite-chat';
+UPDATE context_compactions SET model = 'qwen3:8b' WHERE model = 'ollama-chat';
+
+UPDATE message_feedback SET model = 'glm-5.3' WHERE model = 'zhipu-chat';
+UPDATE message_feedback SET model = 'glm-5.3-flash' WHERE model = 'zhipu-flash-chat';
+UPDATE message_feedback SET model = 'glm-5v-turbo' WHERE model = 'zhipu-vision-chat';
+UPDATE message_feedback SET model = 'qwen3.8-flash' WHERE model = 'qwen-chat';
+UPDATE message_feedback SET model = 'qwen4-max' WHERE model = 'qwen-max-chat';
+UPDATE message_feedback SET model = 'DeepSeek-V4.1-Flash' WHERE model = 'deepseek-chat';
+UPDATE message_feedback SET model = 'deepseek-v4-pro' WHERE model = 'deepseek-pro-chat';
+UPDATE message_feedback SET model = 'kimi-k3' WHERE model = 'kimi-chat';
+UPDATE message_feedback SET model = 'doubao-seed-evolving' WHERE model = 'doubao-chat';
+UPDATE message_feedback SET model = 'ernie-5.1' WHERE model = 'ernie-chat';
+UPDATE message_feedback SET model = 'hy4' WHERE model = 'hunyuan-chat';
+UPDATE message_feedback SET model = 'hy4-flash' WHERE model = 'hunyuan-lite-chat';
+UPDATE message_feedback SET model = 'MiniMax-M3.1-Flash' WHERE model = 'minimax-chat';
+UPDATE message_feedback SET model = 'MiniMax-M2.7' WHERE model = 'minimax-lite-chat';
+UPDATE message_feedback SET model = 'qwen3:8b' WHERE model = 'ollama-chat';
+
+UPDATE llm_usage_logs SET model = 'glm-5.3' WHERE model = 'zhipu-chat';
+UPDATE llm_usage_logs SET model = 'glm-5.3-flash' WHERE model = 'zhipu-flash-chat';
+UPDATE llm_usage_logs SET model = 'glm-5v-turbo' WHERE model = 'zhipu-vision-chat';
+UPDATE llm_usage_logs SET model = 'qwen3.8-flash' WHERE model = 'qwen-chat';
+UPDATE llm_usage_logs SET model = 'qwen4-max' WHERE model = 'qwen-max-chat';
+UPDATE llm_usage_logs SET model = 'DeepSeek-V4.1-Flash' WHERE model = 'deepseek-chat';
+UPDATE llm_usage_logs SET model = 'deepseek-v4-pro' WHERE model = 'deepseek-pro-chat';
+UPDATE llm_usage_logs SET model = 'kimi-k3' WHERE model = 'kimi-chat';
+UPDATE llm_usage_logs SET model = 'doubao-seed-evolving' WHERE model = 'doubao-chat';
+UPDATE llm_usage_logs SET model = 'ernie-5.1' WHERE model = 'ernie-chat';
+UPDATE llm_usage_logs SET model = 'hy4' WHERE model = 'hunyuan-chat';
+UPDATE llm_usage_logs SET model = 'hy4-flash' WHERE model = 'hunyuan-lite-chat';
+UPDATE llm_usage_logs SET model = 'MiniMax-M3.1-Flash' WHERE model = 'minimax-chat';
+UPDATE llm_usage_logs SET model = 'MiniMax-M2.7' WHERE model = 'minimax-lite-chat';
+UPDATE llm_usage_logs SET model = 'qwen3:8b' WHERE model = 'ollama-chat';
+
+UPDATE projects SET default_model = 'qwen-image-2.0-pro-2026-06-22' WHERE default_model = 'qwen-image';
+UPDATE projects SET default_model = 'cogview-3' WHERE default_model = 'zhipu-image';
+UPDATE projects SET default_model = 'kling-v1' WHERE default_model = 'kling-video';
+UPDATE projects SET default_model = 'wan2.7-t2v-2026-06-12' WHERE default_model = 'wan-video';
+UPDATE projects SET default_model = 'sambert-zhide-v1' WHERE default_model = 'qwen-audio';
+
+UPDATE generations SET model = 'qwen-image-2.0-pro-2026-06-22' WHERE model = 'qwen-image';
+UPDATE generations SET model = 'cogview-3' WHERE model = 'zhipu-image';
+UPDATE generations SET model = 'kling-v1' WHERE model = 'kling-video';
+UPDATE generations SET model = 'wan2.7-t2v-2026-06-12' WHERE model = 'wan-video';
+UPDATE generations SET model = 'sambert-zhide-v1' WHERE model = 'qwen-audio';
 

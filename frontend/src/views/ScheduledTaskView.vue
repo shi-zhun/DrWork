@@ -199,10 +199,10 @@
           <el-select v-model="form.model" clearable filterable
                      placeholder="可选: 留空则用专家配置的模型 / 平台默认" style="width:100%">
             <el-option-group label="平台模型">
-              <el-option v-for="m in platformChatModels" :key="m.name" :label="m.label" :value="m.name" />
+              <el-option v-for="m in platformChatModels" :key="m.key" :label="m.label" :value="m.key" />
             </el-option-group>
             <el-option-group v-if="customChatModels.length" label="我的自定义模型">
-              <el-option v-for="m in customChatModels" :key="m.name" :label="m.label" :value="m.name" />
+              <el-option v-for="m in customChatModels" :key="m.key" :label="m.label" :value="m.key" />
             </el-option-group>
           </el-select>
           <div class="notify-hint">指定后优先级最高：即使专家配置了别的模型，也按这里执行。</div>
@@ -498,9 +498,9 @@ const effectiveCron = computed(() => {
 
 // ===== 模型 =====
 const platformChatModels = computed(() =>
-  modelStore.chatModels.filter((m) => !String(m.name).startsWith('custom:')))
+  modelStore.chatModels.filter((m) => !String(m.key).startsWith('custom:')))
 const customChatModels = computed(() =>
-  modelStore.chatModels.filter((m) => String(m.name).startsWith('custom:')))
+  modelStore.chatModels.filter((m) => String(m.key).startsWith('custom:')))
 
 function modelLabel(name) {
   if (!name) return '跟随专家/平台默认'

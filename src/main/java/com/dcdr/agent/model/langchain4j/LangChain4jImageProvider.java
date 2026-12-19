@@ -66,6 +66,7 @@ public class LangChain4jImageProvider implements ImageModelProvider {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private final AgentProperties.ModelConfig config;
+    private final String key;
     private final String name;
     private final String model;
     /** 按 size 缓存框架模型实例: 框架的 size 是构建期参数, 不同尺寸需各自实例(尺寸组合有限) */
@@ -73,10 +74,12 @@ public class LangChain4jImageProvider implements ImageModelProvider {
 
     public LangChain4jImageProvider(AgentProperties.ModelConfig config) {
         this.config = config;
+        this.key = config.getModel();
         this.name = config.getName();
         this.model = config.getModel();
     }
 
+    @Override public String getKey() { return key; }
     @Override public String getName() { return name; }
     @Override public ModelType getType() { return ModelType.IMAGE; }
     @Override public String getLabel() { return model; }

@@ -111,6 +111,16 @@ const CREATIVE_CAP_LABEL = {
  * @param {object} m /api/models 返回的单个模型项
  * @returns {string} 空模型返回空串
  */
+export function modelTags(m) {
+  if (!m) return []
+  const provider = String(m.provider || '').toLowerCase()
+  const brand = PROVIDER_LABEL[provider] || provider
+  const caps = (Array.isArray(m.capabilities) ? m.capabilities : [])
+    .map((c) => CAP_LABEL[c])
+    .filter(Boolean)
+  return [brand, ...caps].filter(Boolean)
+}
+
 export function modelIntro(m) {
   if (!m) return ''
   const provider = String(m.provider || '').toLowerCase()

@@ -60,6 +60,10 @@ public class UserModelConfigDTO {
             allowableValues = {"auto", "none", "low,medium,high", "low,medium,xhigh", "low,high,max"})
     private String thinkingEfforts;
 
+    /** 思考方言: auto(默认, 按 base-url 识别) 或 ThinkingDialect 枚举 code */
+    @Schema(description = "思考方言(空/auto=按 base-url 自动识别)", example = "deepseek")
+    private com.dcdr.agent.model.langchain4j.ThinkingDialect thinkingDialect;
+
     @Schema(description = "是否启用", defaultValue = "true")
     private boolean enabled = true;
 

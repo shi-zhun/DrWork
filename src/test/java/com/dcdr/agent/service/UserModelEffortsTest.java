@@ -50,6 +50,16 @@ class UserModelEffortsTest {
     }
 
     @Test
+    @DisplayName("中转/聚合网关上的自定义模型: 显式指定思考方言后按该方言给默认档位")
+    void explicitDialectCustom() {
+        UserModelConfigEntity e = entity("https://gateway.example.com/v1", null);
+        e.setModel("DeepSeek-V4.1-Flash");
+        e.setThinkingDialect(com.dcdr.agent.model.langchain4j.ThinkingDialect.DEEPSEEK);
+        ModelInfo info = service.toModelInfo(e);
+        assertEquals(List.of("low", "high", "max"), info.getReasoningEfforts());
+    }
+
+    @Test
     @DisplayName("声明 none: 即使 base-url 是官方端点也不可调")
     void explicitNone() {
         assertTrue(service.toModelInfo(

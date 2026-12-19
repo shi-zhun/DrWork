@@ -1,6 +1,10 @@
 package com.dcdr.agent.model.langchain4j;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonValue;
+
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -10,35 +14,85 @@ import java.util.Map;
  * 识别不出的端点(自部署 vLLM / 中转站)一律 {@link #NONE} —— 多带一个未知字段会直接 400,
  * 所以"不认识就不发"是硬约束, 不是保守。
  * <p>
- * 单独抽成 public 类是因为它不止 Provider 用: 用户自定义模型的档位声明也要按 base-url 判
+ * 单独抽成 public 类是因为它不止 Provider 用: 用户自定义模型的档位声明也要按方言判
  * (见 {@code UserModelService}), 两处各写一份判断迟早会漂。
+ * <p>
+ * 配置里写 {@code code}(小写, 如 {@code deepseek}); 前端下拉选项由后端枚举下发, 不再前端另写一份。
  */
 public enum ThinkingDialect {
 
     /** Qwen3 混合推理: 关闭 enable_thinking=false; 档位 reasoning_effort(low/medium/xhigh) */
-    DASHSCOPE,
+    DASHSCOPE("dashscope", "通义千问（enable_thinking / reasoning_effort）"),
     /** OpenAI 官方: 推理模型不支持关; 档位 reasoning_effort(low/medium/high) */
-    OPENAI,
+    OPENAI("openai", "OpenAI"),
     /** DeepSeek: 关闭 thinking.type=disabled; 档位 reasoning_effort(low/high/max, 其余名为别名) */
-    DEEPSEEK,
+    DEEPSEEK("deepseek", "DeepSeek（reasoning_effort / thinking）"),
     /** Moonshot Kimi K3: 始终推理, 无法关闭; 档位 reasoning_effort(low/high/max) */
-    MOONSHOT,
+    MOONSHOT("moonshot", "Kimi（Moonshot）"),
     /** 火山方舟(豆包 Seed): 关闭 thinking.type=disabled; 只有开关, 无公开档位 */
-    ARK,
+    ARK("ark", "火山方舟（豆包）"),
     /** 智谱 GLM: 关闭 thinking.type=disabled; 无公开稳定的档位口径, 不下发 */
-    ZHIPU,
+    ZHIPU("zhipu", "智谱 GLM"),
     /**
      * MiniMax M3.1: 始终推理(传 thinking.type=disabled 直接 400, 只能调低档位);
      * 档位 reasoning_effort(low/medium/high/xhigh/max), 省略时默认 max
      */
-    MINIMAX,
+    MINIMAX("minimax", "MiniMax"),
     /**
      * 腾讯混元(TokenHub): 默认开启, 关闭 thinking.type=disabled;
      * 官方只给了 high 一档(hy3 另有 low), 调了等于没调 → 不声明档位
      */
-    HUNYUAN,
+    HUNYUAN("hunyuan", "腾讯混元"),
     /** 未识别端点: 关闭与档位都不发 */
-    NONE;
+    NONE("none", "不发送思考参数");
+
+    /** 配置/接口里的自动识别取值(不落库, 对应 thinking-dialect 留空) */
+    public static final String CONFIG_AUTO = "auto";
+
+    private final String code;
+    private final String label;
+
+    ThinkingDialect(String code, String label) {
+        this.code = code;
+        this.label = label;
+    }
+
+    /** 配置/接口/数据库里的稳定取值(小写) */
+    @JsonValue
+    public String getCode() {
+        return code;
+    }
+
+    /** 前端下拉展示文案 */
+    public String getLabel() {
+        return label;
+    }
+
+    /** 配置/接口值 → 枚举; 空、auto 或未知值返回 null(=不显式指定, 走 base-url 自动识别) */
+    @JsonCreator
+    public static ThinkingDialect fromCode(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String normalized = raw.trim().toLowerCase(Locale.ROOT);
+        if (CONFIG_AUTO.equals(normalized)) {
+            return null;
+        }
+        for (ThinkingDialect d : values()) {
+            if (d.code.equals(normalized)) {
+                return d;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 解析思考方言: 显式配置优先(网关/中转/聚合端点不在内置名单时, 由部署方或自定义模型配置指定),
+     * 否则按 base-url 自动识别官方端点。
+     */
+    public static ThinkingDialect resolve(ThinkingDialect configured, String baseUrl) {
+        return configured != null ? configured : of(baseUrl);
+    }
 
     public static ThinkingDialect of(String baseUrl) {
         if (baseUrl == null) {

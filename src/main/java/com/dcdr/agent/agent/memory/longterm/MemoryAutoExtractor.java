@@ -173,7 +173,7 @@ public class MemoryAutoExtractor {
 
             ChatModelProvider provider = resolveProvider();
             ChatResponse resp = provider.invoke(req, List.of(Message.system(SYSTEM_PROMPT)));
-            costTracker.record(userId, sessionId, null, CostSource.MEMORY_EXTRACT, provider.getName(),
+            costTracker.record(userId, sessionId, null, CostSource.MEMORY_EXTRACT, provider.getKey(),
                     resp == null ? null : resp.getTokenUsage());
 
             List<JsonNode> actions = parseActions(resp == null ? null : resp.getContent());

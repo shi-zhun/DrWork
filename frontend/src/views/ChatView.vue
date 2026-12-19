@@ -271,10 +271,13 @@
           <div v-if="!streamContinuation" class="msg-avatar"><img :src="logoUrl" class="avatar-img" alt="Dr" /></div>
           <div class="msg-content">
             <div v-if="!streamContinuation" class="msg-role">Dr</div>
-            <!-- 思考流: 思考文本与工具步骤按发生顺序排在同一条时间线上, 边流边跟在最新一步
-                 提问已回答的续写轮不在这里重复开一个思考块 —— 它接在上一块的合并时间线后面 -->
+            <!-- 思考流: 思考文本与工具步骤按发生顺序排在同一条时间线上, 边流边跟在最新一步。
+                 首 token 到达前的等待阶段也直接渲染这一块(segments 为空只显示头部"思考中 + 计时"),
+                 把后面出现的思考面板提前到现在, 不再另起一个重复的等待提示框;
+                 提问已回答的续写轮不在这里重复开一个思考块 —— 它接在上一块的合并时间线后面。
+                 非思考模型开始输出正文后(无 trace 且有 content)隐藏空面板, 避免空白"思考"块压在答案上 -->
             <ThinkingTrace
-              v-if="streamTrace.length && !streamContinuation"
+              v-if="!streamContinuation && (streamTrace.length || !streamContent)"
               :segments="streamTrace"
               live
               :started-at="streamStartedAt"
@@ -314,15 +317,8 @@
                 </div>
               </div>
             </div>
-            <!-- 阶段提示: 时间线出现之前由它承载状态与秒数; 时间线出现后同一信息(实时提示+秒数)
-                 已由 ThinkingTrace 头部与底部提示行承担, 再渲染一行只剩重复的三点动画, 故隐藏 -->
-            <StreamingState
-              v-if="!streamTrace.length"
-              :hint="statusHint"
-              :started-at="streamStartedAt"
-              :has-trace="!!streamTrace.length"
-              :has-content="!!streamContent"
-            />
+            <!-- 阶段提示(识别图片/检索知识库等实时提示)已由 ThinkingTrace 内部的 liveNote 承载,
+                 这里不再另起一块重复的等待提示框 -->
             <div v-if="streamContent" class="msg-bubble streaming" v-html="streamHtml" @click="onStreamClick"></div>
           </div>
         </div>
@@ -434,7 +430,6 @@ import ChatInputBox from '@/components/ChatInputBox.vue'
 import FollowUpChips from '@/components/FollowUpChips.vue'
 import ArtifactSlot from '@/components/ArtifactSlot.vue'
 import ThinkingTrace from '@/components/ThinkingTrace.vue'
-import StreamingState from '@/components/StreamingState.vue'
 import WidgetFrame from '@/components/WidgetFrame.vue'
 import AskUserCard from '@/components/AskUserCard.vue'
 import ExecApprovalCard from '@/components/ExecApprovalCard.vue'
@@ -498,7 +493,7 @@ const isAgent = computed(() => props.sessionMode === 'agent')
  * 一律当作"支持": 与 ensureChatModel 同一口径 —— 宁可让后端给出准确报错, 也不在前端误伤正常模型。
  */
 const toolCapable = computed(() => {
-  const m = (props.models || []).find((x) => x.name === props.currentModel)
+  const m = (props.models || []).find((x) => x.key === props.currentModel)
   if (!m || !Array.isArray(m.capabilities) || !m.capabilities.length) return true
   return m.capabilities.includes('function_calling')
 })
@@ -510,7 +505,7 @@ const modelStore = useModelStore()
  * 空数组 = 该模型不支持调档。
  */
 const currentReasoningEfforts = computed(() => {
-  const m = (props.models || []).find((x) => x.name === props.currentModel)
+  const m = (props.models || []).find((x) => x.key === props.currentModel)
   return Array.isArray(m?.reasoningEfforts) ? m.reasoningEfforts : []
 })
 /**
@@ -533,7 +528,7 @@ const messages = ref([])
 const currentSession = computed(() => sessions.value.find((s) => s.id === currentSessionId.value) || null)
 const chatTitle = computed(() => currentSession.value?.title || '新对话')
 const chatModelLabel = computed(() => {
-  const m = (props.models || []).find((x) => x.name === props.currentModel)
+  const m = (props.models || []).find((x) => x.key === props.currentModel)
   return m?.label || props.currentModel || '未选择模型'
 })
 
@@ -1390,7 +1385,7 @@ const navItems = computed(() => {
  */
 const {
   streaming, streamFailed, streamSessionId, streamContent, streamHtml,
-  streamImages, streamWidgets, statusHint, streamStartedAt,
+  streamImages, streamWidgets, streamStartedAt,
   pipeline, streamTrace, traceLiveNote,
   interjecting, send, sendImage, stop, interject, runContinuation
 } = useChatStream({
@@ -1492,7 +1487,7 @@ function ensureChatModel() {
     ElMessage.warning('请先在顶部选择一个对话模型')
     return false
   }
-  const m = (props.models || []).find(x => x.name === props.currentModel)
+  const m = (props.models || []).find(x => x.key === props.currentModel)
   // 列表未加载完、或是后端新增的模型时查不到 → 不做前端拦截, 让后端给出准确错误(避免误伤正常对话)
   if (!m || m.type === 'CHAT') return true
   const typeLabel = MODEL_TYPE_LABEL[m.type] || m.type

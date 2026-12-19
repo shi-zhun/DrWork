@@ -50,7 +50,7 @@ class MemoryAutoExtractorTest {
 
     private MemoryAutoExtractor extractor() {
         when(modelRegistry.getDefaultChatProvider()).thenReturn(provider);
-        when(provider.getName()).thenReturn("test-model");
+        when(provider.getKey()).thenReturn("test-model");
         return new MemoryAutoExtractor(properties, preference, memoryService, scorer, messageRepository,
                 modelRegistry, costTracker);
     }

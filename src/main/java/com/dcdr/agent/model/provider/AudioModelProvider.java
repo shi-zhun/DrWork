@@ -12,7 +12,10 @@ import com.dcdr.agent.dto.TranscriptionResponse;
  */
 public interface AudioModelProvider {
 
-    /** 提供者唯一标识, 如 "openai-audio" */
+    /** 逻辑主键: 内置=上游 model id */
+    String getKey();
+
+    /** 展示名(只展示, 不参与逻辑关联) */
     String getName();
 
     /** 模型类型, 固定为 AUDIO */

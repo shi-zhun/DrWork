@@ -150,7 +150,7 @@ const videoModels = computed(() => modelStore.videoModels)
  * 这里记住最近一次选过的对话模型，切回对话/空间时换回来；都没有则回到默认对话模型。
  */
 const lastChatModel = ref('')
-const isChatModel = (name) => (modelStore.chatModels || []).some((m) => m.name === name)
+const isChatModel = (key) => (modelStore.chatModels || []).some((m) => m.key === key)
 watch(currentModel, (v) => {
   if (isChatModel(v)) lastChatModel.value = v
 })

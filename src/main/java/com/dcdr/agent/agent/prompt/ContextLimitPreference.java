@@ -151,7 +151,7 @@ public class ContextLimitPreference {
     /**
      * 解析本轮生效的上限(模型 → 用户 → 部署默认), 占用百分比与"接近上限"告警都以它为准。
      *
-     * @param modelName 本轮实际使用的模型标识(模型配置的 name); 为 null/空时跳过模型层
+     * @param modelName 本轮实际使用的模型逻辑主键(model; 自定义为 custom:&lt;uuid&gt;); 为 null/空时跳过模型层
      * <p>认证关闭({@code userId == null})时没有用户行可读, 落到部署默认值:
      * 这与记忆开关不同, 上下文占用是纯展示口径, 没有"同意"含义, 没必要因此失效。
      */

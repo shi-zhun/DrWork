@@ -231,12 +231,12 @@ const selectedVideoModel = ref('')
  */
 function syncDefaultModels() {
   const header = props.currentModel
-  const inList = (list) => (list || []).some(m => m.name === header)
+  const inList = (list) => (list || []).some(m => m.key === header)
   if (!selectedImageModel.value) {
-    selectedImageModel.value = inList(props.imageModels) ? header : (props.imageModels?.[0]?.name || '')
+    selectedImageModel.value = inList(props.imageModels) ? header : (props.imageModels?.[0]?.key || '')
   }
   if (!selectedVideoModel.value) {
-    selectedVideoModel.value = inList(props.videoModels) ? header : (props.videoModels?.[0]?.name || '')
+    selectedVideoModel.value = inList(props.videoModels) ? header : (props.videoModels?.[0]?.key || '')
   }
 }
 // 选中图片模型: 仅更新本地图片状态, 并回传顶栏(创作模式下展示用)
@@ -261,7 +261,7 @@ watch([selectedImageModel, selectedVideoModel, genType], () => {
 function isHeaderModelMismatch(kind) {
   if (!props.currentModel) return false
   const list = kind === 'video' ? (props.videoModels || []) : (props.imageModels || [])
-  return !list.some(m => m.name === props.currentModel)
+  return !list.some(m => m.key === props.currentModel)
 }
 
 // 已提示过的顶栏模型名: 只在"换了一个不匹配的模型"之后提示一次, 而不是每次点生成都弹一遍
@@ -294,7 +294,7 @@ function ensureCreativeModel(kind) {
   }
   if (isHeaderModelMismatch(kind) && mismatchHinted !== props.currentModel) {
     mismatchHinted = props.currentModel
-    const hit = list.find(m => m.name === selected)
+    const hit = list.find(m => m.key === selected)
     ElMessage.info(`顶栏选中的是对话模型, 本次${label}生成使用「${hit?.label || selected}」`)
   }
   return true
@@ -347,7 +347,7 @@ const videoNegativePrompt = ref('') // 反向提示词(仅万相支持)
 const videoSeed = ref(null)       // 随机种子复现(仅万相支持)
 // 当前视频模型支持的可选能力(由后端 ModelInfo.capabilities 下发)
 const videoCaps = computed(() => {
-  const m = props.videoModels?.find(x => x.name === selectedVideoModel.value)
+  const m = props.videoModels?.find(x => x.key === selectedVideoModel.value)
   return m?.capabilities || []
 })
 const capEndImage = computed(() => videoCaps.value.includes('end-image'))

@@ -12,7 +12,7 @@
         <span v-if="currentIcon" class="model-logo trigger-logo" aria-hidden="true" v-html="currentIcon" />
       </template>
       <el-option-group label="内置模型">
-        <el-option v-for="m in platformChatModels" :key="m.name" :label="m.label" :value="m.name">
+        <el-option v-for="m in platformChatModels" :key="m.key" :label="m.label" :value="m.key">
           <!-- 不再挂「对话」徽章: 分组标题已经写了「内置模型」, 徽章是重复信息, 还会和文字基线打架 -->
           <span class="model-opt-row">
             <!-- 悬停这一行看模型详情（简介 / 思考强度 / 上下文大小）；右侧不再挂三格强度图标 -->
@@ -28,7 +28,7 @@
         </el-option>
       </el-option-group>
       <el-option-group v-if="customModels.length" label="我的自定义模型">
-        <el-option v-for="m in customModels" :key="m.name" :label="m.label" :value="m.name">
+        <el-option v-for="m in customModels" :key="m.key" :label="m.label" :value="m.key">
           <!-- 名称与右侧控件同处一条 flex 轴线: li 是 34px 行盒, 靠 inline 布局时控件会贴到行盒顶边。
                分组标题已写明「我的自定义模型」, 不再挂「自定义」徽章。
                行内编辑图标已去掉: 编辑入口统一留在「管理自定义模型」弹窗, 行上只保留模型名作为悬浮点 -->
@@ -94,7 +94,7 @@ function onDropdownVisible(visible) {
   dropdownOpen.value = visible
 }
 
-const isCustom = (m) => typeof m.name === 'string' && m.name.startsWith('custom:')
+const isCustom = (m) => typeof m.key === 'string' && m.key.startsWith('custom:')
 
 const modelStore = useModelStore()
 const modelIcons = useModelIcons()
@@ -104,7 +104,7 @@ const modelIcons = useModelIcons()
  * <p>认不出厂商（自定义模型的模型名里没有品牌线索）时返回空串，只显示名称。
  * 图标包是异步分包，到货前返回空串，到货后 ref 变化会带动下拉重渲染。
  */
-const iconOf = (m) => modelIcons.value[resolveModelBrand(m?.name, props.models)] || ''
+const iconOf = (m) => modelIcons.value[resolveModelBrand(m?.key, props.models)] || ''
 
 /** 收起状态（触发区）显示的图标：只判当前选中的模型 */
 const currentIcon = computed(() => modelIcons.value[resolveModelBrand(props.model, props.models)] || '')
@@ -115,7 +115,7 @@ const currentIcon = computed(() => modelIcons.value[resolveModelBrand(props.mode
  * 没声明（或自定义模型）一律不显示 —— 标一个猜出来的数字，用户会当成真值去规划长文档。
  */
 function effectiveCtx(m) {
-  const override = modelStore.contextWindowOf(m?.name)
+  const override = modelStore.contextWindowOf(m?.key)
   if (override > 0) return override
   const n = Number(m?.maxInputTokens)
   return Number.isFinite(n) && n > 0 ? n : 0
@@ -123,7 +123,7 @@ function effectiveCtx(m) {
 
 /** 上下文窗口的紧凑写法（1048576 → "1M"），与悬浮卡片同源 */
 const ctxOf = (m) => formatWindow(effectiveCtx(m))
-const ctxOverridden = (m) => modelStore.contextWindowOf(m?.name) > 0
+const ctxOverridden = (m) => modelStore.contextWindowOf(m?.key) > 0
 function ctxTitle(m) {
   const n = effectiveCtx(m)
   if (!n) return ''

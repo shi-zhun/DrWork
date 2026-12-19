@@ -5,8 +5,9 @@
         <span v-if="live" class="tt-spin"></span>
         <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.2 4.2L19 7"/></svg>
       </span>
-      <span class="tt-title">{{ live ? '思考中' : '思考' }}</span>
+      <span class="tt-title">{{ live ? '处理中' : '已完成' }}</span>
       <span v-if="live && elapsed > 0" class="tt-meta">{{ elapsed }}s</span>
+      <span v-else-if="!live && durationText" class="tt-meta">{{ durationText }}</span>
       <span v-if="reasonCount > 1" class="tt-meta">{{ reasonCount }} 轮</span>
       <span v-if="toolCount" class="tt-meta">{{ toolCount }} 个工具</span>
       <svg class="tt-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10l4 4 4-4"/></svg>
@@ -108,13 +109,20 @@ const props = defineProps({
   /** 正文是否已经开始输出（一开始输出就自动收起，把视线让给答案） */
   hasAnswer: { type: Boolean, default: false },
   /** 流式态的临时状态提示（"正在识别图片…"），跟在时间线末尾 */
-  liveNote: { type: String, default: '' }
+  liveNote: { type: String, default: '' },
+  /** 本轮总耗时（ms，取自消息 durationMs）；历史消息展示"已完成 + 耗时" */
+  durationMs: { type: Number, default: null }
 })
 // 只声明事件：模板里用 $emit 抛，脚本内不再持有 emit
 defineEmits(['undo-op', 'preview-code'])
 
 /** 流式已进行秒数（live 时显示在标题旁；startedAt 为空的历史消息恒 0、不显示） */
 const elapsed = useElapsed(computed(() => props.startedAt))
+const durationText = computed(() => {
+  const ms = props.durationMs
+  if (ms === null || ms === undefined || !Number.isFinite(Number(ms)) || Number(ms) < 0) return ''
+  return fmtDuration(ms)
+})
 
 const open = ref(props.defaultOpen || props.live)
 /** 用户是否手动干预过展开状态：干预之后所有"自动收起/自动展开"都让位 */
@@ -226,16 +234,9 @@ watch(tail, () => {
 
 <style scoped>
 .tt {
-  margin-bottom: 10px;
-  border: 1px solid var(--dcdr-border);
-  border-radius: var(--dcdr-radius-inner);
-  background: var(--dcdr-surface-2);
-  overflow: hidden;
-  transition: border-color 0.2s var(--dcdr-ease), background 0.2s var(--dcdr-ease);
+  margin-bottom: 8px;
 }
-/* 流式态只微抬底色与描边强度, 不整圈亮 accent —— 标题与转圈已经是"正在思考"的信号,
-   边框再亮一圈只剩噪音(清单 R6 后续样式复查) */
-.tt.is-live { border-color: var(--dcdr-border-strong); background: var(--dcdr-surface); }
+/* 流式态只亮标题, 不整圈亮 accent —— 标题与转圈已经是"正在思考"的信号 */
 
 /* 头部是一整条可点区域：折叠容器的点击热区不该只有一个 12px 的小三角 */
 .tt-head {
@@ -243,7 +244,7 @@ watch(tail, () => {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 12px;
+  padding: 4px 0;
   background: transparent;
   border: none;
   cursor: pointer;
@@ -251,7 +252,8 @@ watch(tail, () => {
   font-size: var(--dcdr-fs-sm);
   color: var(--dcdr-text-2);
 }
-.tt-head:hover { background: var(--dcdr-hover); }
+.tt-head:hover .tt-title { color: var(--dcdr-text-1); }
+.tt-head:hover .tt-chevron { color: var(--dcdr-text-1); }
 .tt-mark { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; flex: none; color: var(--dcdr-text-3); }
 /* 完成态标记用中性灰: 「思考完」不是成功/失败事件, 绿色对勾会和每个工具行的成功勾叠在一起抢眼 */
 .tt-mark.finished { color: var(--dcdr-text-3); }
@@ -280,8 +282,7 @@ watch(tail, () => {
 .tt-body {
   max-height: min(60vh, 520px);
   overflow-y: auto;
-  padding: 2px 12px 10px;
-  border-top: 1px solid var(--dcdr-border);
+  padding: 2px 0 8px;
 }
 
 /* 单轮思考的排版与折叠在 ReasoningBlock 里(标题行 + 左侧竖线 + 段内 markdown 交给 ThinkingReason);

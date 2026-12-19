@@ -50,7 +50,7 @@ class AgentDraftGeneratorTest {
 
     private AgentDraftGenerator generator() {
         when(modelRegistry.getDefaultChatProvider()).thenReturn(provider);
-        when(provider.getName()).thenReturn("test-model");
+        when(provider.getKey()).thenReturn("test-model");
         when(toolRegistry.getToolSpecifications()).thenReturn(List.of(
                 spec("calculator", "做算术"),
                 spec("web_search", "联网搜索"),

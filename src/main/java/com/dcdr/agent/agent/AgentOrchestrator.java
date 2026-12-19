@@ -1100,7 +1100,7 @@ public class AgentOrchestrator {
                                             // 避免 DB 锁/慢查询导致前端收不到结束信号、发送按钮卡在"取消"
                                             try {
                                                 Message errMsg = Message.assistant("模型调用失败: " + e.getMessage(),
-                                                        null, provider != null ? provider.getName() : null, null);
+                                                        null, provider != null ? provider.getKey() : null, null);
                                                 errMsg.setError(true);
                                                 Message toSave = errMsg;
                                                 Mono.fromCallable(() -> { memory.save(sessId, toSave); return null; })
@@ -1153,7 +1153,7 @@ public class AgentOrchestrator {
                             String intR = reasoningAccumulated.toString();
                             if (!intC.isEmpty() || !intR.isEmpty()) {
                                 if (assistantSaved.compareAndSet(false, true)) {
-                                    Message partial = Message.assistant(intC, intR, provider.getName(), estT);
+                                    Message partial = Message.assistant(intC, intR, provider.getKey(), estT);
                                     partial.setInterrupted(true);
                                     // 中断消息同样记耗时: 用户点停止的那一刻, "已经跑了多久"正是复盘要看的信息
                                     partial.setDurationMs(durationMs);
@@ -1172,7 +1172,7 @@ public class AgentOrchestrator {
                                 }
                             }
                             sink.next(ChatChunk.interrupted());
-                            ChatChunk intDone = ChatChunk.done(estP, estC, estT, durationMs).withModel(provider.getName());
+                            ChatChunk intDone = ChatChunk.done(estP, estC, estT, durationMs).withModel(provider.getKey());
                             if (intDone.getTokenUsage() != null) {
                                 // 中断路径的 usage 也带上缓存明细(真实 usage 优先时 u 里本就有)
                                 intDone.getTokenUsage().setCacheReadTokens(u.getCacheReadTokens());
@@ -1189,11 +1189,11 @@ public class AgentOrchestrator {
                                 intUsage.setCompletion(estC);
                                 intUsage.setTotal(estT);
                                 costTracker.record(currentUserId, sessId, null, CostSource.CHAT,
-                                        provider.getName(), intUsage);
+                                        provider.getKey(), intUsage);
                             }
                             // 审计日志: 中断场景 (F-28)
                             auditService.record("chat", "session", sessId,
-                                    buildChatAuditDetail(provider.getName(), estP, estC, estT, durationMs,
+                                    buildChatAuditDetail(provider.getKey(), estP, estC, estT, durationMs,
                                             request.isWebSearch(), buildEffectiveKbIds(request),
                                             roundToolCalls[0], true, null),
                                     currentUserId);
@@ -1315,7 +1315,7 @@ public class AgentOrchestrator {
         ChatResponse.TokenUsage u = usageHolder[0];
         // 本轮输出预览: 中断/出错时记的是"已产出的部分", 这正是排查最需要的现场
         com.dcdr.agent.common.log.LlmCallTrace.putOutput(params, roundOutput);
-        t.recordLlm(purpose, provider.getName(),
+        t.recordLlm(purpose, provider.getKey(),
                 u != null ? u.getPrompt() : null,
                 u != null ? u.getCompletion() : null,
                 (System.nanoTime() - start[0]) / 1_000_000,
@@ -1493,7 +1493,7 @@ public class AgentOrchestrator {
             memory.save(sessId, err);
             return Flux.just(ChatChunk.error("未配置图片生成模型，无法使用文生图功能。", "NO_IMAGE_MODEL"));
         }
-        final String modelName = registry.getDefaultImageProvider().getName();
+        final String modelName = registry.getDefaultImageProvider().getKey();
 
         // 等待提示先于阻塞生图下发, 保证前端先看到"正在生成", 而非图片生成完才提示
         return Flux.concat(
@@ -3179,7 +3179,7 @@ public class AgentOrchestrator {
         // 路由为平台探测成本, 不计入用户用量 —— 见 routing_logs.token 字段)。
         // costRecorded 与中断回调的补记互斥, 竞态下只记一次。
         if (costRecorded.compareAndSet(false, true)) {
-            costTracker.record(userId, sessId, null, CostSource.CHAT, provider.getName(), u);
+            costTracker.record(userId, sessId, null, CostSource.CHAT, provider.getKey(), u);
         }
 
         // 引用忠实度校验: 回答里的 [[n]] 必须落在本次来源集范围内。
@@ -3202,7 +3202,7 @@ public class AgentOrchestrator {
                     // 图片由结构化字段(images, type=image)携带; 模型上下文中的生图记录由已落库的
                     // 工具往返(assistant.tool_calls + role=tool 结果含图片地址)提供,
                     // 正文不再追加"已生成图片"陈述句, 避免与模型叙述重复
-                    assistantMessage = Message.assistantImage(urls, accumulated.toString(), provider.getName());
+                    assistantMessage = Message.assistantImage(urls, accumulated.toString(), provider.getKey());
                     // 关键: 生图轮也要携带推理内容, 否则刷新后会丢失(assistantImage 工厂不设置 reasoningContent)
                     assistantMessage.setReasoningContent(reasoning.toString());
                 } else {
@@ -3221,13 +3221,13 @@ public class AgentOrchestrator {
                     if (content.isEmpty() && toolError[0] != null) {
                         content = "图片生成失败：" + toolError[0];
                     }
-                    assistantMessage = Message.assistant(content, reasoning.toString(), provider.getName(), t);
+                    assistantMessage = Message.assistant(content, reasoning.toString(), provider.getKey(), t);
                     if (toolError[0] != null) {
                         assistantMessage.setError(true);
                     }
                 }
             } else {
-                assistantMessage = Message.assistant(accumulated.toString(), reasoning.toString(), provider.getName(), t);
+                assistantMessage = Message.assistant(accumulated.toString(), reasoning.toString(), provider.getKey(), t);
             }
             if (askUserPending) {
                 // 提问轮: assistant 必须带上 tool_calls 落库, 否则下一轮无从知道"它问过什么",
@@ -3345,9 +3345,9 @@ public class AgentOrchestrator {
         // done 块: collectedSources 含联网搜索/知识库检索的引用来源(Agentic RAG 模式下由工具返回),
         // 随 done 下发给前端渲染引用卡片
         if (collectedSources != null && !collectedSources.isEmpty()) {
-            tail.add(ChatChunk.done(p, c, t, durationMs, collectedSources).withModel(provider.getName()));
+            tail.add(ChatChunk.done(p, c, t, durationMs, collectedSources).withModel(provider.getKey()));
         } else {
-            tail.add(ChatChunk.done(p, c, t, durationMs).withModel(provider.getName()));
+            tail.add(ChatChunk.done(p, c, t, durationMs).withModel(provider.getKey()));
         }
         // V3.4 缓存明细随 done 下发: 同步接口(chatSync 收集 done 块)与前端都据此拿到命中率,
         // 口径与 CostTracker 落库的同一次 usage 完全一致(u 就是本轮 resolveUsage 的结果)
@@ -3382,7 +3382,7 @@ public class AgentOrchestrator {
         }
         // 审计日志: 记录对话元数据(token/耗时/工具), 不记录消息内容 (F-28)
         auditService.record("chat", "session", sessId,
-                buildChatAuditDetail(provider.getName(), p, c, t, durationMs, request.isWebSearch(),
+                buildChatAuditDetail(provider.getKey(), p, c, t, durationMs, request.isWebSearch(),
                         buildEffectiveKbIds(request), toolCalls, false, fr),
                 userId);
         // 记忆自动抽取(默认关闭): 放在 done 之后异步派发, 绝不阻塞 SSE 收尾
@@ -3428,7 +3428,7 @@ public class AgentOrchestrator {
      * service 层(编排层刻意不反向依赖), 故保留字面量并在此注明来源。
      */
     private static String outputLimitSource(ChatModelProvider provider) {
-        String name = provider.getName();
+        String name = provider.getKey();
         return name != null && name.startsWith("custom:")
                 ? "来自自定义模型配置" : "来自部署配置 models.chat";
     }
@@ -3543,7 +3543,7 @@ public class AgentOrchestrator {
 
         // 3. 路由决策
         ChatModelProvider provider = router.route(request, history, userId);
-        log.info("会话 {} 路由到模型: {}", sessId, provider.getName());
+        log.info("会话 {} 路由到模型: {}", sessId, provider.getKey());
 
         // ===== 3. system prompt 组装: 按「内容变化频率」由低到高排列 =====
         // 为什么按频率而不是按业务语义排: 供应商的前缀缓存只认「从头开始一字不差的公共前缀」。
@@ -4725,7 +4725,7 @@ public class AgentOrchestrator {
         }
         if (provider.supportsVision()) {
             // 当前模型即视觉模型: 直接看图回答
-            return new ImagePrep(null, null, provider.getName(), "vision", null, null, provider);
+            return new ImagePrep(null, null, provider.getKey(), "vision", null, null, provider);
         }
         // 当前模型不支持视觉但有图片: 自动切换到视觉模型直接回答(一步)
         ChatModelProvider vision = registry.getFirstVisionChatProvider();
@@ -4733,15 +4733,15 @@ public class AgentOrchestrator {
             // 无任何可用视觉模型: 不应继续调用非视觉模型硬答(模型会误说"未收到图片")。
             // 设置 unrecognizedError 以触发既有的"直接提示并中止、不调用 LLM"机制(流式/同步均处理)。
             String tip = String.format("当前模型「%s」不支持图片识别，且系统中没有可用的视觉模型。"
-                    + "请换用支持图片识别的模型，或仅发送文字。", provider.getName());
-            log.warn("用户上传了图片, 但当前模型[{}]不支持视觉且无可用视觉模型, 中止作答并提示", provider.getName());
+                    + "请换用支持图片识别的模型，或仅发送文字。", provider.getKey());
+            log.warn("用户上传了图片, 但当前模型[{}]不支持视觉且无可用视觉模型, 中止作答并提示", provider.getKey());
             return new ImagePrep(null, tip, null, "none", null, null, provider);
         }
-        log.info("当前模型[{}]不支持看图, 自动切换到视觉模型[{}]直接回答", provider.getName(), vision.getName());
+        log.info("当前模型[{}]不支持看图, 自动切换到视觉模型[{}]直接回答", provider.getKey(), vision.getKey());
         return new ImagePrep(
                 String.format("当前模型「%s」不支持直接看图，已自动切换到视觉模型「%s」直接理解并回答图片。",
-                        provider.getName(), vision.getName()),
-                null, vision.getName(), "vision", null, null, vision);
+                        provider.getKey(), vision.getKey()),
+                null, vision.getKey(), "vision", null, null, vision);
     }
 
 }

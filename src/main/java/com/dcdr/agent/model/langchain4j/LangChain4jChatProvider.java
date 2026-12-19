@@ -95,6 +95,7 @@ public class LangChain4jChatProvider implements ChatModelProvider {
 
     private final ChatModel chatModel;
     private final StreamingChatModel streamingChatModel;
+    private final String key;
     private final String name;
     private final String label;
     private final String provider;
@@ -114,6 +115,10 @@ public class LangChain4jChatProvider implements ChatModelProvider {
     private final String defaultThinkingEffort;
 
     public LangChain4jChatProvider(AgentProperties.ModelConfig config) {
+        this(config, config.getModel());
+    }
+
+    public LangChain4jChatProvider(AgentProperties.ModelConfig config, String key) {
         // baseUrl 约定: 框架在 baseUrl 后追加 /chat/completions
         // (与手写版 getChatPath() 拼接结果一致, base-url 配置原样复用)
         var chatBuilder = OpenAiChatModel.builder()
@@ -122,7 +127,8 @@ public class LangChain4jChatProvider implements ChatModelProvider {
                 .modelName(config.getModel())
                 .timeout(TIMEOUT)
                 // 强制 HTTP/1.1: 消除 H2 连接池惰性清理竞态导致的高频 Connection reset(详见 LangChain4jHttp)
-                .httpClientBuilder(LangChain4jHttp.forcedHttp11());
+                // 同时把网关的 reasoning 字段归一化成 reasoning_content(否则思考被框架静默丢弃)
+                .httpClientBuilder(LangChain4jHttp.chatHttpClient());
         if (config.getTemperature() != null) {
             chatBuilder.temperature(config.getTemperature());
         }
@@ -137,7 +143,8 @@ public class LangChain4jChatProvider implements ChatModelProvider {
                 .modelName(config.getModel())
                 .timeout(TIMEOUT)
                 // 强制 HTTP/1.1: 消除 H2 连接池惰性清理竞态导致的高频 Connection reset(详见 LangChain4jHttp)
-                .httpClientBuilder(LangChain4jHttp.forcedHttp11())
+                // 同时把网关的 reasoning 字段归一化成 reasoning_content(否则思考被框架静默丢弃)
+                .httpClientBuilder(LangChain4jHttp.chatHttpClient())
                 // 思维链开关: 框架默认 false, 开启后 delta.reasoning_content(DashScope/DeepSeek 风格)
                 // 才会经 onPartialThinking 回调发出, 否则思考内容在框架内部被静默丢弃
                 .returnThinking(true);
@@ -149,6 +156,7 @@ public class LangChain4jChatProvider implements ChatModelProvider {
         }
         this.streamingChatModel = streamBuilder.build();
 
+        this.key = key;
         this.name = config.getName();
         this.label = config.getModel();
         this.provider = config.getProvider();
@@ -156,7 +164,7 @@ public class LangChain4jChatProvider implements ChatModelProvider {
         this.temperature = config.getTemperature();
         this.maxTokens = config.getMaxTokens();
         this.capabilities = config.getCapabilities() != null ? Set.copyOf(config.getCapabilities()) : Set.of();
-        this.thinkingDialect = ThinkingDialect.of(config.getBaseUrl());
+        this.thinkingDialect = ThinkingDialect.resolve(config.getThinkingDialect(), config.getBaseUrl());
         this.thinkingDisableParams = thinkingDialect.disableParams();
         this.reasoningEfforts = resolveReasoningEfforts(config, thinkingDialect);
         this.defaultThinkingEffort = config.getThinkingEffort();
@@ -211,6 +219,11 @@ public class LangChain4jChatProvider implements ChatModelProvider {
             return null;
         }
         return thinkingDialect.effortParams(effort);
+    }
+
+    @Override
+    public String getKey() {
+        return key;
     }
 
     @Override

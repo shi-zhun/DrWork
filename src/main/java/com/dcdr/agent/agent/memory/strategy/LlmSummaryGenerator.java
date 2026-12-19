@@ -121,7 +121,7 @@ public class LlmSummaryGenerator implements SummaryGenerator {
             if (resp == null) return null;
             // 摘要同样是真实开销, 必须记进成本报表; 否则"按来源看"会少一笔, 且找不到是谁花的
             costTracker.record(userId, sessionId, null, CostSource.MEMORY_COMPACTION,
-                    provider.getName(), resp.getTokenUsage());
+                    provider.getKey(), resp.getTokenUsage());
             return resp.getContent();
         });
 
@@ -130,7 +130,7 @@ public class LlmSummaryGenerator implements SummaryGenerator {
             String text = future.get(timeout, TimeUnit.SECONDS);
             long costMs = elapsedMs(startNanos);
             if (text == null || text.isBlank()) {
-                log.warn("摘要生成为空(将降级为滑动窗口): session={}, model={}", sessionId, provider.getName());
+                log.warn("摘要生成为空(将降级为滑动窗口): session={}, model={}", sessionId, provider.getKey());
                 return SummaryResult.failed("摘要模型返回为空", costMs);
             }
             String cleaned = stripFence(text.strip());
@@ -138,7 +138,7 @@ public class LlmSummaryGenerator implements SummaryGenerator {
             if (cleaned.length() > maxChars) {
                 cleaned = cleaned.substring(0, maxChars) + "…";
             }
-            return SummaryResult.ok(cleaned, provider.getName(), costMs);
+            return SummaryResult.ok(cleaned, provider.getKey(), costMs);
         } catch (Exception e) {
             // 超时/线程中断/模型报错都走同一条降级路径, 不动对话链路
             future.cancel(true);

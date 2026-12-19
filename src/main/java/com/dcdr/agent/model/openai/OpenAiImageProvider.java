@@ -24,33 +24,36 @@ public class OpenAiImageProvider implements ImageModelProvider {
 
     private final WebClient webClient;
     private final ObjectMapper mapper = new ObjectMapper();
+    private final String key;
     private final String name;
     private final String model;
     private final String defaultSize;
 
-    public OpenAiImageProvider(String baseUrl, String apiKey, String model, String defaultSize, String name) {
+    public OpenAiImageProvider(String baseUrl, String apiKey, String model, String defaultSize, String key, String name) {
         this(com.dcdr.agent.common.util.WebClientFactory.build(baseUrl, null,
                 java.util.Map.of("Authorization", "Bearer " + apiKey, "Content-Type", "application/json")),
-                model, defaultSize, name);
+                model, defaultSize, key, name);
     }
 
     /**
      * 复用外部构建的 WebClient（动态的自定义模型必须由 WebClientFactory 提供，
      * 避免每个用户配置各自建一套连接池）。
      */
-    public OpenAiImageProvider(WebClient webClient, String model, String defaultSize, String name) {
+    public OpenAiImageProvider(WebClient webClient, String model, String defaultSize, String key, String name) {
         this.webClient = webClient;
-        if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("图片模型未配置: agent.models.image 条目缺少 name");
+        if (key == null || key.isBlank()) {
+            throw new IllegalArgumentException("图片模型未配置: agent.models.image 条目缺少 model");
         }
         if (model == null || model.isBlank()) {
             throw new IllegalArgumentException("图片模型未配置: " + name + " 需在 agent.models.image 指定 model");
         }
+        this.key = key;
         this.name = name;
         this.model = model;
         this.defaultSize = defaultSize != null ? defaultSize : "1024x1024";
     }
 
+    @Override public String getKey() { return key; }
     @Override public String getName() { return name; }
     @Override public ModelType getType() { return ModelType.IMAGE; }
     @Override public String getLabel() { return model; }

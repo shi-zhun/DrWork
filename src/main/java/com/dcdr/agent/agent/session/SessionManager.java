@@ -125,7 +125,7 @@ public class SessionManager {
         }
         String configured = properties.getModels().getDefaultChat();
         return (configured != null && !configured.isBlank())
-                ? configured : modelRegistry.getDefaultChatProvider().getName();
+                ? configured : modelRegistry.getDefaultChatProvider().getKey();
     }
 
     /** 获取会话 */

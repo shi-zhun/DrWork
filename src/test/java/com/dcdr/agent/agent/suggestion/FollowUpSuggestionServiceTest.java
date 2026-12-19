@@ -52,7 +52,7 @@ class FollowUpSuggestionServiceTest {
         properties.setEnabled(true);
         when(promptTemplateLoader.load(anyString())).thenReturn("PROMPT");
         when(modelRegistry.getDefaultChatProvider()).thenReturn(provider);
-        when(provider.getName()).thenReturn("test-provider");
+        when(provider.getKey()).thenReturn("test-provider");
         service = new FollowUpSuggestionService(properties, messageRepository, promptTemplateLoader, modelRegistry, costTracker);
     }
 

@@ -41,33 +41,45 @@ public class ModelRegistry {
     // ===== 注册方法 =====
 
     public void registerChatProvider(ChatModelProvider provider) {
-        chatProviders.put(provider.getName(), provider);
-        log.info("注册对话模型: {} ({})", provider.getName(), provider.getLabel());
+        put(chatProviders, provider.getKey(), provider, "对话");
+        log.info("注册对话模型: {} [{}] ({})", provider.getKey(), provider.getName(), provider.getLabel());
     }
 
     public void registerImageProvider(ImageModelProvider provider) {
-        imageProviders.put(provider.getName(), provider);
-        log.info("注册图片模型: {} ({})", provider.getName(), provider.getLabel());
+        put(imageProviders, provider.getKey(), provider, "图片");
+        log.info("注册图片模型: {} [{}] ({})", provider.getKey(), provider.getName(), provider.getLabel());
     }
 
     public void registerVideoProvider(VideoModelProvider provider) {
-        videoProviders.put(provider.getName(), provider);
-        log.info("注册视频模型: {} ({})", provider.getName(), provider.getLabel());
+        put(videoProviders, provider.getKey(), provider, "视频");
+        log.info("注册视频模型: {} [{}] ({})", provider.getKey(), provider.getName(), provider.getLabel());
     }
 
     public void registerAudioProvider(AudioModelProvider provider) {
-        audioProviders.put(provider.getName(), provider);
-        log.info("注册语音模型: {} ({})", provider.getName(), provider.getLabel());
+        put(audioProviders, provider.getKey(), provider, "语音");
+        log.info("注册语音模型: {} [{}] ({})", provider.getKey(), provider.getName(), provider.getLabel());
     }
 
-    public void setDefaultChatProvider(String name) {
-        this.defaultChatProvider = name;
+    /** 逻辑主键重复时后者覆盖前者并告警(内置清单只收官方端点, 同类型下 model 应唯一) */
+    private <T> void put(Map<String, T> map, String key, T provider, String label) {
+        if (key == null || key.isBlank()) {
+            log.warn("{}模型缺少逻辑主键(model), 跳过注册", label);
+            return;
+        }
+        T prev = map.put(key, provider);
+        if (prev != null) {
+            log.warn("{}模型逻辑主键重复(model={}), 后者覆盖前者; 请检查 agent-models.yml 是否同型号重复配置", label, key);
+        }
     }
 
-    /** 登记模型的上下文窗口(展示用); 非法值(空/<=0)忽略, 前端据此不显示 */
-    public void registerMaxInputTokens(String name, Integer tokens) {
-        if (name == null || tokens == null || tokens <= 0) return;
-        maxInputTokens.put(name, tokens);
+    public void setDefaultChatProvider(String key) {
+        this.defaultChatProvider = key;
+    }
+
+    /** 登记模型的上下文窗口(展示用); key=模型逻辑主键, 非法值(空/<=0)忽略, 前端据此不显示 */
+    public void registerMaxInputTokens(String key, Integer tokens) {
+        if (key == null || tokens == null || tokens <= 0) return;
+        maxInputTokens.put(key, tokens);
     }
 
     /**
@@ -76,24 +88,24 @@ public class ModelRegistry {
      * @return {@code null} = 该模型没声明(自定义模型、或 yaml 里没写 {@code max-input-tokens}),
      *         调用方据此回落到用户设置 / 部署默认 —— 窗口是模型属性, 不该由用户猜。
      */
-    public Integer maxInputTokensOf(String name) {
-        return name == null ? null : maxInputTokens.get(name);
+    public Integer maxInputTokensOf(String key) {
+        return key == null ? null : maxInputTokens.get(key);
     }
 
     // ===== 获取方法 =====
 
-    public ChatModelProvider getChatProvider(String name) {
-        ChatModelProvider p = chatProviders.get(name);
+    public ChatModelProvider getChatProvider(String key) {
+        ChatModelProvider p = chatProviders.get(key);
         if (p == null) {
-            throw new BusinessException(404, "对话模型不存在: " + name, "MODEL_NOT_FOUND");
+            throw new BusinessException(404, "对话模型不存在: " + key, "MODEL_NOT_FOUND");
         }
         return p;
     }
 
-    public ImageModelProvider getImageProvider(String name) {
-        ImageModelProvider p = imageProviders.get(name);
+    public ImageModelProvider getImageProvider(String key) {
+        ImageModelProvider p = imageProviders.get(key);
         if (p == null) {
-            throw new BusinessException(404, "图片模型不存在: " + name, "MODEL_NOT_FOUND");
+            throw new BusinessException(404, "图片模型不存在: " + key, "MODEL_NOT_FOUND");
         }
         return p;
     }
@@ -103,18 +115,18 @@ public class ModelRegistry {
         return imageProviders.values().stream().findFirst().orElse(null);
     }
 
-    public VideoModelProvider getVideoProvider(String name) {
-        VideoModelProvider p = videoProviders.get(name);
+    public VideoModelProvider getVideoProvider(String key) {
+        VideoModelProvider p = videoProviders.get(key);
         if (p == null) {
-            throw new BusinessException(404, "视频模型不存在: " + name, "MODEL_NOT_FOUND");
+            throw new BusinessException(404, "视频模型不存在: " + key, "MODEL_NOT_FOUND");
         }
         return p;
     }
 
-    public AudioModelProvider getAudioProvider(String name) {
-        AudioModelProvider p = audioProviders.get(name);
+    public AudioModelProvider getAudioProvider(String key) {
+        AudioModelProvider p = audioProviders.get(key);
         if (p == null) {
-            throw new BusinessException(404, "语音模型不存在: " + name, "MODEL_NOT_FOUND");
+            throw new BusinessException(404, "语音模型不存在: " + key, "MODEL_NOT_FOUND");
         }
         return p;
     }
@@ -140,14 +152,14 @@ public class ModelRegistry {
     }
 
     /**
-     * 按名称获取任意类型的 Provider
+     * 按逻辑主键获取任意类型的 Provider
      */
-    public Object getProvider(String name) {
-        if (chatProviders.containsKey(name)) return chatProviders.get(name);
-        if (imageProviders.containsKey(name)) return imageProviders.get(name);
-        if (videoProviders.containsKey(name)) return videoProviders.get(name);
-        if (audioProviders.containsKey(name)) return audioProviders.get(name);
-        throw new BusinessException(404, "模型不存在: " + name, "MODEL_NOT_FOUND");
+    public Object getProvider(String key) {
+        if (chatProviders.containsKey(key)) return chatProviders.get(key);
+        if (imageProviders.containsKey(key)) return imageProviders.get(key);
+        if (videoProviders.containsKey(key)) return videoProviders.get(key);
+        if (audioProviders.containsKey(key)) return audioProviders.get(key);
+        throw new BusinessException(404, "模型不存在: " + key, "MODEL_NOT_FOUND");
     }
 
     /**
@@ -155,20 +167,21 @@ public class ModelRegistry {
      */
     public List<ModelInfo> listModels() {
         List<ModelInfo> list = new ArrayList<>();
-        chatProviders.values().forEach(p -> list.add(toModelInfo(p.getName(), p.getType(), p.getProvider(), p.getLabel(), null, isDefaultChat(p.getName()), p.getReasoningEfforts())));
-        imageProviders.values().forEach(p -> list.add(toModelInfo(p.getName(), p.getType(), p.getProvider(), p.getLabel(), null, false, null)));
-        videoProviders.values().forEach(p -> list.add(toModelInfo(p.getName(), p.getType(), p.getProvider(), p.getLabel(), p.capabilities(), false, null)));
-        audioProviders.values().forEach(p -> list.add(toModelInfo(p.getName(), p.getType(), p.getProvider(), p.getLabel(), null, false, null)));
+        chatProviders.values().forEach(p -> list.add(toModelInfo(p.getKey(), p.getName(), p.getType(), p.getProvider(), p.getLabel(), null, isDefaultChat(p.getKey()), p.getReasoningEfforts())));
+        imageProviders.values().forEach(p -> list.add(toModelInfo(p.getKey(), p.getName(), p.getType(), p.getProvider(), p.getLabel(), null, false, null)));
+        videoProviders.values().forEach(p -> list.add(toModelInfo(p.getKey(), p.getName(), p.getType(), p.getProvider(), p.getLabel(), p.capabilities(), false, null)));
+        audioProviders.values().forEach(p -> list.add(toModelInfo(p.getKey(), p.getName(), p.getType(), p.getProvider(), p.getLabel(), null, false, null)));
         return list;
     }
 
-    private boolean isDefaultChat(String name) {
-        return defaultChatProvider != null && defaultChatProvider.equals(name);
+    private boolean isDefaultChat(String key) {
+        return defaultChatProvider != null && defaultChatProvider.equals(key);
     }
 
-    private ModelInfo toModelInfo(String name, ModelType type, String provider, String label, List<String> capabilities,
-                                  boolean isDefault, List<String> reasoningEfforts) {
+    private ModelInfo toModelInfo(String key, String name, ModelType type, String provider, String label,
+                                  List<String> capabilities, boolean isDefault, List<String> reasoningEfforts) {
         ModelInfo info = new ModelInfo();
+        info.setKey(key);
         info.setName(name);
         info.setType(type);
         info.setProvider(provider);
@@ -178,16 +191,16 @@ public class ModelRegistry {
         info.setEnabled(true);
         info.setUiMode(UIMode.fromModelType(type).getValue());
         info.setDefault(isDefault);
-        info.setMaxInputTokens(maxInputTokens.get(name));
+        info.setMaxInputTokens(maxInputTokens.get(key));
         return info;
     }
 
     /** 获取模型类型 */
-    public ModelType getModelType(String name) {
-        if (chatProviders.containsKey(name)) return ModelType.CHAT;
-        if (imageProviders.containsKey(name)) return ModelType.IMAGE;
-        if (videoProviders.containsKey(name)) return ModelType.VIDEO;
-        if (audioProviders.containsKey(name)) return ModelType.AUDIO;
-        throw new BusinessException(404, "模型不存在: " + name, "MODEL_NOT_FOUND");
+    public ModelType getModelType(String key) {
+        if (chatProviders.containsKey(key)) return ModelType.CHAT;
+        if (imageProviders.containsKey(key)) return ModelType.IMAGE;
+        if (videoProviders.containsKey(key)) return ModelType.VIDEO;
+        if (audioProviders.containsKey(key)) return ModelType.AUDIO;
+        throw new BusinessException(404, "模型不存在: " + key, "MODEL_NOT_FOUND");
     }
 }

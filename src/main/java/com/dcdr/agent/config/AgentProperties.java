@@ -170,7 +170,7 @@ public class AgentProperties {
         public static final String DEFAULT_API_KEY_SECRET = "dcdr-agent-model-api-key-secret-default";
 
         /**
-         * 默认对话模型: 必须是内置模型清单(agent-models.yml)里的 name。
+         * 默认对话模型: 必须是内置模型清单(agent-models.yml)里 chat[].model(逻辑主键)。
          * <p>刻意不在代码里给默认值 —— 模型名属于部署配置, 写死会让"换默认模型"变成改代码发版;
          * 未配置时由 ModelRegistry 回退到第一个已注册对话模型(见 ModelAutoConfiguration)。
          */
@@ -197,6 +197,7 @@ public class AgentProperties {
 
     @Data
     public static class ModelConfig {
+        /** 展示名(只用于界面/日志, 不参与注册表 key、默认模型、会话/Agent/任务保存等逻辑关联) */
         private String name;
         private boolean enabled = true;
         private String provider;
@@ -210,6 +211,8 @@ public class AgentProperties {
         private String manualBaseUrl;
         /** 鉴权头格式: bearer(默认, 即 "Bearer <key>") 或 raw(即 "<key>", 部分中转平台用) */
         private String authScheme = "bearer";
+        /** 上游模型 id, 同时是内置模型的逻辑主键(内置清单只收官方端点, 同类型下同名即同一模型);
+         *  路由、default-chat、会话/Agent/定时任务/工作流/消息落库都引用它。自定义模型规则外: 其主键为 custom:&lt;uuid&gt; */
         private String model;
         /** 语音合成(TTS)专用模型名(可选, 默认同 model): 同一端点 STT/TTS 型号不同时配置(如 whisper-1 / tts-1) */
         private String ttsModel;
@@ -222,10 +225,45 @@ public class AgentProperties {
          * (截断走 {@code agent.memory.context-token-limit} 那套预算)。
          * <p>为什么要有: 模型下拉里看不到"这个模型能吃多少", 只能撞到超限报错再倒推;
          * 而"是不是该换个更大的模型"恰恰要先看这个数。
+         * <p>写法支持两种: 纯数字(按 token, 如 {@code 1048576}) 或带后缀的简写
+         * ({@code 1M} / {@code 128K}, <b>1024 进制</b>, 与前端 formatWindow 折算同口径)。
+         * 简写只是给人看的输入形式, 解析后仍是 token 绝对值, 下游/接口契约不变。
          * <p>留空 = 未核实, 前端不显示。各厂商标注口径不一(有的按 token、有的按字符、有的只给"页"),
          * 没把握时宁可空着 —— 写错的值比没有的值更容易误导。
          */
-        private Integer maxInputTokens;
+        private String maxInputTokens;
+
+        /**
+         * 把 {@link #maxInputTokens} 解析成 token 绝对值。
+         * <p><b>为什么单独给方法</b>: 配置项要可读({@code 1M}), 而注册中心/接口只认整数(见
+         * {@code ModelInfo.maxInputTokens}), 解析必须在两者之间收口, 不能散到调用方。
+         * <ul>
+         *   <li>纯数字 → 原样(兼容历史配置 {@code 1048576});</li>
+         *   <li>{@code N K} / {@code N M} → {@code N * 1024} / {@code N * 1048576}(1024 进制,
+         *       不是 1000 —— 厂商说的 1M 上下文就是 2²⁰, 前端也按 1024 折回显示);</li>
+         *   <li>小写 k/m、前后空格都容忍; 无法解析或 &lt;=0 返回 null(按"未声明"处理, 前端不显示)。</li>
+         * </ul>
+         */
+        private static final java.util.regex.Pattern MAX_INPUT_PATTERN =
+                java.util.regex.Pattern.compile("^(\\d+)\\s*([kKmM]?)$");
+
+        public Integer resolvedMaxInputTokens() {
+            if (maxInputTokens == null || maxInputTokens.isBlank()) return null;
+            String value = maxInputTokens.trim();
+            java.util.regex.Matcher m = MAX_INPUT_PATTERN.matcher(value);
+            if (!m.matches()) return null;
+            try {
+                long n = Long.parseLong(m.group(1));
+                String unit = m.group(2);
+                if ("k".equalsIgnoreCase(unit)) n *= 1024L;
+                else if ("m".equalsIgnoreCase(unit)) n *= 1024L * 1024L;
+                // 超出 Integer 范围没有意义(窗口不会到 20 亿 token): 按未声明处理
+                return n > 0 && n <= Integer.MAX_VALUE ? (int) n : null;
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+
         /** 思考强度默认档(如 low/medium/xhigh, 空=不干预走模型默认)。
          *  取值必须落在 {@link #thinkingEfforts} 的集合里, 否则请求期会被忽略。
          *  请求里显式带了 thinkingEffort 时以请求为准 —— 这里只是"没选档"时的兜底。 */
@@ -234,6 +272,12 @@ public class AgentProperties {
          *  不填=按厂商默认; 显式配 {@code []}=该模型不能调档(前端置灰)。
          *  这是"按模型来"的真值源, 前端模型列表照它渲染刻度。 */
         private List<String> thinkingEfforts;
+        /**
+         * 思考方言(可选): 枚举 {@link com.dcdr.agent.model.langchain4j.ThinkingDialect}。
+         * <p>用于中转或聚合网关(base-url 不在内置识别名单)时显式指定思考参数口径;
+         * 不填或填 auto 时仍按 base-url 自动识别 —— 换回官网端点无需改代码。
+         */
+        private com.dcdr.agent.model.langchain4j.ThinkingDialect thinkingDialect;
         private String size;
         private List<String> capabilities = new ArrayList<>();
     }

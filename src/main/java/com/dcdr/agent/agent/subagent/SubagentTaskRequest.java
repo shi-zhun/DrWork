@@ -77,7 +77,7 @@ public record SubagentTaskRequest(
         sub.setTools(filter(parentDefs, names));
 
         return new SubagentTaskRequest(parentSessionId, userId, description, prompt,
-                provider, provider != null ? provider.getName() : null,
+                provider, provider != null ? provider.getKey() : null,
                 sub, subTools, names,
                 taskTokens, taskTokenLimit, sessionTokenLimit, sessionTokensBefore);
     }

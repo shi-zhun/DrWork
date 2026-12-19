@@ -33,3 +33,23 @@
   本机 `.env` 已补齐）；
   ② 游客模式默认关，需要时设 `AGENT_GUEST_ENABLED=true`；③ 命令审批的旧待确认卡片在升级后失效
   （凭证改密钥化），重新确认即可；④ Actuator 的 Prometheus 抓取需带管理员 Token。
+
+### [模型配置] 改模型展示名后报「对话模型不存在: deepseek-chat」（2026-12-19）
+
+- **状态**：✅ 已修复（随本次提交）
+- **升级必做**：已部署的库不会自动重跑 `v4.0_schema.sql`（initdb 只在空数据卷执行），存量模型标识仍是旧
+  `name`。升级后需手工执行一次：`psql -h <host> -U <user> -d <db> -f docs/sql/v4.0_schema.sql`
+  （脚本全部可重复执行）；未执行前，引用旧 name 的会话/专家/定时任务仍会 404。
+- **现象**：`agent-models.yml` 里把 `deepseek-chat` 改名为 `deepseek-chat-flash-1214` 后，对话接口返回
+  `系统错误: 对话模型不存在: deepseek-chat`。
+- **根因**：`ModelRegistry` 以配置 `name` 作逻辑主键，而 `application.yml` 的 `default-chat`、`sessions.model`、
+  `agent_definitions.model`、`scheduled_tasks.model` 等全部按 `name` 强制关联；改名即断链。
+  且 `getDefaultChatProvider` 找不到配置名时会静默回退首个模型，启动阶段不暴露问题。
+- **修复**：按「`name` 只做展示、`model` 做内置逻辑主键（自定义模型固定 `custom:<uuid>`）」重构全链路：
+  Provider 接口新增 `getKey()`，注册表/路由/会话/Agent/定时任务/工作流/消息/成本/熔断/前端模型选择全部改用
+  逻辑主键；`/api/models` 增加 `key` 字段、`name` 只做展示；`default-chat` 改填 `model`；
+  `ModelAutoConfiguration` 启动时校验 `default-chat` 是否指向已注册模型并告警；
+  `docs/sql/v4.0_schema.sql` 追加旧 `name` → 新 `model` 的存量迁移 SQL；`localStorage` 里按旧标识存的
+  思考档位/上下文覆盖按旧键迁移到新主键（改过展示名的 DeepSeek 走显式映射表）。
+- **防复发**：`ModelRegistry` 对同类型重复逻辑主键覆盖告警；`default-chat` 指向未注册 key 启动告警；
+  迁移脚本可重复执行；前端 `resolveModelBrand`/`labelOf` 单测与后端相关单测已更新。

@@ -29,7 +29,7 @@ spring:
   # 的行为都与不加这行一致。优先级仍是: 命令行参数 > 环境变量 > application-local.yml > 本文件。
   # 想临时忽略 local 跑一次, 启动参数加 --spring.profiles.active=default("default" 即"无 profile")。
   profiles:
-    active: local
+    active: dev
 
   # 优雅停机每阶段等待上限 (可结合停机事件把 running 工作流标记为 interrupted)
   lifecycle:
@@ -371,9 +371,8 @@ agent:
       keep-recent: 6
       # 摘要正文上限(字符)。摘要本身也在上下文里, 不设上限等于换个方式膨胀
       summary-max-chars: 4000
-      # 摘要用模型。填 model-registry 里的 provider 名(application.yml 中 models.chat 的 name:
-      # 如 qwen-chat / deepseek-chat), 不是上游模型 id(如 qwen3.8-flash) —— 填 id 会在
-      # getChatProvider 抛 404, 被降级路径吞掉, 表现为"摘要压缩永远不生效"。
+      # 摘要用模型。填 agent-models.yml chat[].model(逻辑主键, 如 qwen3.8-flash / DeepSeek-V4.1-Flash),
+      # 不是展示名 name —— 填展示名会在 getChatProvider 抛 404, 被降级路径吞掉, 表现为"摘要压缩永远不生效"。
       # 留空 = 跟随系统默认对话模型。建议配低成本模型 —— 它是周期性调用
       model: ""
       # 单次摘要调用超时(秒)。超时即降级为滑动窗口, 不让用户卡在"发消息没反应"。
@@ -404,7 +403,7 @@ agent:
       # 之所以默认 true: 否则部署方把 enabled 设为 true 后什么都不会发生 ——
       # 一个显式开关被另一个开关的默认值悄悄抵消, 排查起来很费解。
       user-default: true
-      # 抽取用模型。同样填 provider 名(如 qwen-chat), 不是上游模型 id; 留空 = 系统默认对话模型。
+      # 抽取用模型。同样填 agent-models.yml chat[].model(如 qwen3.8-flash), 不是展示名 name; 留空 = 系统默认对话模型。
       # 建议配低成本模型
       model: ""
       # 每多少轮抽取一次(按会话累计消息数估算); 4 轮约等于一次完整任务的规模
@@ -587,7 +586,7 @@ agent:
         threshold: 24000
         # 摘要用模型。留空 = **跟随本轮用户选中的模型**(含 custom:<id> 自定义模型) ——
         #   "这一轮用谁的 Key 就用谁的", 不会出现"用户选了自定义模型、后台却在调平台默认模型"的隐形跨平台调用。
-        #   填 agent-models.yml 里 chat[].name(如 qwen-chat)可指定专用低成本模型;
+        #   填 agent-models.yml 里 chat[].model(如 qwen3.8-flash, 逻辑主键)可指定专用低成本模型, 不是展示名 name;
         #   注意这里走 ModelRegistry, **不能**填 custom:<id>(自定义模型不在注册表, 会 404 并退化为硬截断)。
         #   只想省钱又不在意用谁的 Key 时, 建议显式填一个便宜的平台模型。
         model: ""
@@ -828,7 +827,7 @@ agent:
       # 只在"含指代 / 过短 / 以'呢'追问"时触发; 超时或失败自动回退原句, 不阻断对话。
       rewrite:
         enabled: true
-        # 改写用模型: 填 model-registry 的 provider 名(如 qwen-chat), 不是上游模型 id; 留空跟随系统默认
+        # 改写用模型: 填 agent-models.yml chat[].model(如 qwen3.8-flash, 逻辑主键), 不是展示名 name; 留空跟随系统默认
         # 建议配低成本模型 —— 它是"每轮可能触发一次"的小调用
         model: ""
         # 超时(秒): 这段等待发生在首字节之前, 别调大
@@ -891,8 +890,8 @@ agent:
 
   # 模型配置: 这里只放"用哪个默认模型"和密钥; 内置模型清单在 agent-models.yml
   models:
-    # 默认对话模型: 必填, 取 agent-models.yml 里 chat[].name; 留空则回退第一个已注册模型
-    default-chat: "deepseek-chat"
+    # 默认对话模型: 必填, 取 agent-models.yml 里 chat[].model(逻辑主键, 不是展示名 name); 留空则回退第一个已注册模型
+    default-chat: "DeepSeek-V4.1-Flash"
     # 用户自定义模型 apiKey 的 AES 加密主密钥。**必须**经环境变量 MODEL_API_KEY_SECRET 注入
     # (不可与其他密钥复用: 复用会让"一处泄露"波及两处)。
     # 缺省(空)时启动会被 SecretGuard 拒绝 —— 主密钥公开可知时, 拿到库里的密文即可解出用户真实 Key。
@@ -902,7 +901,7 @@ agent:
 
     # 内置模型清单(chat / image / video / audio)已拆到独立文件 agent-models.yml, 由本文件头的
     # spring.config.import 引入 —— 改型号 / 端点 / 思考档位只动那个文件, 不必再翻主配置。
-    # 上面 default-chat 填的 name 必须存在于 agent-models.yml 的 chat 清单里。
+    # 上面 default-chat 填的 model 必须存在于 agent-models.yml 的 chat 清单里(填错启动告警并回退到第一个模型)。
 
   # ===== V3.0-alpha 配置 (F-30 智能路由 / F-31 触发层 / F-33 执行容错) =====
   v3:
@@ -1005,7 +1004,7 @@ agent:
       # 需 >= 单次任务最长执行时间(工作流的 Agent 调用可能较久), 又不宜过大(崩溃后要等这么久才接管)。
       lock-ttl-seconds: 300
 
-    # F-40.4 LLM 熔断: 按模型名统计失败率, 开断后快速失败 503
+    # F-40.4 LLM 熔断: 按模型逻辑主键(model / custom:<uuid>)统计失败率, 开断后快速失败 503
     circuit-breaker:
       enabled: false
       # 开断失败率阈值 (0~1, 窗口内调用数需达到 min-calls)

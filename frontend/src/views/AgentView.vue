@@ -250,7 +250,7 @@
         </el-form-item>
         <el-form-item label="模型">
           <el-select v-model="form.model" placeholder="留空使用系统默认" clearable filterable style="width:100%">
-            <el-option v-for="m in chatModels" :key="m.name" :label="m.label" :value="m.name" />
+            <el-option v-for="m in chatModels" :key="m.key" :label="m.label" :value="m.key" />
           </el-select>
         </el-form-item>
         <el-form-item label="温度">

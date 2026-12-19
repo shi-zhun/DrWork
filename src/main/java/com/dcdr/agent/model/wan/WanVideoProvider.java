@@ -42,27 +42,30 @@ public class WanVideoProvider implements VideoModelProvider {
 
     private final WebClient webClient;
     private final ObjectMapper mapper = new ObjectMapper();
+    private final String key;
     private final String name;
     private final String model;
     /** 图生视频(i2v)专用模型名, 为空时回退到 model */
     private final String modelI2v;
     private final boolean demo;
 
-    public WanVideoProvider(String baseUrl, String apiKey, String model, String name, String modelI2v) {
+    public WanVideoProvider(String baseUrl, String apiKey, String model, String key, String name, String modelI2v) {
         this(com.dcdr.agent.common.util.WebClientFactory.build(baseUrl, null,
                 java.util.Map.of("Authorization", "Bearer " + apiKey, "Content-Type", "application/json")),
-                apiKey, model, name, modelI2v);
+                apiKey, model, key, name, modelI2v);
     }
 
     /** 复用外部 WebClient（自定义模型由 WebClientFactory 统一连接池） */
-    public WanVideoProvider(WebClient webClient, String apiKey, String model, String name, String modelI2v) {
+    public WanVideoProvider(WebClient webClient, String apiKey, String model, String key, String name, String modelI2v) {
         this.webClient = webClient;
         this.model = model;
         this.modelI2v = (modelI2v != null && !modelI2v.isBlank()) ? modelI2v : model;
-        this.name = name != null ? name : "wan-video";
+        this.key = key != null ? key : model;
+        this.name = name != null ? name : model;
         this.demo = apiKey == null || apiKey.isBlank() || apiKey.contains("demo");
     }
 
+    @Override public String getKey() { return key; }
     @Override public String getName() { return name; }
     @Override public ModelType getType() { return ModelType.VIDEO; }
     @Override public String getLabel() { return model; }

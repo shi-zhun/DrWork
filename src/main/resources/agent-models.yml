@@ -9,9 +9,10 @@
 #   · 优先级: 低于 application-local.yml / 命令行参数 / 环境变量, 本机改清单照样能覆盖。
 #   · 不在这里的: agent.models.default-chat(默认对话模型) 与 api-key-secret /
 #     allow-default-key-secret(用户自定义模型 Key 的加密主密钥), 属部署与安全口径, 留在主配置。
-#     注意 default-chat 填的是本文件 chat 清单里的 name, 改名时两处一起看。
+#     注意 default-chat 填的是本文件 chat 清单里的 model(逻辑主键), 不是展示名 name。
 #
 # 字段含义见 AgentProperties.ModelConfig(XxxConfig 类的注释是"为什么", 这里是"当前值")。
+# name = 仅展示用(可随时改名, 不影响注册表/会话/路由); model = 逻辑主键 + 上游模型 id(内置只收官方端点, 改名会断历史关联)
 
 agent:
   models:
@@ -40,7 +41,8 @@ agent:
     # 输出上限(max-tokens, 可选): 思考型模型的思维链与正文共用这份预算, 设成 2000 这类小值会把预算耗在思考上,
     # 表现为正文零输出 + finish_reason=length。要设就从 8192 起步("想完还能写"), 不要照搬旧配置里的小值
     # 上下文窗口(max-input-tokens, 可选): 仅用于模型下拉展示与预算估算, 不进请求、不做截断依据。
-    # 填输入 token 上限的绝对值(1048576 = 1M, 131072 = 128K), 界面自动折算成 K/M。
+    # 写法: 简写 1M / 128K / 200K(1024 进制, 与厂商宣传口径和前端折算一致), 或纯数字 1048576;
+    # 解析收口在 AgentProperties.ModelConfig#resolvedMaxInputTokens(), 下游只认 token 绝对值。
     # 不填 = 未核实(前端不显示) —— 各厂商标注口径不一(按 token / 按字符 / 只给"页"), 猜错比不写更误导。
     chat:
       - name: "zhipu-chat"
@@ -53,7 +55,7 @@ agent:
         # 厂商口径(2026-11 核对): GLM-5.3 上下文 1M、最大输出 128K; 思考强制开启,
         # reasoning_effort 三档 low/high/max(默认 max)。这里仍声明 [none] 是有意的 ——
         # 开启档位会改变全部调用方的请求形状与费用, 待确认后把下一行改成 [low, high, max] 即可
-        max-input-tokens: 1048576
+        max-input-tokens: 1M
         thinking-efforts: [none]
         capabilities:
           - function_calling
@@ -69,7 +71,7 @@ agent:
         base-url: "https://open.bigmodel.cn/api/paas/v4"
         model: "glm-5.3-flash"
         temperature: 0.7
-        max-input-tokens: 1048576
+        max-input-tokens: 1M
         thinking-efforts: [none]
         capabilities:
           - function_calling
@@ -84,7 +86,7 @@ agent:
         base-url: "https://open.bigmodel.cn/api/paas/v4"
         model: "glm-5v-turbo"
         temperature: 0.7
-        max-input-tokens: 204800
+        max-input-tokens: 200K
         thinking-efforts: [none]
         capabilities:
           - vision
@@ -97,7 +99,7 @@ agent:
         base-url: "https://dashscope.aliyuncs.com/compatible-mode/v1"
         model: "qwen3.8-flash"
         # 厂商口径: 上下文 1M、输出 128K(仅文本; 看图走 VL 变体)
-        max-input-tokens: 1048576
+        max-input-tokens: 1M
         # Qwen3.8 官方三档是 low/medium/xhigh(没有 high); 换成不支持档位的型号时改 [none]
         thinking-efforts: [low, medium, xhigh]
         # 默认档注释掉: 填了等于改变全部调用方的行为(想法长度与费用都会变)
@@ -114,23 +116,28 @@ agent:
         api-key: ${DASHSCOPE_API_KEY:demo-key}
         base-url: "https://dashscope.aliyuncs.com/compatible-mode/v1"
         model: "qwen4-max"
-        max-input-tokens: 1048576
+        max-input-tokens: 1M
         thinking-efforts: [low, medium, xhigh]
         capabilities:
           - vision
           - function_calling
 
-      - name: "deepseek-chat"
+      - name: "deepseek-chat-flash-1214"
         enabled: true
         provider: "deepseek"
         api-key: ${DEEPSEEK_API_KEY:demo-key}
-        base-url: "https://api.deepseek.com"
-        model: "deepseek-v4.1-flash"
+#        base-url: "https://api.deepseek.com"
+        base-url: "https://developer.amd.com.cn/radeon/api/v1"
+        model: "DeepSeek-V4.1-Flash"
         # 厂商口径: 上下文 1M、最大输出 384K(官方模型列表 context_window=1048576)
-        max-input-tokens: 1048576
+        max-input-tokens: 1M
         # DeepSeek 思考模式实际三档: low/high/max(最小/最高档默认 high);
         # minimal/medium/xhigh 是官方别名, 这里只列真档位, 免得前端出现两个语义相同的刻度
         thinking-efforts: [low, high, max]
+        # 聚合网关默认思维链关闭, 显式给模型级默认档 high: 用户没选档时也下发 reasoning_effort
+        thinking-effort: high
+        # 思考方言显式声明: 不依赖 base-url 域名识别, 换回官网 api.deepseek.com 或换其他网关都不用改代码
+        thinking-dialect: deepseek
         capabilities:
           - function_calling
 
@@ -142,7 +149,7 @@ agent:
         base-url: "https://api.deepseek.com"
         model: "deepseek-v4-pro"
         # 与 v4.1-flash 同窗口(官方口径 1M / 输出 384K), 贵在推理深度而不是上下文
-        max-input-tokens: 1048576
+        max-input-tokens: 1M
         thinking-efforts: [low, high, max]
         capabilities:
           - function_calling
@@ -157,7 +164,7 @@ agent:
         model: "kimi-k3"
         # 厂商口径: k3 = 1M 窗口(k3-256k 才是 256K 那一档, 别混); CodeBuddy 现役对应 kimi-k3-2,
         # 这里沿用平台已配置的 kimi-k3, 换成带后缀的版本号时只改 model 一行(档位口径不变)
-        max-input-tokens: 1048576
+        max-input-tokens: 1M
         thinking-efforts: [low, high, max]
         capabilities:
           - function_calling
@@ -172,7 +179,7 @@ agent:
         model: "doubao-seed-evolving"
         temperature: 0.7
         # 厂商口径(火山方舟模型列表): 上下文 1024K、最大输出 256K, 文本/图片/视频输入
-        max-input-tokens: 1048576
+        max-input-tokens: 1M
         thinking-efforts: [none]
         capabilities:
           - vision
@@ -191,7 +198,7 @@ agent:
         model: "ernie-5.1"
         temperature: 0.7
         # 厂商口径: 128K 上下文(千帆 v2 兼容端点)
-        max-input-tokens: 131072
+        max-input-tokens: 128K
         thinking-efforts: [none]
         capabilities:
           - function_calling
@@ -207,10 +214,11 @@ agent:
         enabled: true
         provider: "hunyuan"
         api-key: ${HUNYUAN_API_KEY:demo-key}
-        base-url: "https://tokenhub.tencentmaas.com/v1"
+#        base-url: "https://tokenhub.tencentmaas.com/v1"
+        base-url: "https://developer.amd.com.cn/radeon/api/v1"
         model: "hy4"
         temperature: 0.7
-        max-input-tokens: 1048576
+        max-input-tokens: 1M
         thinking-efforts: [none]
         capabilities:
           - vision
@@ -227,7 +235,7 @@ agent:
         base-url: "https://tokenhub.tencentmaas.com/v1"
         model: "hy4-flash"
         temperature: 0.7
-        max-input-tokens: 1048576
+        max-input-tokens: 1M
         thinking-efforts: [none]
         capabilities:
           - vision
@@ -242,7 +250,7 @@ agent:
         base-url: "https://api.minimax.cn/v1"
         model: "MiniMax-M3.1-Flash"
         temperature: 0.7
-        max-input-tokens: 1048576
+        max-input-tokens: 1M
         thinking-efforts: [low, medium, high, xhigh, max]
         capabilities:
           - vision
@@ -259,7 +267,7 @@ agent:
         base-url: "https://api.minimax.cn/v1"
         model: "MiniMax-M2.7"
         temperature: 0.7
-        max-input-tokens: 204800
+        max-input-tokens: 200K
         thinking-efforts: [none]
         capabilities:
           - function_calling

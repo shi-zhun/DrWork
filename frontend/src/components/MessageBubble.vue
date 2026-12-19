@@ -37,6 +37,7 @@
         v-if="traceSegments.length"
         :segments="traceSegments"
         :default-open="reasoningOpen"
+        :duration-ms="msg.durationMs"
         @undo-op="$emit('undo-op', $event)"
         @preview-code="$emit('preview-code', $event)"
       />

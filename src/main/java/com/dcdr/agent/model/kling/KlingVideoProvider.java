@@ -41,15 +41,16 @@ public class KlingVideoProvider implements VideoModelProvider {
 
     private final WebClient webClient;
     private final ObjectMapper mapper = new ObjectMapper();
+    private final String key;
     private final String name;
     private final String model;
     private final boolean demo;
 
-    public KlingVideoProvider(String baseUrl, String apiKey, String model, String name) {
-        this(baseUrl, apiKey, "bearer", model, name);
+    public KlingVideoProvider(String baseUrl, String apiKey, String model, String key, String name) {
+        this(baseUrl, apiKey, "bearer", model, key, name);
     }
 
-    public KlingVideoProvider(String baseUrl, String apiKey, String authScheme, String model, String name) {
+    public KlingVideoProvider(String baseUrl, String apiKey, String authScheme, String model, String key, String name) {
         this.demo = apiKey == null || apiKey.isBlank() || apiKey.toLowerCase().contains("demo");
         // authScheme=raw 时部分中转平台要求 "Authorization: <key>"(不带 Bearer 前缀)
         // authScheme=bearer(默认) 时 "Authorization: Bearer <key>"
@@ -57,17 +58,20 @@ public class KlingVideoProvider implements VideoModelProvider {
         this.webClient = com.dcdr.agent.common.util.WebClientFactory.build(baseUrl, null,
                 java.util.Map.of("Authorization", authHeader, "Content-Type", "application/json"));
         this.model = model;
+        this.key = key;
         this.name = name;
     }
 
     /** 复用外部 WebClient（自定义模型由 WebClientFactory 统一连接池），鉴权沿用默认 Bearer */
-    public KlingVideoProvider(WebClient webClient, String apiKey, String model, String name) {
+    public KlingVideoProvider(WebClient webClient, String apiKey, String model, String key, String name) {
         this.demo = apiKey == null || apiKey.isBlank() || apiKey.toLowerCase().contains("demo");
         this.webClient = webClient;
         this.model = model;
+        this.key = key;
         this.name = name;
     }
 
+    @Override public String getKey() { return key; }
     @Override public String getName() { return name; }
     @Override public ModelType getType() { return ModelType.VIDEO; }
     @Override public String getLabel() { return model; }

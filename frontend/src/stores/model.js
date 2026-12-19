@@ -13,6 +13,14 @@ const THINKING_EFFORT_KEY = 'dcdr:thinking-effort'
 const CONTEXT_WINDOW_KEY = 'dcdr:context-window'
 
 /**
+ * 旧标识 → 新逻辑主键, 仅覆盖"改过展示名、无法靠 m.name 猜中"的模型。
+ * 与 docs/sql/v4.0_schema.sql 的存量迁移同口径；一次性升级迁移, 后续版本可删。
+ */
+const LEGACY_MODEL_KEYS = {
+  'deepseek-chat': 'DeepSeek-V4.1-Flash'
+}
+
+/**
  * 档位取值由**模型**决定(后端 ModelInfo.reasoningEfforts), 不是平台固定集合, 所以这里不做枚举校验;
  * 只校验形状(短标识符), 范围由后端按模型判断 —— 不属于该模型的值会被忽略并回到默认。
  */
@@ -92,11 +100,53 @@ export const useModelStore = defineStore('model', {
       this.loading = true
       try {
         const list = await getModels()
-        // 防御: 接口异常返回 null 时, 任何 `models.find(...)` 都会把整页渲染打断
+        // 防御: 接口异常返回 null 时，任何 `models.find(...)` 都会把整页渲染打断
         this.models = Array.isArray(list) ? list : []
         this.loaded = true
+        this.migrateLegacyModelKeys()
       } finally {
         this.loading = false
+      }
+    },
+    /**
+     * 旧版前端按展示名 name 存思考档位/上下文覆盖；逻辑主键改为 key 后把旧键搬到新键，
+     * 避免用户此前选好的思考强度在升级后悄悄丢失（表现为"跟随模型默认"）。
+     * name 被改过的模型靠列表猜不到旧键，走 LEGACY_MODEL_KEYS 显式映射。
+     */
+    migrateLegacyModelKeys() {
+      const migrate = (map) => {
+        const next = { ...map }
+        let changed = false
+        const move = (from, to) => {
+          if (!from || !to || from === to || next[to] !== undefined || next[from] === undefined) return
+          next[to] = next[from]
+          delete next[from]
+          changed = true
+        }
+        for (const [oldKey, newKey] of Object.entries(LEGACY_MODEL_KEYS)) move(oldKey, newKey)
+        for (const m of this.models || []) {
+          if (!m || !m.key || !m.name || m.key === m.name) continue
+          move(m.name, m.key)
+        }
+        return changed ? next : null
+      }
+      const efforts = migrate(this.thinkingEfforts)
+      if (efforts) {
+        this.thinkingEfforts = efforts
+        try {
+          localStorage.setItem(THINKING_EFFORT_KEY, JSON.stringify(efforts))
+        } catch {
+          // 写不进去只影响下次打开还在不在，本次迁移结果仍留在内存里
+        }
+      }
+      const windows = migrate(this.contextWindows)
+      if (windows) {
+        this.contextWindows = windows
+        try {
+          localStorage.setItem(CONTEXT_WINDOW_KEY, JSON.stringify(windows))
+        } catch {
+          // 同思考档位：写失败不阻断模型列表加载
+        }
       }
     },
     /** 某个模型当前的思考档位; 未设置返回 ''(调用方据此不向请求里带字段) */
@@ -149,11 +199,11 @@ export const useModelStore = defineStore('model', {
         // 同思考档位: 写不进去只影响下次打开还在不在
       }
     },
-    /** 默认对话模型名 (优先 isDefault, 否则取第一个对话模型) */
+    /** 默认对话模型逻辑主键 (优先 isDefault, 否则取第一个对话模型) */
     defaultChatModelName() {
       const def = this.models.find(m => m.type === 'CHAT' && m.isDefault)
         || this.chatModels[0]
-      return def ? def.name : ''
+      return def ? def.key : ''
     },
     /**
      * 模型标识 → 人话展示名。
@@ -166,8 +216,8 @@ export const useModelStore = defineStore('model', {
      */
     labelOf(name) {
       if (!name) return ''
-      const hit = (this.models || []).find(m => m.name === name)
-      if (hit) return hit.label || hit.model || name
+      const hit = (this.models || []).find(m => m.key === name)
+      if (hit) return hit.label || hit.name || hit.model || name
       const s = String(name)
       if (s.startsWith('custom:')) return `自定义模型 · ${s.slice('custom:'.length, 'custom:'.length + 8)}`
       return s

@@ -47,6 +47,7 @@ public class LangChain4jAudioProvider implements AudioModelProvider {
     private static final Duration TIMEOUT = Duration.ofSeconds(60);
 
     private final AgentProperties.ModelConfig config;
+    private final String key;
     private final String name;
     private final AudioTranscriptionModel transcriptionModel;
     /** 按 TTS 模型名缓存框架模型实例(框架的 modelName 是构建期参数, 请求级 model 经缓存分发) */
@@ -57,6 +58,7 @@ public class LangChain4jAudioProvider implements AudioModelProvider {
             throw new IllegalArgumentException("语音模型未配置: " + config.getName() + " 需在 agent.models.audio 指定 model");
         }
         this.config = config;
+        this.key = config.getModel();
         this.name = config.getName();
         this.transcriptionModel = OpenAiAudioTranscriptionModel.builder()
                 .baseUrl(config.getBaseUrl())
@@ -70,6 +72,7 @@ public class LangChain4jAudioProvider implements AudioModelProvider {
                 .build();
     }
 
+    @Override public String getKey() { return key; }
     @Override public String getName() { return name; }
     @Override public ModelType getType() { return ModelType.AUDIO; }
     @Override public String getLabel() { return config.getModel(); }

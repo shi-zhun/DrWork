@@ -50,7 +50,7 @@ public class ChatImageService {
         String enhanced = systemPromptResolver.enhanceImagePrompt(
                 systemPromptResolver.resolveTextToImage(), prompt);
         ImageRequest ir = new ImageRequest();
-        ir.setModel(provider.getName());
+        ir.setModel(provider.getKey());
         ir.setPrompt(enhanced);
         if (size != null && !size.isBlank()) {
             ir.setSize(size);

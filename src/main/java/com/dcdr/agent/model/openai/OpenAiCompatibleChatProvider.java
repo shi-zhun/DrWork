@@ -35,6 +35,9 @@ public abstract class OpenAiCompatibleChatProvider implements ChatModelProvider 
 
     protected final WebClient webClient;
     protected final ObjectMapper mapper = new ObjectMapper();
+    /** 逻辑主键(内置=model id; 自定义=custom:&lt;uuid&gt;) */
+    protected final String key;
+    /** 展示名(只展示) */
     protected final String name;
     protected final String label;
     protected final String provider;
@@ -55,13 +58,14 @@ public abstract class OpenAiCompatibleChatProvider implements ChatModelProvider 
      */
     private static final Duration STREAM_TIMEOUT = Duration.ofSeconds(120);
 
-    protected OpenAiCompatibleChatProvider(String baseUrl, String apiKey, String name,
+    protected OpenAiCompatibleChatProvider(String baseUrl, String apiKey, String key, String name,
                                            String label, String provider, String model,
                                            Double temperature, Integer maxTokens, List<String> capabilities) {
         // 使用带连接池淘汰策略的 WebClient, 避免复用被上游关闭的空闲连接导致 Connection reset
         this.webClient = WebClientFactory.build(baseUrl, null, Map.of(
                 "Authorization", "Bearer " + apiKey,
                 "Content-Type", "application/json"));
+        this.key = key;
         this.name = name;
         this.label = label;
         this.provider = provider;
@@ -79,6 +83,11 @@ public abstract class OpenAiCompatibleChatProvider implements ChatModelProvider 
     @Override
     public ModelType getType() {
         return ModelType.CHAT;
+    }
+
+    @Override
+    public String getKey() {
+        return key;
     }
 
     @Override

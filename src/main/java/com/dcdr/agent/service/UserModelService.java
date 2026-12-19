@@ -192,7 +192,8 @@ public class UserModelService {
     /** 构建底层对话 ChatModelProvider (langchain4j 内核) */
     private ChatModelProvider buildChatProvider(UserModelConfigEntity e) {
         AgentProperties.ModelConfig config = new AgentProperties.ModelConfig();
-        config.setName(CUSTOM_PREFIX + e.getId());
+        // name 仅展示; 逻辑主键用 custom:<uuid>(上游 model 可跨用户重复, 不能当主键)
+        config.setName(e.getName() != null ? e.getName() : e.getModel());
         config.setProvider("custom");
         config.setEngine("langchain4j");
         config.setApiKey(cipher.decrypt(e.getApiKeyEncrypted()));
@@ -201,13 +202,14 @@ public class UserModelService {
         config.setTemperature(e.getTemperature());
         config.setMaxTokens(e.getMaxTokens());
         // 档位声明与列表接口同源(同一个 resolveEfforts), 否则会出现"列表显示可调、实际不发"
-        config.setThinkingEfforts(resolveEfforts(e.getThinkingEfforts(), e.getBaseUrl()));
+        config.setThinkingEfforts(resolveEfforts(e.getThinkingEfforts(), e.getBaseUrl(), e.getThinkingDialect()));
+        config.setThinkingDialect(e.getThinkingDialect());
         // 与 toModelInfo 的对外口径对齐: 自定义模型是 OpenAI 兼容对话端点, 必须真的把 tools 发出去。
         // 此前漏设导致 supportsFunctionCalling() 恒为 false, Provider 会静默丢弃工具定义 ——
         // 模型拿不到 schema 只能按训练习惯瞎猜参数名(如把 maxResults 猜成 count), 表现为
         // "看似在调工具、实际一个都没执行"。
         config.setCapabilities(List.of("function_calling"));
-        return new LangChain4jChatProvider(config);
+        return new LangChain4jChatProvider(config, CUSTOM_PREFIX + e.getId());
     }
 
     /** 套熔断/打点装饰器, 与平台内置模型一致 (F-40.4 / F-40.2) */
@@ -222,7 +224,7 @@ public class UserModelService {
     private ImageModelProvider buildImageProvider(UserModelConfigEntity e) {
         String apiKey = cipher.decrypt(e.getApiKeyEncrypted());
         return new OpenAiImageProvider(authClient(e.getBaseUrl(), apiKey), e.getModel(),
-                "1024x1024", CUSTOM_PREFIX + e.getId());
+                "1024x1024", CUSTOM_PREFIX + e.getId(), displayNameOf(e));
     }
 
     /**
@@ -232,11 +234,17 @@ public class UserModelService {
     private VideoModelProvider buildVideoProvider(UserModelConfigEntity e) {
         String apiKey = cipher.decrypt(e.getApiKeyEncrypted());
         WebClient client = authClient(e.getBaseUrl(), apiKey);
-        String name = CUSTOM_PREFIX + e.getId();
+        String key = CUSTOM_PREFIX + e.getId();
+        String displayName = displayNameOf(e);
         if ("wan".equalsIgnoreCase(e.getProvider())) {
-            return new WanVideoProvider(client, apiKey, e.getModel(), name, e.getI2vModel());
+            return new WanVideoProvider(client, apiKey, e.getModel(), key, displayName, e.getI2vModel());
         }
-        return new KlingVideoProvider(client, apiKey, e.getModel(), name);
+        return new KlingVideoProvider(client, apiKey, e.getModel(), key, displayName);
+    }
+
+    /** 展示名: 用户填的名称优先, 空时回退上游 model(仅展示, 不参与逻辑) */
+    private static String displayNameOf(UserModelConfigEntity e) {
+        return e.getName() != null && !e.getName().isBlank() ? e.getName() : e.getModel();
     }
 
     /**
@@ -273,6 +281,7 @@ public class UserModelService {
             e.setTemperature(dto.getTemperature());
             e.setMaxTokens(dto.getMaxTokens());
             e.setThinkingEfforts(normalizeEfforts(dto.getThinkingEfforts()));
+            e.setThinkingDialect(dto.getThinkingDialect());
             if (dto.getMaxTokens() != null && dto.getMaxTokens() < HEALTHY_OUTPUT_TOKENS) {
                 // 思考型模型的思维链与正文共用这份预算: 过小会"想完就没了"(正文零输出 + finish_reason=length),
                 // 用户只会看到一句没有数字的截断提示, 然后去改"总上下文"—— 那与此毫无关系, 改了也没用
@@ -285,6 +294,7 @@ public class UserModelService {
             e.setTemperature(null);
             e.setMaxTokens(null);
             e.setThinkingEfforts(null);
+            e.setThinkingDialect(null);
         }
         e.setEnabled(dto.isEnabled());
         if (applyApiKey) {
@@ -365,9 +375,10 @@ public class UserModelService {
      * 存储值 + base-url → 实际档位列表(列表接口与 Provider 共用, 保证"显示"与"实际下发"一致)。
      * <p>{@code null}/空 = 按端点取厂商口径; {@code none} = 空列表(不可调); 其余按逗号拆。
      */
-    private static List<String> resolveEfforts(String stored, String baseUrl) {
+    private static List<String> resolveEfforts(String stored, String baseUrl,
+                                               com.dcdr.agent.model.langchain4j.ThinkingDialect dialect) {
         if (stored == null || stored.isBlank()) {
-            return ThinkingDialect.of(baseUrl).defaultReasoningEfforts();
+            return ThinkingDialect.resolve(dialect, baseUrl).defaultReasoningEfforts();
         }
         if ("none".equalsIgnoreCase(stored.trim())) {
             return List.of();
@@ -435,17 +446,18 @@ public class UserModelService {
     public ModelInfo toModelInfo(UserModelConfigEntity e) {
         ModelType type = typeOf(e);
         ModelInfo info = new ModelInfo();
-        info.setName(CUSTOM_PREFIX + e.getId());
+        info.setKey(CUSTOM_PREFIX + e.getId());
+        info.setName(displayNameOf(e));
         info.setType(type);
         info.setProvider("custom");
         info.setModel(e.getModel());
-        info.setLabel(e.getName() != null ? e.getName() : e.getModel());
+        info.setLabel(displayNameOf(e));
         info.setCapabilities(capabilitiesOf(e, type));
         // 档位声明: 用户显式声明优先; 没声明(auto)时按 base-url 识别(DashScope/OpenAI/DeepSeek 有档位,
         // 中转站与本地端点识别不出 → 空 → 前端置灰, 避免发一个上游不认的字段被 400)。
         // 图片/视频模型没有思考档位, 统一返回空列表。
         info.setReasoningEfforts(type == ModelType.CHAT
-                ? resolveEfforts(e.getThinkingEfforts(), e.getBaseUrl()) : List.of());
+                ? resolveEfforts(e.getThinkingEfforts(), e.getBaseUrl(), e.getThinkingDialect()) : List.of());
         info.setEnabled(e.isEnabled());
         info.setUiMode(UIMode.fromModelType(type).getValue());
         info.setDefault(false);
@@ -484,6 +496,7 @@ public class UserModelService {
         dto.setTemperature(e.getTemperature());
         dto.setMaxTokens(e.getMaxTokens());
         dto.setThinkingEfforts(e.getThinkingEfforts());
+        dto.setThinkingDialect(e.getThinkingDialect());
         dto.setEnabled(e.isEnabled());
         dto.setCreatedAt(e.getCreatedAt());
         dto.setUpdatedAt(e.getUpdatedAt());

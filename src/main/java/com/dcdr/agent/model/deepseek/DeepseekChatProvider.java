@@ -10,7 +10,7 @@ public class DeepseekChatProvider extends OpenAiCompatibleChatProvider {
 
     public DeepseekChatProvider(AgentProperties.ModelConfig config) {
         super(config.getBaseUrl(), config.getApiKey(),
-                config.getName(), config.getModel(), "deepseek", config.getModel(),
+                config.getModel(), config.getName(), config.getModel(), "deepseek", config.getModel(),
                 config.getTemperature(), config.getMaxTokens(), config.getCapabilities());
     }
 

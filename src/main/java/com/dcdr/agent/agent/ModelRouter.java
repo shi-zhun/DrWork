@@ -74,7 +74,7 @@ public class ModelRouter {
         for (ModelInfo info : registry.listModels()) {
             if (info.getType() == ModelType.CHAT) {
                 try {
-                    list.add(registry.getChatProvider(info.getName()));
+                    list.add(registry.getChatProvider(info.getKey()));
                 } catch (Exception ignored) {}
             }
         }

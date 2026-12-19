@@ -37,22 +37,25 @@ public class QwenImageProvider implements ImageModelProvider {
 
     private final WebClient webClient;
     private final ObjectMapper mapper = new ObjectMapper();
+    private final String key;
     private final String name;
     private final String model;
 
-    public QwenImageProvider(String baseUrl, String apiKey, String model, String name) {
+    public QwenImageProvider(String baseUrl, String apiKey, String model, String key, String name) {
         this.webClient = com.dcdr.agent.common.util.WebClientFactory.build(baseUrl, null,
                 java.util.Map.of("Authorization", "Bearer " + apiKey, "Content-Type", "application/json"));
-        if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("图片模型未配置: agent.models.image 条目缺少 name");
+        if (key == null || key.isBlank()) {
+            throw new IllegalArgumentException("图片模型未配置: agent.models.image 条目缺少 model");
         }
         if (model == null || model.isBlank()) {
             throw new IllegalArgumentException("图片模型未配置: " + name + " 需在 agent.models.image 指定 model");
         }
         this.model = model;
+        this.key = key;
         this.name = name;
     }
 
+    @Override public String getKey() { return key; }
     @Override public String getName() { return name; }
     @Override public ModelType getType() { return ModelType.IMAGE; }
     @Override public String getLabel() { return model; }

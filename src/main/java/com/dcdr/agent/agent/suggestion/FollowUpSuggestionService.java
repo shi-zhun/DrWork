@@ -111,7 +111,7 @@ public class FollowUpSuggestionService {
             request.setResponseFormat("json_object");
             response = provider.invoke(request, List.of(Message.system(systemPrompt())));
             // 记账: usage 为空时 CostTracker 自己会跳过, 这里不必特判
-            costTracker.record(userId, sessionId, null, CostSource.FOLLOW_UP, provider.getName(),
+            costTracker.record(userId, sessionId, null, CostSource.FOLLOW_UP, provider.getKey(),
                     response == null ? null : response.getTokenUsage());
         } catch (Exception e) {
             // 建议是增强项: 不冒泡, 不打 ERROR —— 用户看不到建议只是少了个便利

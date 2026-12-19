@@ -84,6 +84,12 @@
             </el-select>
             <div class="um-tip">决定这个模型在模型列表里能调哪几档（即厂商的 <code>reasoning_effort</code>）。「自动」按 Base URL 识别厂商，识别不出就不可调。</div>
           </el-form-item>
+          <el-form-item label="思考方言">
+            <el-select v-model="form.thinkingDialect" style="width: 100%">
+              <el-option v-for="o in thinkingDialectOptions" :key="o.value" :label="o.label" :value="o.value" />
+            </el-select>
+            <div class="um-tip">中转/聚合网关的 Base URL 不在内置识别范围时，选对应厂商方言才会下发思考参数；选「自动」时按 Base URL 识别。</div>
+          </el-form-item>
         </template>
         <el-form-item label="启用">
           <el-switch v-model="form.enabled" />
@@ -103,7 +109,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { useModelStore } from '@/stores/model'
 import { useModelIcons } from '@/composables/useModelIcons'
 import { resolveModelBrand } from '@/utils/modelLogo'
-import { getUserModels, createUserModel, updateUserModel, deleteUserModel, extractMessage } from '@/api'
+import { getUserModels, getThinkingDialects, createUserModel, updateUserModel, deleteUserModel, extractMessage } from '@/api'
 import {
   MODEL_TYPES as TYPES, VIDEO_PROTOCOLS, CHAT_PRESETS as PRESETS,
   THINKING_EFFORT_OPTIONS, OUTPUT_LIMITS
@@ -123,16 +129,18 @@ const modelStore = useModelStore()
 const modelIcons = useModelIcons()
 // 管理列表行的品牌图标：DTO 没有 custom:<id>，直接按真实模型名认厂商；认不出就不显示
 const iconOf = (m) => modelIcons.value[resolveModelBrand(m?.model, [
-  { name: m?.model, provider: 'custom', model: m?.model, label: m?.name }
+  { key: m?.model, name: m?.name, provider: 'custom', model: m?.model, label: m?.name }
 ])] || ''
 const loading = ref(false)
 const items = ref([])
+/** 思考方言选项由后端枚举下发, 前端不再维护第二份取值/文案 */
+const thinkingDialectOptions = ref([])
 const formVisible = ref(false)
 const saving = ref(false)
 const preset = ref('')
 const form = reactive({
   id: '', type: 'CHAT', protocol: 'kling', name: '', baseUrl: '', apiKey: '',
-  model: '', i2vModel: '', temperature: 0.7, limitChoice: 'auto', thinkingEfforts: 'auto', enabled: true
+  model: '', i2vModel: '', temperature: 0.7, limitChoice: 'auto', thinkingEfforts: 'auto', thinkingDialect: 'auto', enabled: true
 })
 
 const typeLabel = (t) => (TYPES.find((x) => x.value === (t || 'CHAT')) || TYPES[0]).label
@@ -185,7 +193,12 @@ function onFormClose() {
 async function load() {
   loading.value = true
   try {
-    items.value = await getUserModels()
+    const [list, dialects] = await Promise.all([
+      getUserModels(),
+      getThinkingDialects().catch(() => [])
+    ])
+    items.value = list
+    if (Array.isArray(dialects) && dialects.length) thinkingDialectOptions.value = dialects
   } catch (e) {
     ElMessage.error(extractMessage(e) || '加载失败')
   } finally {
@@ -196,7 +209,7 @@ async function load() {
 function resetForm() {
   Object.assign(form, {
     id: '', type: 'CHAT', protocol: 'kling', name: '', baseUrl: '', apiKey: '',
-    model: '', i2vModel: '', temperature: 0.7, limitChoice: 'auto', thinkingEfforts: 'auto', enabled: true
+    model: '', i2vModel: '', temperature: 0.7, limitChoice: 'auto', thinkingEfforts: 'auto', thinkingDialect: 'auto', enabled: true
   })
 }
 
@@ -225,6 +238,7 @@ function openEdit(m) {
     temperature: m.temperature ?? 0.7,
     limitChoice: m.maxTokens ?? 'auto',
     thinkingEfforts: m.thinkingEfforts || 'auto',
+    thinkingDialect: m.thinkingDialect || 'auto',
     enabled: m.enabled
   })
   formVisible.value = true
@@ -267,6 +281,7 @@ function buildPayload() {
     temperature: isChat ? form.temperature : null,
     maxTokens: isChat && form.limitChoice !== 'auto' ? form.limitChoice : null,
     thinkingEfforts: isChat ? form.thinkingEfforts : null,
+    thinkingDialect: isChat ? form.thinkingDialect : null,
     enabled: form.enabled
   }
 }

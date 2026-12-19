@@ -54,7 +54,7 @@ public class ModelAutoConfiguration {
                                 case "zhipu" -> { registry.registerChatProvider(wrap.apply(new ZhipuChatProvider(c))); chatCount++; }
                                 case "qwen" -> { registry.registerChatProvider(wrap.apply(new QwenChatProvider(c))); chatCount++; }
                                 case "deepseek" -> { registry.registerChatProvider(wrap.apply(new DeepseekChatProvider(c))); chatCount++; }
-                                default -> log.warn("未知手写对话 provider: {} (name={}), 跳过", c.getProvider(), c.getName());
+                                default -> log.warn("未知手写对话 provider: {} (model={}), 跳过", c.getProvider(), c.getModel());
                             }
                         } else if ("ollama".equals(c.getProvider())) {
                             // V3.0-rc F-38 本地模型: Ollama OpenAI 兼容端点, 复用 langchain4j 内核
@@ -75,10 +75,10 @@ public class ModelAutoConfiguration {
                         if ("manual".equals(c.getEngine())) {
                             String manualUrl = c.getManualBaseUrl() != null ? c.getManualBaseUrl() : c.getBaseUrl();
                             switch (c.getProvider()) {
-                                case "qwen" -> { registry.registerImageProvider(new QwenImageProvider(manualUrl, c.getApiKey(), c.getModel(), c.getName())); imageCount++; }
-                                case "openai" -> { registry.registerImageProvider(new OpenAiImageProvider(manualUrl, c.getApiKey(), c.getModel(), c.getSize(), c.getName())); imageCount++; }
-                                case "zhipu" -> { registry.registerImageProvider(new ZhipuImageProvider(manualUrl, c.getApiKey(), c.getModel(), c.getName())); imageCount++; }
-                                default -> log.warn("未知手写图片 provider: {} (name={}), 跳过", c.getProvider(), c.getName());
+                                case "qwen" -> { registry.registerImageProvider(new QwenImageProvider(manualUrl, c.getApiKey(), c.getModel(), c.getModel(), c.getName())); imageCount++; }
+                                case "openai" -> { registry.registerImageProvider(new OpenAiImageProvider(manualUrl, c.getApiKey(), c.getModel(), c.getSize(), c.getModel(), c.getName())); imageCount++; }
+                                case "zhipu" -> { registry.registerImageProvider(new ZhipuImageProvider(manualUrl, c.getApiKey(), c.getModel(), c.getModel(), c.getName())); imageCount++; }
+                                default -> log.warn("未知手写图片 provider: {} (model={}), 跳过", c.getProvider(), c.getModel());
                             }
                         } else {
                             registry.registerImageProvider(new LangChain4jImageProvider(c)); imageCount++;
@@ -91,8 +91,8 @@ public class ModelAutoConfiguration {
                     if (!c.isEnabled()) continue;
                     try {
                         switch (c.getProvider()) {
-                            case "kuaishou" -> { registry.registerVideoProvider(new KlingVideoProvider(c.getBaseUrl(), c.getApiKey(), c.getAuthScheme(), c.getModel(), c.getName())); videoCount++; }
-                            case "wan" -> { registry.registerVideoProvider(new WanVideoProvider(c.getBaseUrl(), c.getApiKey(), c.getModel(), c.getName(), c.getModelI2v())); videoCount++; }
+                            case "kuaishou" -> { registry.registerVideoProvider(new KlingVideoProvider(c.getBaseUrl(), c.getApiKey(), c.getAuthScheme(), c.getModel(), c.getModel(), c.getName())); videoCount++; }
+                            case "wan" -> { registry.registerVideoProvider(new WanVideoProvider(c.getBaseUrl(), c.getApiKey(), c.getModel(), c.getModel(), c.getName(), c.getModelI2v())); videoCount++; }
                         }
                     } catch (Exception e) { log.error("注册视频模型失败: {}", c.getName(), e); }
                 }
@@ -109,10 +109,10 @@ public class ModelAutoConfiguration {
                             String manualUrl = c.getManualBaseUrl() != null ? c.getManualBaseUrl() : c.getBaseUrl();
                             switch (c.getProvider()) {
                                 case "openai" -> { registry.registerAudioProvider(new OpenAiAudioProvider(
-                                        manualUrl, c.getApiKey(), c.getName(), c.getModel(), c.getTtsModel())); audioCount++; }
+                                        manualUrl, c.getApiKey(), c.getModel(), c.getName(), c.getModel(), c.getTtsModel())); audioCount++; }
                                 case "qwen" -> { registry.registerAudioProvider(new QwenAudioProvider(
-                                        manualUrl, c.getApiKey(), c.getName(), ttsModelOf(c))); audioCount++; }
-                                default -> log.warn("未知语音 provider: {} (name={}), 跳过", c.getProvider(), c.getName());
+                                        manualUrl, c.getApiKey(), c.getModel(), c.getName(), ttsModelOf(c))); audioCount++; }
+                                default -> log.warn("未知语音 provider: {} (model={}), 跳过", c.getProvider(), c.getModel());
                             }
                         }
                     } catch (Exception e) { log.error("注册语音模型失败: {}", c.getName(), e); }
@@ -126,6 +126,12 @@ public class ModelAutoConfiguration {
             registerContextWindows(models.getAudio(), registry);
             if (models.getDefaultChat() != null && !models.getDefaultChat().isBlank()) {
                 registry.setDefaultChatProvider(models.getDefaultChat());
+                try {
+                    registry.getChatProvider(models.getDefaultChat());
+                } catch (Exception e) {
+                    log.warn("agent.models.default-chat 指向未注册的模型 key: {} (应填 agent-models.yml chat[].model, "
+                            + "不是展示名 name); 运行时将回退到第一个已注册模型", models.getDefaultChat());
+                }
             } else {
                 log.warn("agent.models.default-chat 未配置, 默认对话模型回退到第一个已注册模型");
             }
@@ -138,11 +144,13 @@ public class ModelAutoConfiguration {
         return (c.getTtsModel() != null && !c.getTtsModel().isBlank()) ? c.getTtsModel() : c.getModel();
     }
 
-    /** 把 yaml 里声明的 max-input-tokens 抄进注册中心(仅展示用, 不参与请求) */
+    /** 把 yaml 里声明的 max-input-tokens 解析成 token 数后抄进注册中心(仅展示用, 不参与请求);
+     *  1M/128K 这类简写的解析收口在 {@link AgentProperties.ModelConfig#resolvedMaxInputTokens()} */
     private static void registerContextWindows(List<AgentProperties.ModelConfig> configs, ModelRegistry registry) {
+        // 只登记启用了模型的上下文窗口; 注册失败的模型不会出现在列表里, 多记一条也无害
         if (configs == null) return;
         for (AgentProperties.ModelConfig c : configs) {
-            if (c.isEnabled()) registry.registerMaxInputTokens(c.getName(), c.getMaxInputTokens());
+            if (c.isEnabled()) registry.registerMaxInputTokens(c.getModel(), c.resolvedMaxInputTokens());
         }
     }
 }

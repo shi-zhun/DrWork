@@ -9,7 +9,7 @@ public class OpenAiChatProvider extends OpenAiCompatibleChatProvider {
 
     public OpenAiChatProvider(AgentProperties.ModelConfig config) {
         super(config.getBaseUrl(), config.getApiKey(),
-                config.getName(), config.getModel(), "openai", config.getModel(),
+                config.getModel(), config.getName(), config.getModel(), "openai", config.getModel(),
                 config.getTemperature(), config.getMaxTokens(), config.getCapabilities());
     }
 }
