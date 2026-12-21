@@ -834,6 +834,10 @@ agent:
     upload-dir: ./data/uploads
     upload-url-prefix: /api/files/uploads
     generated-dir: ./data/generated
+    # 创作项目导出/导入包大小上限(字节): 默认 1GB, 覆盖多张图 + 若干视频的项目;
+    # 导出时按未压缩内容总量校验, 导入时同时限制上传包与解压后实际字节, 防止 zip bomb。
+    # 超限直接返回 400 并提示上限, 不做静默截断; 个人实例可调大, 公网实例不建议放宽太多。
+    project-package-max-bytes: ${AGENT_STORAGE_PROJECT_PACKAGE_MAX_BYTES:1073741824}
     # 文件保留期(天): >0 时每日凌晨 3 点删除超过该天数未修改的上传/生成文件(见 FileRetentionCleaner)。
     # 默认 0=不清理: 历史对话引用的图会被删成 404 —— 这是产品语义与卫生之间的取舍,
     # 对外实例建议设 30~90, 个人实例保持 0。

@@ -5,6 +5,8 @@ import com.dcdr.agent.auth.ownership.OwnershipGuard;
 import com.dcdr.agent.common.Result;
 import com.dcdr.agent.dto.GenerationPageDTO;
 import com.dcdr.agent.dto.ProjectDTO;
+import com.dcdr.agent.service.ProjectPackageService;
+import com.dcdr.agent.workspace.WorkspaceExportService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -12,9 +14,16 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.buffer.DataBuffer;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.codec.multipart.FilePart;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 import java.util.List;
 import java.util.Map;
@@ -35,6 +44,7 @@ import java.util.Map;
 public class ProjectController {
 
     private final ProjectManager projectManager;
+    private final ProjectPackageService packageService;
     /** V3.1 F-41: 响应式读取当前登录用户(列表/创建需写入归属, 但无需声明参数) */
     private final OwnershipGuard ownershipGuard;
 
@@ -97,5 +107,42 @@ public class ProjectController {
             @Parameter(description = "页码 (从 1 开始)") @RequestParam(defaultValue = "1") int page,
             @Parameter(description = "每页大小") @RequestParam(defaultValue = "20") int size) {
         return Mono.just(Result.success(projectManager.getGenerationsPage(id, type, page, size)));
+    }
+
+    @Operation(summary = "导出项目包",
+            description = "把当前项目全部生成记录与文件打成一个可再次导入的 ZIP: "
+                    + "manifest.json(项目信息) + generations.json(提示词/参数/状态) + files/(结果文件、参考图、尾帧参考图)")
+    @ApiResponse(responseCode = "200", description = "zip 字节流")
+    @ApiResponse(responseCode = "404", description = "项目不存在或无权访问")
+    @PreAuthorize("@ownershipGuard.requireRead(#id, 'PROJECT', principal)")
+    @GetMapping("/{id}/export")
+    public Mono<ResponseEntity<Flux<DataBuffer>>> export(
+            @Parameter(description = "项目 ID", required = true) @PathVariable String id) {
+        return Mono.fromCallable(() -> packageService.exportPackage(id))
+                .subscribeOn(Schedulers.boundedElastic())
+                .map(pkg -> {
+                    // 临时文件在流结束时删除: 不删会在系统临时目录里留下完整项目副本
+                    Flux<DataBuffer> body = WorkspaceExportService.stream(pkg.file())
+                            .doFinally(signal -> WorkspaceExportService.deleteQuietly(pkg.file()));
+                    return ResponseEntity.ok()
+                            .header(HttpHeaders.CONTENT_DISPOSITION,
+                                    WorkspaceExportService.contentDisposition(pkg.filename()))
+                            .header(HttpHeaders.CONTENT_LENGTH, String.valueOf(pkg.bytes()))
+                            .contentType(MediaType.parseMediaType("application/zip"))
+                            .header("X-Content-Type-Options", "nosniff")
+                            .body(body);
+                });
+    }
+
+    @Operation(summary = "导入项目包",
+            description = "上传项目导出的 ZIP 包, 新建归属当前用户的项目并还原生成记录、参考图与结果文件")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = ProjectDTO.class)))
+    @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Mono<Result<ProjectDTO>> importProject(
+            @Parameter(description = "项目导出的 .zip 文件", required = true,
+                    schema = @Schema(type = "string", format = "binary"))
+            @RequestPart("file") FilePart file) {
+        return ownershipGuard.currentContext()
+                .flatMap(ctx -> packageService.importPackage(file, ctx.userId()).map(Result::success));
     }
 }

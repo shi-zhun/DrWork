@@ -42,6 +42,10 @@ public class GenerationEntity {
     @Column(length = 1024)
     private String referImageUrl;
 
+    @Schema(description = "尾帧参考图片 URL (视频首尾帧场景)")
+    @Column(length = 1024)
+    private String endImageUrl;
+
     @Schema(description = "生成结果 URL")
     @Column(length = 1024)
     private String resultUrl;

@@ -26,6 +26,8 @@ const LONG_URL_PATTERNS = [
   /\/api\/scheduled-tasks\/[^/]+\/(trigger|notify-test)/,  // 立即执行 / 试推送
   /\/api\/notify-config\/test/,                            // 外部渠道推送
   /\/api\/files\/upload/,                                  // 文件上传
+  /\/api\/projects\/[^/]+\/export/,                        // 项目包导出(含全部媒体)
+  /\/api\/projects\/import/,                               // 项目包导入(落盘 + 重建记录)
   /\/api\/skills\/import/,                                 // 技能包落地
   /\/api\/skill-market\/install/,                          // 市场安装(下载 + 落地)
   /\/api\/sessions\/[^/]+\/rewind/                         // 回滚工作区文件
@@ -159,6 +161,48 @@ export const raw = (p) =>
     }
     return body
   })
+
+/**
+ * 从 Content-Disposition 里取文件名。
+ * 后端优先给 RFC 5987 的 `filename*=UTF-8''...`（中文/空格只有这种写法才不丢），
+ * `filename="..."` 只是老客户端的兜底。
+ */
+export function filenameFromDisposition(header) {
+  if (!header) return ''
+  const star = /filename\*=UTF-8''([^;]+)/i.exec(header)
+  if (star) {
+    try {
+      return decodeURIComponent(star[1])
+    } catch (e) {
+      // 编码坏了就退回兜底名，不能让一个文件名把整次下载变成异常
+    }
+  }
+  const plain = /filename="?([^";]+)"?/i.exec(header)
+  return plain ? plain[1] : ''
+}
+
+/**
+ * 二进制响应统一收口（responseType: 'blob'）。
+ * <p>业务失败时后端返回的仍是 JSON（HTTP 200 + code!=200，全项目口径），
+ * 所以这里必须按 content-type 分流 —— 否则用户会下载到一个内容是
+ * `{"code":400,"message":"文件过大"}` 的 zip。
+ */
+export async function asBlobFile(res, fallbackName) {
+  const type = res?.headers?.['content-type'] || ''
+  if (type.includes('application/json')) {
+    let payload = null
+    try {
+      payload = JSON.parse(await res.data.text())
+    } catch (e) {
+      payload = null
+    }
+    throw new Error(payload?.message || '导出失败')
+  }
+  return {
+    blob: res.data,
+    filename: filenameFromDisposition(res?.headers?.['content-disposition']) || fallbackName
+  }
+}
 
 // 从任意错误中提取可展示给用户的提示信息
 export const extractMessage = (e) => {

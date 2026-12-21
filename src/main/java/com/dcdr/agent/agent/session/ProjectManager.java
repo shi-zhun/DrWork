@@ -202,6 +202,7 @@ public class ProjectManager {
         dto.setType(e.getType());
         dto.setPrompt(e.getPrompt());
         dto.setReferImageUrl(e.getReferImageUrl());
+        dto.setEndImageUrl(e.getEndImageUrl());
         dto.setResultUrl(e.getResultUrl());
         dto.setThumbnailUrl(e.getThumbnailUrl());
         dto.setModel(e.getModel());
@@ -224,6 +225,7 @@ public class ProjectManager {
         e.setPrompt(dto.getPrompt());
         e.setSize(dto.getSize());
         e.setReferImageUrl(dto.getReferImageUrl());
+        e.setEndImageUrl(dto.getEndImageUrl());
         e.setResultUrl(dto.getResultUrl());
         e.setThumbnailUrl(dto.getThumbnailUrl());
         e.setModel(dto.getModel());
@@ -232,6 +234,7 @@ public class ProjectManager {
         e.setStatus(dto.getStatus());
         e.setErrorMessage(dto.getErrorMessage());
         e.setDurationMs(dto.getDurationMs());
+        e.setStartedAt(dto.getStartedAt());
         e.setCreatedAt(dto.getCreatedAt());
         return e;
     }

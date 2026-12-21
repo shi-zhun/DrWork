@@ -81,9 +81,13 @@
               </el-dropdown-menu>
             </template>
           </el-dropdown>
-          <button class="pv-btn primary" :disabled="exporting || exportCount === 0" @click="exportZip">
-            {{ exporting ? '打包中...' : '导出 ZIP' }}
+          <button class="pv-btn" :disabled="importing" @click="triggerImport">
+            {{ importing ? '导入中...' : '导入项目' }}
           </button>
+          <button class="pv-btn primary" :disabled="exporting || !currentProjectId" @click="exportCurrentProject">
+            {{ exporting ? '打包中...' : '导出项目' }}
+          </button>
+          <input ref="importInput" type="file" accept=".zip,application/zip" hidden @change="onImportFileChange" />
         </div>
       </div>
 
@@ -205,7 +209,7 @@ import {
   getThreadPoolStats, deleteProject, renameProject, extractMessage
 } from '@/api'
 import { generateVideo as submitVideoTask, getVideoStatus } from '@/api/video'
-import { buildZip, downloadBlob } from '@/utils/zip'
+import { useCreativeProjectTransfer } from '@/composables/useCreativeProjectTransfer'
 import { safeHttpUrl } from '@/utils/url'
 import { fmtDurationSec } from '@/utils/format'
 import { aspectToSize, sizeToAspect } from '@/utils/creativeAspect'
@@ -339,7 +343,6 @@ const imageTotal = ref(0)
 const historyTotalPages = computed(() => Math.max(1, Math.ceil(imageTotal.value / HISTORY_PAGE_SIZE)))
 const pagedHistory = computed(() => images.value.map((g, idx) => ({ g, idx })))
 const detailGen = ref(null)    // 当前查看的 generation
-const exporting = ref(false)   // ZIP 打包中
 // ===== 视频生成状态 =====
 const videoPrompt = ref('')
 const videoDuration = ref(5)
@@ -522,12 +525,27 @@ const selVariantText = computed(() => {
 })
 
 // ===== 项目操作 =====
-const currentProjectName = computed(() => projects.value.find(p => p.id === currentProjectId.value)?.name || 'dcdr')
-// 当前页可导出的文件数(仅终态成功记录)
-const exportCount = computed(() => {
-  const list = genType.value === 'image' ? images.value : videos.value
-  return list.filter(g => g.resultUrl).length
+const importInput = ref(null)
+// 整项目导出/导入: 导出包含全部生成记录、提示词/参数、参考图与结果文件, 导入后可还原为新项目
+const { exporting, importing, exportCurrentProject, importProjectFile } = useCreativeProjectTransfer({
+  getProjectId: () => currentProjectId.value,
+  refreshProjects: loadProjects,
+  onProjectImported: async (p) => {
+    currentProjectId.value = p.id
+    historyPage.value = 1
+    videoHistoryPage.value = 1
+    await loadProjectImages(p.id)
+  }
 })
+function triggerImport() {
+  if (importing.value) return
+  importInput.value?.click()
+}
+async function onImportFileChange(e) {
+  const file = e.target.files?.[0]
+  e.target.value = ''   // 允许重复选择同一个文件
+  if (file) await importProjectFile(file)
+}
 async function onProjectCommand(cmd) {
   const p = projects.value.find(x => x.id === currentProjectId.value)
   if (!p) { ElMessage.warning('请先选择项目'); return }
@@ -548,30 +566,6 @@ async function onProjectCommand(cmd) {
     await removeProject(p)
   }
 }
-// 导出当前页所有成功文件为 ZIP(前端本地打包, 不经过后端)
-async function exportZip() {
-  const list = (genType.value === 'image' ? images.value : videos.value).filter(g => g.resultUrl)
-  if (!list.length) { ElMessage.warning('当前页没有可导出的文件'); return }
-  exporting.value = true
-  try {
-    const entries = []
-    for (const [i, g] of list.entries()) {
-      const resp = await fetch(g.resultUrl)
-      if (!resp.ok) throw new Error(`第 ${i + 1} 个文件下载失败 (${resp.status})`)
-      const buf = new Uint8Array(await resp.arrayBuffer())
-      const ext = (g.resultUrl.split('?')[0].match(/\.(\w{2,5})$/) || [])[1] || (genType.value === 'image' ? 'png' : 'mp4')
-      entries.push({ name: `${pad2(i + 1)}-${g.id || i}.${ext}`, data: buf })
-    }
-    downloadBlob(buildZip(entries), `${currentProjectName.value}.zip`)
-    ElMessage.success(`已打包 ${entries.length} 个文件`)
-  } catch (e) {
-    console.error('导出 ZIP 失败', e)
-    ElMessage.error('导出失败：' + (extractMessage(e) || '未知错误'))
-  } finally {
-    exporting.value = false
-  }
-}
-
 async function loadProjects() { projects.value = await getProjects() }
 // 从后端分页加载某项目下历史生成记录 (图片/视频各自分页, 互不混入)
 // 加载当前页: 图片加载 historyPage, 视频加载 videoHistoryPage

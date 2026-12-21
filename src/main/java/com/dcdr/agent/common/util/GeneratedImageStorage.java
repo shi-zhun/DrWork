@@ -1,5 +1,6 @@
 package com.dcdr.agent.common.util;
 
+import com.dcdr.agent.common.exception.BusinessException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -7,6 +8,7 @@ import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -17,6 +19,7 @@ import java.nio.file.Paths;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import java.util.UUID;
 
 /**
@@ -29,6 +32,7 @@ import java.util.UUID;
 public class GeneratedImageStorage {
 
     private static final Logger log = LoggerFactory.getLogger(GeneratedImageStorage.class);
+    private static final String URL_PREFIX = "/api/files/generated/";
     private final Path dir;
     private final HttpClient httpClient;
 
@@ -70,7 +74,7 @@ public class GeneratedImageStorage {
             Files.move(tmp, target);
             // 不打完整 URL: localUrl 的文件名即能力凭据(匿名可读), 进日志等于把取图链接写进日志文件
             log.info("生成图已落盘: {} 字节, ext={}", result.bytes(), ext);
-            return "/api/files/generated/" + dateDir + "/" + filename;
+            return URL_PREFIX + dateDir + "/" + filename;
         } catch (IOException e) {
             log.warn("下载生成图 IO 异常, 回退为原始 URL: {}", e.getMessage());
             return remoteUrl;
@@ -82,6 +86,76 @@ public class GeneratedImageStorage {
             log.warn("下载生成图异常, 回退为原始 URL: {}", e.getMessage());
             return remoteUrl;
         }
+    }
+
+    /**
+     * 本地 URL → 磁盘文件(仅允许 generated-dir 内普通文件); 非本地 URL 或不存在返回 null。
+     * 项目包导出据此把生成结果打进 zip。
+     */
+    public Path localFile(String url) {
+        if (url == null || !url.startsWith(URL_PREFIX)) return null;
+        String rel = url.substring(URL_PREFIX.length());
+        Path root = dir.toAbsolutePath().normalize();
+        try {
+            Path target = root.resolve(rel).normalize();
+            if (!target.startsWith(root) || !Files.isRegularFile(target)) return null;
+            if (!target.toRealPath().startsWith(root.toRealPath())) return null;
+            return target;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * 项目包导入: 把 zip 条目流式落盘并返回与 {@link #store(String)} 相同格式的长期 URL。
+     * 边写边计数, 超过上限立即中止并删除半成品。
+     */
+    public String storeStream(InputStream in, String ext, long maxBytes) {
+        String dateDir = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy/MM/dd"));
+        Path targetDir = dir.resolve(dateDir);
+        Path tmp = null;
+        try {
+            Files.createDirectories(targetDir);
+            tmp = targetDir.resolve(UUID.randomUUID() + ".tmp");
+            long total = 0;
+            byte[] buf = new byte[8192];
+            try (InputStream src = in; OutputStream out = Files.newOutputStream(tmp)) {
+                int n;
+                while ((n = src.read(buf)) > 0) {
+                    total += n;
+                    if (total > maxBytes) {
+                        throw new BusinessException(400, "项目包内文件超过大小上限", "PACKAGE_TOO_LARGE");
+                    }
+                    out.write(buf, 0, n);
+                }
+            }
+            String filename = UUID.randomUUID() + "." + normalizeExt(ext);
+            Path target = targetDir.resolve(filename);
+            Files.move(tmp, target);
+            tmp = null;
+            return URL_PREFIX + dateDir + "/" + filename;
+        } catch (BusinessException e) {
+            throw e;
+        } catch (IOException e) {
+            throw new BusinessException(500, "保存导入文件失败: " + e.getMessage());
+        } finally {
+            if (tmp != null) {
+                try {
+                    Files.deleteIfExists(tmp);
+                } catch (IOException ignored) {
+                    // 清理半成品失败不掩盖原始错误
+                }
+            }
+        }
+    }
+
+    private static String normalizeExt(String ext) {
+        if (ext == null) return "jpg";
+        String e = ext.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+        return switch (e) {
+            case "png", "jpg", "jpeg", "webp", "gif" -> e;
+            default -> "jpg";
+        };
     }
 
     private String resolveExt(String url, String contentType) {

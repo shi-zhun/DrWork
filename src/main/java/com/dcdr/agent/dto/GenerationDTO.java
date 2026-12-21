@@ -25,6 +25,8 @@ public class GenerationDTO {
     private String size;
     @Schema(description = "参考图 URL")
     private String referImageUrl;
+    @Schema(description = "尾帧参考图 URL（视频首尾帧场景）")
+    private String endImageUrl;
     @Schema(description = "结果 URL")
     private String resultUrl;
     @Schema(description = "缩略图 URL")

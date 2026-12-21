@@ -412,3 +412,10 @@ UPDATE generations SET model = 'kling-v1' WHERE model = 'kling-video';
 UPDATE generations SET model = 'wan2.7-t2v-2026-06-12' WHERE model = 'wan-video';
 UPDATE generations SET model = 'sambert-zhide-v1' WHERE model = 'qwen-audio';
 
+-- =============================================================================
+-- 创作项目包导出/导入: 视频尾帧参考图也需要落库, 才能随项目包一起导出与还原。
+-- 旧记录该列为 NULL(历史上只记录了 hasEndImage 标记, 未保存尾帧图片)。
+-- =============================================================================
+ALTER TABLE generations ADD COLUMN IF NOT EXISTS end_image_url VARCHAR(1024);
+COMMENT ON COLUMN generations.end_image_url IS '视频尾帧参考图路径(首尾帧模式), 项目包导出/导入时随记录迁移';
+

@@ -199,6 +199,7 @@ public class CreativeEngine {
         }
 
         String referImageUrl = referImageStorage.save(request.getReferImage());
+        String endImageUrl = referImageStorage.save(request.getEndImage());
 
         GenerationDTO record = new GenerationDTO();
         record.setId("gen_" + UUID.randomUUID().toString().replace("-", ""));
@@ -206,6 +207,7 @@ public class CreativeEngine {
         record.setType("video");
         record.setPrompt(request.getPrompt());
         record.setReferImageUrl(referImageUrl);
+        record.setEndImageUrl(endImageUrl);
         record.setModel(request.getModel());
         record.setParamsJson(buildVideoParamsJson(request));
         record.setCostCredits(10);
