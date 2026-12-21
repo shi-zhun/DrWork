@@ -89,6 +89,7 @@ export function creativeModelDesc(m) {
 const CREATIVE_PROVIDER_LABEL = {
   qwen: '通义千问',
   wan: '通义万相',
+  oneclickamd: 'OneClick AMD',
   kuaishou: '可灵',
   zhipu: '智谱',
   openai: 'OpenAI'

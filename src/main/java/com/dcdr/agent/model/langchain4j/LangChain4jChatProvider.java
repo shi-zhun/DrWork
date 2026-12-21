@@ -90,6 +90,13 @@ public class LangChain4jChatProvider implements ChatModelProvider {
      */
     private static final String CODE_INSUFFICIENT_BALANCE = "MODEL_INSUFFICIENT_BALANCE";
 
+    /**
+     * 模型繁忙/限流的独立错误码。
+     * <p>与 {@code MODEL_ERROR} 分开: 这是瞬时状态, 用户只需稍等或换模型; 混进通用错误里会被当成
+     * "服务坏了", 调用链里也看不出是触发限流还是上游故障。
+     */
+    private static final String CODE_RATE_LIMITED = "MODEL_RATE_LIMITED";
+
     /** 日志里上游原文的截断长度: 够看到 code / message / request_id, 又不至于把整个响应体刷进日志 */
     private static final int UPSTREAM_BRIEF_CHARS = 500;
 
@@ -308,6 +315,15 @@ public class LangChain4jChatProvider implements ChatModelProvider {
                 resp.setModel(model);
                 return resp;
             }
+            // 模型繁忙/限流: 上游把整段英文 JSON 塞在异常 message 里, 原样丢给用户既难懂也无从下手;
+            // 给出"等几秒再试 / 换模型"的提示, 原始 JSON 只进日志
+            if (ModelCallFailures.isRateLimited(e)) {
+                logRateLimited("同步", e);
+                ChatResponse resp = new ChatResponse();
+                resp.setContent(ModelCallFailures.rateLimitedText(e));
+                resp.setModel(model);
+                return resp;
+            }
             log.error("[{}] 同步调用失败: provider={} model={} 原因={} 上游原文={}", name, provider, model,
                     ModelCallFailures.reason(e), ModelCallFailures.upstreamBrief(e, UPSTREAM_BRIEF_CHARS), e);
             ChatResponse resp = new ChatResponse();
@@ -402,6 +418,14 @@ public class LangChain4jChatProvider implements ChatModelProvider {
                     if (ModelCallFailures.isInsufficientBalance(error)) {
                         logInsufficientBalance("流式", error);
                         sink.next(ChatChunk.error(insufficientBalanceText(error), CODE_INSUFFICIENT_BALANCE));
+                        sink.complete();
+                        return;
+                    }
+                    // 模型繁忙/限流(429 / at capacity / rate_limit_error): 同样是瞬时状态,
+                    // 给出可操作提示而不是把上游原始 JSON 原样下发
+                    if (ModelCallFailures.isRateLimited(error)) {
+                        logRateLimited("流式", error);
+                        sink.next(ChatChunk.error(ModelCallFailures.rateLimitedText(error), CODE_RATE_LIMITED));
                         sink.complete();
                         return;
                     }
@@ -786,6 +810,21 @@ public class LangChain4jChatProvider implements ChatModelProvider {
                 name, phase, provider, model,
                 orDash(ModelCallFailures.upstreamErrorType(error)),
                 orDash(ModelCallFailures.upstreamRequestId(error)),
+                ModelCallFailures.upstreamBrief(error, UPSTREAM_BRIEF_CHARS));
+    }
+
+    /**
+     * 模型繁忙/限流的专用日志。
+     * <p>用 WARN 而非 ERROR: 这类失败是瞬时的, 稍后重试即可能恢复, 不应触发"需人工处理"级告警;
+     * 但必须记下上游错误类型、建议等待秒数与原文, 否则值班只知道"上游异常", 看不出是限流还是故障。
+     */
+    private void logRateLimited(String phase, Throwable error) {
+        Integer retryAfter = ModelCallFailures.retryAfterSeconds(error);
+        log.warn("[{}] {}调用失败: 原因=模型繁忙/触发限流(可稍后重试) provider={} model={} "
+                        + "上游错误类型={} 建议等待秒数={} 上游原文={}",
+                name, phase, provider, model,
+                orDash(ModelCallFailures.upstreamErrorType(error)),
+                retryAfter == null ? "-" : retryAfter,
                 ModelCallFailures.upstreamBrief(error, UPSTREAM_BRIEF_CHARS));
     }
 

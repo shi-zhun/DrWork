@@ -1,6 +1,9 @@
 package com.dcdr.agent.agent.creative;
 
+import com.dcdr.agent.agent.log.LlmCallLogWriter;
 import com.dcdr.agent.agent.session.ProjectManager;
+import com.dcdr.agent.agent.session.SessionSource;
+import com.dcdr.agent.common.log.LlmCallTrace;
 import com.dcdr.agent.common.util.GeneratedVideoStorage;
 import com.dcdr.agent.dto.GenerationDTO;
 import com.dcdr.agent.dto.VideoRequest;
@@ -14,6 +17,7 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -34,6 +38,8 @@ public class VideoGenerationWorker {
     private final UserModelService userModelService;
     private final ProjectManager projectManager;
     private final GeneratedVideoStorage generatedVideoStorage;
+    /** 创作模式生成也落 llm_call_logs, 与对话/定时任务/工作流同一张表可查 */
+    private final LlmCallLogWriter callLogWriter;
 
     /**
      * 异步执行视频生成, 完成/失败后更新生成记录。
@@ -45,6 +51,10 @@ public class VideoGenerationWorker {
     @Async("videoExecutor")
     public void process(String generationId, VideoRequest request, String userId) {
         long start = System.currentTimeMillis();
+        // 与图片 Worker 同一口径: trace 在异步线程内闭环, source=creative 归类, 记真实生成耗时与结果
+        LlmCallTrace trace = LlmCallTrace.begin();
+        callLogWriter.bind(trace, userId, null, request.getPrompt(), SessionSource.CREATIVE);
+        String endSignal = "ON_COMPLETE";
         GenerationDTO update = new GenerationDTO();
         update.setId(generationId);
         // 进入本方法即表示已拿到线程池线程(脱离排队), 回写 processing 标记"渲染中"
@@ -68,13 +78,32 @@ public class VideoGenerationWorker {
             update.setPrompt(result.getPrompt());
             update.setParamsJson(buildParamsJson(request, result.getModel()));
             log.info("视频异步生成完成, id={}, 耗时 {}ms", generationId, System.currentTimeMillis() - start);
+            trace.recordTool("video_generation", System.currentTimeMillis() - start, false,
+                    List.of(callDetail(request.getModel(), generationId, localUrl)));
         } catch (Exception e) {
+            endSignal = "ON_ERROR";
             update.setStatus("failed");
             update.setErrorMessage(e.getMessage());
             log.error("视频异步生成失败, id={}", generationId, e);
+            trace.recordTool("video_generation", System.currentTimeMillis() - start, false,
+                    List.of(callDetail(request.getModel(), generationId, null)));
+            trace.fail("视频生成", e.getMessage());
+        } finally {
+            trace.summary(endSignal);
         }
         update.setDurationMs(System.currentTimeMillis() - start);
         projectManager.updateGeneration(update);
+    }
+
+    /** 工具调用明细: 字段沿用 AgentOrchestrator.recordTool 的 name/args/resultPreview 约定 */
+    private static Map<String, Object> callDetail(String model, String generationId, String resultUrl) {
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("name", "video_generation");
+        detail.put("args", "model=" + model + ", id=" + generationId);
+        if (resultUrl != null) {
+            detail.put("resultPreview", "生成视频: " + resultUrl);
+        }
+        return detail;
     }
 
     /** 视频 Provider 解析：自定义模型按提交人构建，内置模型走注册中心 */

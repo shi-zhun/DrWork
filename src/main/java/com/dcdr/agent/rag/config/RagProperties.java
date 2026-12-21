@@ -31,7 +31,6 @@ public class RagProperties {
 
     private DocumentConfig document = new DocumentConfig();
     private SplitterConfig splitter = new SplitterConfig();
-    private EmbeddingConfig embedding = new EmbeddingConfig();
     private VectorStoreConfig vectorStore = new VectorStoreConfig();
     private RetrievalConfig retrieval = new RetrievalConfig();
     /** 检索结果注入 prompt 的策略: 边界标记与长度预算 */
@@ -57,30 +56,6 @@ public class RagProperties {
         private int chunkSize = 1000;
         /** 块间重叠字符数(避免语义断裂, 与 schema 默认 200 一致) */
         private int chunkOverlap = 200;
-    }
-
-    @Data
-    public static class EmbeddingConfig {
-        /** 默认 Embedding provider 名称, 未指定时取已注册的第一个 */
-        private String defaultProvider;
-        private List<EmbeddingProviderConfig> providers = new ArrayList<>();
-    }
-
-    @Data
-    public static class EmbeddingProviderConfig {
-        private String name;
-        private boolean enabled = true;
-        /** 提供方: qwen | openai | zhipu */
-        private String provider;
-        /** 实现引擎: langchain4j=框架内核(默认, 适配任意 OpenAI 兼容端点) | manual=手写 WebClient 实现(回退选项) */
-        private String engine = "langchain4j";
-        private String apiKey;
-        private String baseUrl;
-        private String model;
-        /** 向量维度, 必须与 schema document_chunks.embedding VECTOR(1536) 一致 */
-        private int dimensions = 1536;
-        /** 单次批量请求最大条目数(DashScope/OpenAI 限制) */
-        private int batchSize = 25;
     }
 
     @Data
@@ -208,7 +183,7 @@ public class RagProperties {
          *   <li>{@code dashscope}=百炼原生重排({@code QwenScoringModel}, 走官方 dashscope-sdk-java)</li>
          *   <li>{@code openai}=OpenAI 兼容 HTTP 端点(自研适配器, 对接 Jina / Cohere / 自部署 bge-reranker)</li>
          * </ul>
-         * 与 {@code agent.rag.embedding.providers[].engine} 同风格: 换引擎只改此值。
+         * 与 {@code agent.models.embedding[].engine} 同风格: 换引擎只改此值。
          */
         private String engine = "openai";
         /** rerank 端点 baseUrl; engine=openai 时必填, engine=dashscope 时留空走 SDK 默认端点 */

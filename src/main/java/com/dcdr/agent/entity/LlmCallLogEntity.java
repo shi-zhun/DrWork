@@ -40,7 +40,8 @@ public class LlmCallLogEntity {
     private String sessionId;
 
     /**
-     * 本次调用的来源: {@code user}(用户对话) / {@code schedule}(定时任务) / {@code workflow}(工作流)。
+     * 本次调用的来源: {@code user}(用户对话) / {@code schedule}(定时任务) / {@code workflow}(工作流)
+     * / {@code creative}(创作模式图片/视频生成)。
      * <p>
      * <b>为什么不能靠"有没有 sessionId"推断</b>: 定时任务与工作流 V3.3 起也会建会话
      * (归档到「自动化 → 任务对话」), 所以三类来源都有 sessionId, 从字段有无完全区分不出来。

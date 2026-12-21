@@ -1,5 +1,6 @@
 package com.dcdr.agent.rag.config;
 
+import com.dcdr.agent.config.AgentProperties;
 import com.dcdr.agent.rag.embedding.EmbeddingRegistry;
 import com.dcdr.agent.rag.embedding.LangChain4jEmbeddingProvider;
 import com.dcdr.agent.rag.embedding.OpenAiEmbeddingProvider;
@@ -16,7 +17,7 @@ import com.dcdr.agent.model.circuitbreaker.LlmCircuitBreaker;
 /**
  * Embedding Provider 自动注册 (V2.1 RAG)。
  * <p>
- * 与 {@code ModelAutoConfiguration} 平行: 启动时遍历 {@code agent.rag.embedding.providers},
+ * 与 {@code ModelAutoConfiguration} 平行: 启动时遍历 {@code agent.models.embedding},
  * 按 provider 字段实例化对应实现并注册到 {@link EmbeddingRegistry}。
  * 启动期校验: 已启用 provider 的 dimensions 必须与 schema VECTOR(1536) 一致, 不一致直接失败。
  */
@@ -29,6 +30,7 @@ public class EmbeddingAutoConfiguration {
     private static final int SCHEMA_EMBEDDING_DIM = 1536;
 
     private final RagProperties properties;
+    private final AgentProperties agentProperties;
     private final LlmCircuitBreaker circuitBreaker;
 
     @Bean
@@ -38,13 +40,14 @@ public class EmbeddingAutoConfiguration {
                 log.info("RAG 已禁用 (agent.rag.enabled=false), 跳过 Embedding 注册");
                 return;
             }
-            var configs = properties.getEmbedding().getProviders();
+            AgentProperties.ModelsConfig models = agentProperties.getModels();
+            var configs = models.getEmbedding();
             if (configs == null || configs.isEmpty()) {
-                log.warn("未配置任何 Embedding provider, RAG 上传/检索将不可用");
+                log.warn("未配置任何 Embedding provider (agent.models.embedding), RAG 上传/检索将不可用");
                 return;
             }
             int count = 0;
-            for (RagProperties.EmbeddingProviderConfig c : configs) {
+            for (AgentProperties.ModelConfig c : configs) {
                 if (!c.isEnabled()) continue;
                 // 维度强校验: 与 schema 不匹配直接跳过并告警, 避免入库时才报错(已写入部分 chunk)
                 if (c.getDimensions() != SCHEMA_EMBEDDING_DIM) {
@@ -69,11 +72,19 @@ public class EmbeddingAutoConfiguration {
                     log.error("注册 Embedding 模型失败: {}", c.getName(), e);
                 }
             }
-            String defaultName = properties.getEmbedding().getDefaultProvider();
-            if (defaultName != null) {
+            String defaultName = models.getDefaultEmbedding();
+            if (defaultName != null && !defaultName.isBlank()) {
                 registry.setDefaultProviderName(defaultName);
+                try {
+                    registry.get(defaultName);
+                } catch (Exception e) {
+                    log.warn("agent.models.default-embedding 指向未注册的模型 key: {} (应填 agent-models.yml "
+                            + "embedding[].model, 不是展示名 name); 运行时将回退到第一个已注册模型", defaultName);
+                }
+            } else {
+                log.warn("agent.models.default-embedding 未配置, 默认 Embedding 模型回退到第一个已注册模型");
             }
-            log.info("Embedding 注册完成: {} 个, 默认: {}", count, defaultName != null ? defaultName : "(未指定, 取第一个)");
+            log.info("Embedding 注册完成: {} 个, 默认: {}", count, defaultName != null && !defaultName.isBlank() ? defaultName : "(未指定, 取第一个)");
         };
     }
 }

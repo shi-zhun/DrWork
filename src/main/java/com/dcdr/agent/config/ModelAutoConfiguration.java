@@ -6,6 +6,8 @@ import com.dcdr.agent.model.langchain4j.LangChain4jAudioProvider;
 import com.dcdr.agent.model.langchain4j.LangChain4jChatProvider;
 import com.dcdr.agent.model.langchain4j.LangChain4jImageProvider;
 import com.dcdr.agent.model.ollama.OllamaChatProvider;
+import com.dcdr.agent.model.oneclickamd.OneclickAmdImageProvider;
+import com.dcdr.agent.model.oneclickamd.OneclickAmdVideoProvider;
 import com.dcdr.agent.model.openai.OpenAiAudioProvider;
 import com.dcdr.agent.model.openai.OpenAiChatProvider;
 import com.dcdr.agent.model.openai.OpenAiImageProvider;
@@ -78,6 +80,7 @@ public class ModelAutoConfiguration {
                                 case "qwen" -> { registry.registerImageProvider(new QwenImageProvider(manualUrl, c.getApiKey(), c.getModel(), c.getModel(), c.getName())); imageCount++; }
                                 case "openai" -> { registry.registerImageProvider(new OpenAiImageProvider(manualUrl, c.getApiKey(), c.getModel(), c.getSize(), c.getModel(), c.getName())); imageCount++; }
                                 case "zhipu" -> { registry.registerImageProvider(new ZhipuImageProvider(manualUrl, c.getApiKey(), c.getModel(), c.getModel(), c.getName())); imageCount++; }
+                                case "oneclickamd" -> { registry.registerImageProvider(new OneclickAmdImageProvider(manualUrl, c.getApiKey(), c.getModel(), c.getModel(), c.getName())); imageCount++; }
                                 default -> log.warn("未知手写图片 provider: {} (model={}), 跳过", c.getProvider(), c.getModel());
                             }
                         } else {
@@ -93,6 +96,7 @@ public class ModelAutoConfiguration {
                         switch (c.getProvider()) {
                             case "kuaishou" -> { registry.registerVideoProvider(new KlingVideoProvider(c.getBaseUrl(), c.getApiKey(), c.getAuthScheme(), c.getModel(), c.getModel(), c.getName())); videoCount++; }
                             case "wan" -> { registry.registerVideoProvider(new WanVideoProvider(c.getBaseUrl(), c.getApiKey(), c.getModel(), c.getModel(), c.getName(), c.getModelI2v())); videoCount++; }
+                            case "oneclickamd" -> { registry.registerVideoProvider(new OneclickAmdVideoProvider(c.getBaseUrl(), c.getApiKey(), c.getModel(), c.getModel(), c.getName())); videoCount++; }
                         }
                     } catch (Exception e) { log.error("注册视频模型失败: {}", c.getName(), e); }
                 }
@@ -124,6 +128,7 @@ public class ModelAutoConfiguration {
             registerContextWindows(models.getImage(), registry);
             registerContextWindows(models.getVideo(), registry);
             registerContextWindows(models.getAudio(), registry);
+            registerVideoDurations(models.getVideo(), registry);
             if (models.getDefaultChat() != null && !models.getDefaultChat().isBlank()) {
                 registry.setDefaultChatProvider(models.getDefaultChat());
                 try {
@@ -151,6 +156,14 @@ public class ModelAutoConfiguration {
         if (configs == null) return;
         for (AgentProperties.ModelConfig c : configs) {
             if (c.isEnabled()) registry.registerMaxInputTokens(c.getModel(), c.resolvedMaxInputTokens());
+        }
+    }
+
+    /** 把 yaml 视频条目的 durations(秒)抄进注册中心, 供 /api/models 下发前端时长下拉; 未配置由前端回退默认 */
+    private static void registerVideoDurations(List<AgentProperties.ModelConfig> configs, ModelRegistry registry) {
+        if (configs == null) return;
+        for (AgentProperties.ModelConfig c : configs) {
+            if (c.isEnabled()) registry.registerVideoDurations(c.getModel(), c.getDurations());
         }
     }
 }

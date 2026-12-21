@@ -2,8 +2,11 @@ package com.dcdr.agent.agent.suggestion;
 
 import com.dcdr.agent.agent.governance.CostSource;
 import com.dcdr.agent.agent.governance.CostTracker;
+import com.dcdr.agent.agent.log.LlmCallLogWriter;
 import com.dcdr.agent.agent.memory.Message;
 import com.dcdr.agent.agent.prompt.PromptTemplateLoader;
+import com.dcdr.agent.agent.session.SessionSource;
+import com.dcdr.agent.common.log.LlmCallTrace;
 import com.dcdr.agent.config.FollowUpProperties;
 import com.dcdr.agent.dto.ChatRequest;
 import com.dcdr.agent.dto.ChatResponse;
@@ -81,6 +84,7 @@ public class FollowUpSuggestionService {
     private final PromptTemplateLoader promptTemplateLoader;
     private final ModelRegistry modelRegistry;
     private final CostTracker costTracker;
+    private final LlmCallLogWriter callLogWriter;
     private final ObjectMapper mapper = new ObjectMapper();
 
     /**
@@ -100,25 +104,54 @@ public class FollowUpSuggestionService {
             return List.of();
         }
 
-        ChatResponse response;
+        // 追问建议也是一次真实 LLM 调用: 接入调用链日志(llm_call_logs),
+        // 让它和主回答一样能在「调用链日志」页按 follow-up 步骤查到模型/token/耗时/输出预览
+        long startedAt = System.currentTimeMillis();
+        LlmCallTrace trace = LlmCallTrace.begin();
+        callLogWriter.bind(trace, userId, sessionId, question, SessionSource.USER);
+        String endSignal = "ON_COMPLETE";
+        String modelKey = "";
         try {
             ChatModelProvider provider = resolveProvider();
+            modelKey = provider.getKey();
             ChatRequest request = new ChatRequest();
             request.setMessage(buildUserPrompt(question, answer));
             request.setStream(false);
             // 低温: 要的是"顺着这轮走"的几个方向, 不是创意
             request.setTemperature(0.3);
             request.setResponseFormat("json_object");
-            response = provider.invoke(request, List.of(Message.system(systemPrompt())));
+            // 追问只是三句短 JSON, 不能跟着模型级默认思考档(如 DeepSeek 默认 high)跑:
+            // 思维链动辄十几秒, 超过端点超时后这轮建议直接不显示。关掉思考走各厂商
+            // 既有"关闭思考"参数(不支持的模型由 Provider 自动忽略, 不会 400)
+            request.setThinkingEnabled(false);
+            ChatResponse response = provider.invoke(request, List.of(Message.system(systemPrompt())));
+            long costMs = System.currentTimeMillis() - startedAt;
+            ChatResponse.TokenUsage usage = response == null ? null : response.getTokenUsage();
+            Map<String, Object> params = new LinkedHashMap<>();
+            LlmCallTrace.putOutput(params, response == null ? null : response.getContent());
+            trace.recordLlm("follow-up", modelKey,
+                    usage == null ? null : usage.getPrompt(),
+                    usage == null ? null : usage.getCompletion(),
+                    costMs, false, params);
             // 记账: usage 为空时 CostTracker 自己会跳过, 这里不必特判
-            costTracker.record(userId, sessionId, null, CostSource.FOLLOW_UP, provider.getKey(),
-                    response == null ? null : response.getTokenUsage());
+            costTracker.record(userId, sessionId, null, CostSource.FOLLOW_UP, modelKey, usage);
+            List<String> parsed = parse(response == null ? null : response.getContent());
+            List<String> result = normalize(parsed);
+            log.info("追问建议调用: session={}, model={}, tokens={}/{}, 耗时={}ms, 原始 {} 条/保留 {} 条",
+                    sessionId, modelKey,
+                    usage == null ? "-" : usage.getPrompt(), usage == null ? "-" : usage.getCompletion(),
+                    costMs, parsed.size(), result.size());
+            return result;
         } catch (Exception e) {
             // 建议是增强项: 不冒泡, 不打 ERROR —— 用户看不到建议只是少了个便利
-            log.warn("追问建议生成失败(不影响对话): session={}, err={}", sessionId, e.getMessage());
+            endSignal = "ON_ERROR";
+            trace.fail("追问建议", e.getMessage());
+            log.warn("追问建议生成失败(不影响对话): session={}, model={}, 耗时={}ms, err={}",
+                    sessionId, modelKey, System.currentTimeMillis() - startedAt, e.getMessage());
             return List.of();
+        } finally {
+            trace.summary(endSignal);
         }
-        return normalize(parse(response == null ? null : response.getContent()));
     }
 
     // ==================== 输入组装 ====================

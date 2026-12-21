@@ -40,14 +40,21 @@
   <div class="section-title">参数</div>
   <!-- 参数下拉统一走 el-select（与上方模型选择同构）：原生 <select> 的系统弹出菜单无法样式化，
        且触发框外观与 el-select 两张皮；值契约（字符串/数字）与原来一致 -->
-  <div class="param-row"><span>尺寸</span>
-    <el-select :model-value="size" class="cv-param-select" @update:model-value="$emit('update:size', $event)">
-      <el-option v-for="s in ['1024x1024', '1024x1536', '1536x1024', '2048x2048', '2688x1536', '1536x2688']" :key="s" :label="s" :value="s" />
-    </el-select>
+  <!-- 比例用普通参数标签(与风格/生成数量同款 14px/400), 不用 section-title ——
+       它是「参数」小节内的一个参数项, 不是独立小节; 再套 section-title 会与其它参数标签两套字体规格 -->
+  <div class="param-row"><span>比例</span></div>
+  <div class="aspect-grid" role="radiogroup" aria-label="生成比例">
+    <button v-for="o in ASPECT_OPTIONS" :key="o.value" type="button" role="radio"
+            class="aspect-card" :class="{ active: aspectRatio === o.value }"
+            :aria-checked="aspectRatio === o.value" :title="o.hint"
+            @click="$emit('update:aspectRatio', o.value)">
+      <span class="aspect-frame" :class="'frame-' + o.shape" aria-hidden="true"></span>
+      <span class="aspect-label">{{ o.label }}</span>
+    </button>
   </div>
   <div class="param-row"><span>风格</span>
-    <el-select :model-value="styleVal" class="cv-param-select" @update:model-value="$emit('update:styleVal', $event)">
-      <el-option v-for="o in [{ value: 'vivid', label: '生动' }, { value: 'natural', label: '自然' }, { value: 'anime', label: '动漫' }, { value: 'oil', label: '油画' }]" :key="o.value" :label="o.label" :value="o.value" />
+    <el-select :model-value="styleVal" class="cv-param-select" placeholder="默认" @update:model-value="$emit('update:styleVal', $event)">
+      <el-option v-for="o in [{ value: '', label: '默认' }, { value: 'vivid', label: '生动' }, { value: 'natural', label: '自然' }, { value: 'anime', label: '动漫' }, { value: 'oil', label: '油画' }]" :key="o.value" :label="o.label" :value="o.value" />
     </el-select>
   </div>
   <div class="param-row"><span>生成数量</span>
@@ -61,6 +68,9 @@
   <div class="param-row"><span>水印</span>
     <label class="switch"><input type="checkbox" :checked="watermark" @change="$emit('update:watermark', $event.target.checked)" /><span class="slider"></span></label>
   </div>
+  <div class="param-row"><span>随机种子</span>
+    <input :value="seed ?? ''" @input="$emit('update:seed', $event.target.value === '' ? null : Number($event.target.value))" type="number" class="num-input" placeholder="留空随机" />
+  </div>
   <div class="section-title">反向提示词 (可选)</div>
   <textarea :value="negativePrompt" @input="$emit('update:negativePrompt', $event.target.value)" class="prompt-input" placeholder="描述不希望出现的内容，如：低分辨率、肢体畸形、画面过饱和..." rows="3"></textarea>
 </template>
@@ -72,6 +82,7 @@ import UserModelDialog from '@/components/UserModelDialog.vue'
 import { useModelIcons } from '@/composables/useModelIcons'
 import { resolveModelBrand } from '@/utils/modelLogo'
 import { creativeModelDesc } from '@/utils/modelMeta'
+import { ASPECT_OPTIONS } from '@/utils/creativeAspect'
 
 /**
  * 创作页「图片生成」控制面板（从 CreativeView 拆出，第 5 批）。
@@ -84,17 +95,19 @@ const props = defineProps({
   selectedImageModel: { type: String, default: '' },
   prompt: { type: String, default: '' },
   referImage: { type: String, default: '' },
-  size: { type: String, default: '1024x1024' },
-  styleVal: { type: String, default: 'vivid' },
+  /** 生成比例(1:1 / 16:9 / …); 像素尺寸由父组件按模型协议折算, 面板只管比例 */
+  aspectRatio: { type: String, default: '1:1' },
+  styleVal: { type: String, default: '' },
   n: { type: Number, default: 1 },
   promptExtend: { type: Boolean, default: true },
   watermark: { type: Boolean, default: false },
+  seed: { type: Number, default: null },
   negativePrompt: { type: String, default: '' }
 })
 const emit = defineEmits([
   'update:selectedImageModel', 'update:prompt', 'update:referImage',
-  'update:size', 'update:styleVal', 'update:n', 'update:promptExtend',
-  'update:watermark', 'update:negativePrompt'
+  'update:aspectRatio', 'update:styleVal', 'update:n', 'update:promptExtend',
+  'update:watermark', 'update:seed', 'update:negativePrompt'
 ])
 
 const fileInput = ref(null)

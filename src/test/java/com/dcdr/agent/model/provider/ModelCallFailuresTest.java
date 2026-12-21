@@ -119,4 +119,49 @@ class ModelCallFailuresTest {
         assertEquals("上游异常(HttpException)", ModelCallFailures.reason(e));
         assertEquals("-", ModelCallFailures.upstreamBrief(new IllegalStateException(), 500));
     }
+
+    @Test
+    @DisplayName("模型并发已满(429 + at capacity): 识别为限流并解析建议等待秒数")
+    void detectsModelConcurrencyRateLimit() {
+        String body = "{\"detail\":{\"error\":{\"message\":\"Model 'DeepSeek-V4.1-Flash' is at capacity; "
+                + "you can also use another model. Please retry in 5 seconds. 请 5 秒后重试。\","
+                + "\"type\":\"rate_limit_error\",\"code\":\"model_concurrency_rate_limit_exceeded\"}}}";
+        RuntimeException wrapped = new RuntimeException("stream failed",
+                new dev.langchain4j.exception.RateLimitException(body));
+
+        assertTrue(ModelCallFailures.isRateLimited(wrapped));
+        assertFalse(ModelCallFailures.isInsufficientBalance(wrapped));
+        assertEquals("上游限流(模型繁忙/并发已满)", ModelCallFailures.reason(wrapped));
+        assertEquals(Integer.valueOf(5), ModelCallFailures.retryAfterSeconds(wrapped));
+        assertEquals("模型当前繁忙（并发已满或触发限流），请 5 秒后重试，或切换其他模型",
+                ModelCallFailures.rateLimitedText(wrapped));
+    }
+
+    @Test
+    @DisplayName("限流: HTTP 429 与中文等待提示均可识别, 文案不含上游原文")
+    void detectsRateLimitByStatusAndParsesChineseHint() {
+        RuntimeException byStatus = new RuntimeException(
+                new dev.langchain4j.exception.HttpException(429, "gateway busy"));
+        assertTrue(ModelCallFailures.isRateLimited(byStatus));
+        assertNull(ModelCallFailures.retryAfterSeconds(byStatus));
+        assertEquals("模型当前繁忙（并发已满或触发限流），请稍后重试，或切换其他模型",
+                ModelCallFailures.rateLimitedText(byStatus));
+
+        RuntimeException byHint = new RuntimeException("触发限流，请 12 秒后重试");
+        assertTrue(ModelCallFailures.isRateLimited(byHint));
+        assertEquals(Integer.valueOf(12), ModelCallFailures.retryAfterSeconds(byHint));
+        assertTrue(ModelCallFailures.rateLimitedText(byHint).contains("请 12 秒后重试"));
+        assertEquals("gateway busy", ModelCallFailures.upstreamBrief(byStatus, 500));
+    }
+
+    @Test
+    @DisplayName("429 + insufficient_quota: 余额不足优先于限流, 不被当成普通繁忙")
+    void balanceTakesPrecedenceOverRateLimit() {
+        RuntimeException e = new RuntimeException(new dev.langchain4j.exception.HttpException(429,
+                "{\"error\":{\"code\":\"insufficient_quota\",\"type\":\"insufficient_quota\"}}"));
+
+        assertTrue(ModelCallFailures.isInsufficientBalance(e));
+        assertTrue(ModelCallFailures.isRateLimited(e));
+        assertEquals("上游账户余额不足", ModelCallFailures.reason(e));
+    }
 }

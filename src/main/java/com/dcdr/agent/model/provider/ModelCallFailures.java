@@ -20,8 +20,21 @@ import java.util.regex.Pattern;
  * {@code request_id}, 否则值班只看到"上游异常", 既不能判断是不是欠费, 也无法向厂商举证。
  * 故 {@link #upstreamBrief} / {@link #upstreamRequestId} 只用于<b>日志取证</b>,
  * 不参与 {@link #reason} 的原因文案。
+ * <p>
+ * 「限流/模型繁忙」同理单列: 它会解析上游建议等待秒数({@link #retryAfterSeconds})并给出
+ * 面向用户的短文案({@link #rateLimitedText}), 不把整段上游 JSON 下发给前端; 原文仍只进日志。
  */
 public final class ModelCallFailures {
+
+    /**
+     * 上游"限流 / 模型繁忙 / 并发已满"的措辞(小写匹配)。
+     * <p>与余额不足不同, 这类失败是<b>瞬时的</b>: 稍后重试或切换其他模型就可能成功;
+     * 但错误体里往往只有一段英文 JSON, 直接回给用户既看不懂, 也看不出该等多久。
+     */
+    private static final List<String> RATE_LIMIT_KEYWORDS = List.of(
+            "rate_limit_error", "rate limit", "rate-limit", "too many requests",
+            "model_concurrency_rate_limit_exceeded", "at capacity", "overloaded",
+            "concurrency limit", "请求过于频繁", "模型繁忙", "并发已满", "触发限流");
 
     /**
      * 上游"余额不足 / 欠费"的措辞(小写匹配)。
@@ -40,6 +53,11 @@ public final class ModelCallFailures {
     private static final Pattern REQUEST_ID_TEXT = Pattern.compile("request_id\\s*[:=]\\s*([A-Za-z0-9_.\\-]{4,64})");
     /** 上游错误类型/错误码({@code "type"} 或 {@code "code"} 字段) */
     private static final Pattern ERROR_TYPE = Pattern.compile("\"(?:type|code)\"\\s*:\\s*\"([^\"]{1,64})\"");
+    /** 上游建议等待秒数(英文): {@code retry in 5 seconds} / {@code retry after 15s} */
+    private static final Pattern RETRY_IN_SECONDS = Pattern.compile(
+            "retry\\s+(?:in|after)\\s+(\\d{1,3})\\s*(?:s\\b|sec|second)", Pattern.CASE_INSENSITIVE);
+    /** 上游建议等待秒数(中文): {@code 请 5 秒后重试} */
+    private static final Pattern RETRY_IN_SECONDS_ZH = Pattern.compile("(\\d{1,3})\\s*秒(?:后)?重试");
 
     private ModelCallFailures() {
     }
@@ -85,6 +103,9 @@ public final class ModelCallFailures {
         if (isInsufficientBalance(e)) {
             return "上游账户余额不足";
         }
+        if (isRateLimited(e)) {
+            return "上游限流(模型繁忙/并发已满)";
+        }
         Throwable root = rootCause(e);
         if (root == null) {
             return "上游异常(unknown)";
@@ -118,6 +139,74 @@ public final class ModelCallFailures {
             }
         }
         return false;
+    }
+
+    /**
+     * 上游是否因「限流 / 模型并发已满 / 过载」拒绝服务。
+     * <p>
+     * 判定三条线: ① 框架把 HTTP 429 映射成的 {@link dev.langchain4j.exception.RateLimitException};
+     * ② {@code HttpException} / Spring WebClient 的 429; ③ 错误体或消息里的关键字 ——
+     * 有的网关回 400/503 但 body 写的是限流。
+     * <p>
+     * <b>为什么值得单独判一次</b>: 这是瞬时故障, 用户需要的是"等几秒再试 / 换个模型",
+     * 而不是一段上游英文 JSON; 单独出码后调用链也能与余额不足(不可重试)、上游故障区分开。
+     */
+    public static boolean isRateLimited(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof dev.langchain4j.exception.RateLimitException) {
+                return true;
+            }
+            if (t instanceof dev.langchain4j.exception.HttpException http && http.statusCode() == 429) {
+                return true;
+            }
+            if (t instanceof org.springframework.web.reactive.function.client.WebClientResponseException web
+                    && web.getStatusCode().value() == 429) {
+                return true;
+            }
+            if (containsRateLimitSignal(t.getMessage())) {
+                return true;
+            }
+            if (t.getCause() == t) {
+                break;   // 自引用防护: 个别包装器会把自己设为 cause
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 上游错误体里的请求建议等待秒数(取不到返回 null)。
+     * <p>只从异常消息里解析第一处命中的数字并钳到 1~300 秒; 仅用于文案提示, 不参与调度。
+     */
+    public static Integer retryAfterSeconds(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            String message = t.getMessage();
+            if (message != null && !message.isEmpty()) {
+                Matcher en = RETRY_IN_SECONDS.matcher(message);
+                if (en.find()) {
+                    return clampSeconds(en.group(1));
+                }
+                Matcher zh = RETRY_IN_SECONDS_ZH.matcher(message);
+                if (zh.find()) {
+                    return clampSeconds(zh.group(1));
+                }
+            }
+            if (t.getCause() == t) {
+                break;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 限流/模型繁忙的用户可见文案(不带上游原始 JSON)。
+     * <p>用户需要知道"等多久 / 还能做什么": 上游明确给了等待秒数时写进文案, 否则只提示稍后重试;
+     * 两个 Provider 共用这一份说法, 避免流式/同步或不同引擎文案漂移。
+     */
+    public static String rateLimitedText(Throwable e) {
+        Integer retryAfter = retryAfterSeconds(e);
+        return "模型当前繁忙（并发已满或触发限流），"
+                + (retryAfter == null ? "请稍后重试" : "请 " + retryAfter + " 秒后重试")
+                + "，或切换其他模型";
     }
 
     /**
@@ -204,6 +293,24 @@ public final class ModelCallFailures {
             }
         }
         return false;
+    }
+
+    private static boolean containsRateLimitSignal(String message) {
+        if (message == null || message.isBlank()) {
+            return false;
+        }
+        String lower = message.toLowerCase(java.util.Locale.ROOT);
+        for (String keyword : RATE_LIMIT_KEYWORDS) {
+            if (lower.contains(keyword)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Integer clampSeconds(String raw) {
+        int seconds = Integer.parseInt(raw);
+        return Math.max(1, Math.min(300, seconds));
     }
 
     private static String firstGroup(Pattern pattern, String message) {

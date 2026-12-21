@@ -232,6 +232,17 @@
                 />
               </div>
             </template>
+            <!-- 追问建议挂在本轮最后一条回答的末尾, 跟着答案一起滚动。
+                 用 row.key 判末行而不是对象引用: slot 里的响应式读取由子组件追踪,
+                 followUps 更新时子组件可能拿着旧 rows 里的 row 重渲染, 而 rows 已因 seq 回写重算成新对象,
+                 引用比较会误判成"不是最后一行"导致第二轮建议不显示 -->
+            <template #follow-up>
+              <FollowUpChips
+                v-if="!streaming && row.key === rows[rows.length - 1]?.key && row.type === 'msg' && row.msg.role === 'assistant'"
+                :items="followUps"
+                @pick="applyFollowUp"
+              />
+            </template>
           </MessageBubble>
           </div>
         </template>
@@ -347,9 +358,6 @@
         </button>
       </transition>
       </div>
-
-      <!-- 追问建议: 一轮结束后出现。流式中隐藏 —— 上一轮的建议对新问题已经过时 -->
-      <FollowUpChips v-if="!streaming" :items="followUps" @pick="applyFollowUp" />
 
       <!-- 输入区域(第 15 项拆到 ChatInputBox): 打字只重渲染这一层, 不再带着整棵消息列表 -->
       <ChatInputBox
@@ -1425,10 +1433,9 @@ const {
 const { items: followUps, request: requestFollowUps, clear: clearFollowUps } = useFollowUpSuggestions()
 watch(currentSessionId, () => clearFollowUps())
 
-/** 点一条追问: 填进输入框、收起这一排、把光标放回输入框(不发送) */
+/** 点一条追问: 只填进输入框、把光标放回输入框(不发送); 建议保留, 真正发出问题后再收起 */
 function applyFollowUp(text) {
   setDraft(text)
-  clearFollowUps()
   inputBoxRef.value?.focus?.()
 }
 
@@ -1544,6 +1551,7 @@ async function saveEdit(msg) {
   resetTodos()
   editingMsg.value = null
   editBuffer.value = ''
+  clearFollowUps()
   // 截断该消息及其后的所有消息(本地)
   if (idx >= 0) messages.value = messages.value.slice(0, idx)
   setDraft(newContent)
@@ -1566,6 +1574,8 @@ async function retry(msg) {
   if (!userMsg || userMsg.role !== 'user') return
   if (!userMsg.content && !userMsg.images?.length) return
   if (!ensureChatModel()) return
+  // 重新生成会撤掉旧回答并换上新回答, 上一轮的建议与在途请求一并作废
+  clearFollowUps()
   if (userMsg.seq == null) {
     messages.value = messages.value.slice(0, idx - 1)
     resetTodos()

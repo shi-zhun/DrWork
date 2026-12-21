@@ -103,7 +103,7 @@
       <ErrorState v-if="loadError" :message="loadError" @retry="loadLogs" />
       <EmptyState v-else-if="!loading && !logs.length" icon="clock"
                   title="暂无调用链日志"
-                  hint="在对话页面任意提问一次，即可生成一条完整调用链记录" />
+                  hint="在对话页提问一次，或在创作页生成一张图片/视频，即可生成一条完整调用链记录" />
     </div>
 
     <!-- 分页: 只要有一条数据就常显(不按"是否超过一页"隐藏) —— 否则数据不足 20 条时
@@ -161,6 +161,7 @@ const SOURCE_OPTIONS = [
   { value: 'user', label: '用户对话', short: '对话' },
   { value: 'schedule', label: '定时任务', short: '定时' },
   { value: 'workflow', label: '工作流', short: '流程' },
+  { value: 'creative', label: '创作生成', short: '创作' },
 ]
 const filterSource = ref('all')
 /** 列表列宽只有 52px, 用短标签; 完整名字放在 title 里 */
@@ -326,6 +327,7 @@ onMounted(() => {
 .lt-src.src-user { color: var(--dcdr-text-3); border-color: var(--dcdr-border); }
 .lt-src.src-schedule { color: var(--dcdr-accent-soft); border-color: var(--dcdr-accent-soft); }
 .lt-src.src-workflow { color: var(--dcdr-warning); border-color: var(--dcdr-warning); }
+.lt-src.src-creative { color: var(--dcdr-success); border-color: var(--dcdr-success); }
 
 /* ===== 展开区 ===== */
 .lt-detail {

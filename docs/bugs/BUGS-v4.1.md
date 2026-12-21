@@ -53,3 +53,20 @@
   思考档位/上下文覆盖按旧键迁移到新主键（改过展示名的 DeepSeek 走显式映射表）。
 - **防复发**：`ModelRegistry` 对同类型重复逻辑主键覆盖告警；`default-chat` 指向未注册 key 启动告警；
   迁移脚本可重复执行；前端 `resolveModelBrand`/`labelOf` 单测与后端相关单测已更新。
+
+### [模型调用] 上游 429/并发已满时把整段 JSON 原样显示给用户（2026-12-21）
+
+- **状态**：✅ 已修复（未提交，随本次改动）
+- **现象**：对话流式返回 `[错误] 流式调用失败: {"detail":{"error":{"message":"Model 'DeepSeek-V4.1-Flash' is at capacity; ...","type":"rate_limit_error","code":"model_concurrency_rate_limit_exceeded"}}}`，
+  用户看不懂也无法判断该等多久、要不要换模型。
+- **根因**：`LangChain4jChatProvider#stream` 的 `onError` 只单独识别了余额不足，限流/模型繁忙落进通用
+  `MODEL_ERROR` 分支，把 `error.getMessage()`（含上游完整英文 JSON）原样封成 error chunk 下发；
+  `OpenAiCompatibleChatProvider` 的流式 `onErrorResume` 与两个 Provider 的同步 catch 同样如此。
+- **修复**：`ModelCallFailures` 新增 `isRateLimited`（框架 `RateLimitException`、HTTP 429、错误体关键字如
+  `rate_limit_error`/`at capacity`/`model_concurrency_rate_limit_exceeded` 三条线）、`retryAfterSeconds`
+  （解析 `retry in N seconds` / `N 秒后重试`，钳到 1~300 秒）与统一的 `rateLimitedText`；两个 Provider 的
+  流式/同步路径在余额不足之后新增限流分支，下发独立错误码 `MODEL_RATE_LIMITED` 与
+  `模型当前繁忙（并发已满或触发限流），请 5 秒后重试，或切换其他模型` 这类短文案，上游原文只进 WARN 日志
+  （带错误类型、建议等待秒数与截断原文）。
+- **防复发**：`ModelCallFailuresTest` 新增 3 项回归：并发已满错误体识别与秒数解析、429 状态码/中文提示与文案
+  不含上游原文、429 + `insufficient_quota` 仍优先判余额不足。

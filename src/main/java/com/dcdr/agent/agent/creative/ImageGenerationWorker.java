@@ -1,6 +1,9 @@
 package com.dcdr.agent.agent.creative;
 
+import com.dcdr.agent.agent.log.LlmCallLogWriter;
 import com.dcdr.agent.agent.session.ProjectManager;
+import com.dcdr.agent.agent.session.SessionSource;
+import com.dcdr.agent.common.log.LlmCallTrace;
 import com.dcdr.agent.common.util.GeneratedImageStorage;
 import com.dcdr.agent.common.util.ReferImageStorage;
 import com.dcdr.agent.dto.GenerationDTO;
@@ -41,6 +44,8 @@ public class ImageGenerationWorker {
     private final ReferImageStorage referImageStorage;
     private final GeneratedImageStorage generatedImageStorage;
     private final ObjectMapper objectMapper;
+    /** 创作模式生成也落 llm_call_logs, 与对话/定时任务/工作流同一张表可查 */
+    private final LlmCallLogWriter callLogWriter;
 
     /**
      * 异步执行图片生成, 完成/失败后更新生成记录。
@@ -52,6 +57,11 @@ public class ImageGenerationWorker {
     @Async("generationExecutor")
     public void process(String generationId, ImageRequest request, String userId) {
         long start = System.currentTimeMillis();
+        // 创作模式没有会话, 不建 sessionId; 用 source=creative 归类, 提示词作 userMessage。
+        // trace 在异步线程内 begin/bind/summary 闭环 —— 交给 Controller 建不了: 提交阶段只记到毫秒级排队, 拿不到真实结果与失败原因。
+        LlmCallTrace trace = LlmCallTrace.begin();
+        callLogWriter.bind(trace, userId, null, request.getPrompt(), SessionSource.CREATIVE);
+        String endSignal = "ON_COMPLETE";
         GenerationDTO update = new GenerationDTO();
         update.setId(generationId);
         try {
@@ -76,13 +86,32 @@ public class ImageGenerationWorker {
                 GenerationDTO extra = buildExtraGeneration(request, urls.get(i));
                 projectManager.addGeneration(request.getProjectId(), extra);
             }
+            trace.recordTool("image_generation", System.currentTimeMillis() - start, false,
+                    List.of(callDetail(request.getModel(), urls.size(), generationId, localUrls.get(0))));
         } catch (Exception e) {
+            endSignal = "ON_ERROR";
             update.setStatus("failed");
             update.setErrorMessage(e.getMessage());
             log.error("图片异步生成失败, id={}", generationId, e);
+            trace.recordTool("image_generation", System.currentTimeMillis() - start, false,
+                    List.of(callDetail(request.getModel(), 0, generationId, null)));
+            trace.fail("图片生成", e.getMessage());
+        } finally {
+            trace.summary(endSignal);
         }
         update.setDurationMs(System.currentTimeMillis() - start);
         projectManager.updateGeneration(update);
+    }
+
+    /** 工具调用明细: 字段沿用 AgentOrchestrator.recordTool 的 name/args/resultPreview 约定, 详情抽屉直接渲染 */
+    private static Map<String, Object> callDetail(String model, int count, String generationId, String resultUrl) {
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("name", "image_generation");
+        detail.put("args", "model=" + model + ", n=" + count + ", id=" + generationId);
+        if (resultUrl != null) {
+            detail.put("resultPreview", "生成 " + count + " 张, 首图: " + resultUrl);
+        }
+        return detail;
     }
 
     /**

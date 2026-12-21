@@ -1,6 +1,6 @@
 package com.dcdr.agent.rag.embedding;
 
-import com.dcdr.agent.rag.config.RagProperties;
+import com.dcdr.agent.config.AgentProperties;
 
 /**
  * 通义 DashScope text-embedding-v4 Provider (Qwen3-Embedding, 1536 维)。
@@ -13,7 +13,7 @@ import com.dcdr.agent.rag.config.RagProperties;
  */
 public class QwenEmbeddingProvider extends OpenAiCompatibleEmbeddingProvider {
 
-    public QwenEmbeddingProvider(RagProperties.EmbeddingProviderConfig config) {
+    public QwenEmbeddingProvider(AgentProperties.ModelConfig config) {
         super(config, "Qwen-Embedding");
     }
 

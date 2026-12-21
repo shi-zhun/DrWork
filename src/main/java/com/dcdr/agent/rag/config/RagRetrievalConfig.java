@@ -18,7 +18,7 @@ import org.springframework.util.StringUtils;
  * 本配置仅负责按配置开关生成可选的 {@link ScoringModel}(rerank 重排模型)。
  * <p>
  * 重排支持两种引擎, 由 {@code agent.rag.retrieval.rerank.engine} 选择(与
- * {@code agent.rag.embedding.providers[].engine} 同风格):
+ * {@code agent.models.embedding[].engine} 同风格):
  * <ul>
  *   <li>{@code dashscope}=百炼原生 {@link QwenScoringModel}, 走官方 dashscope-sdk-java,
  *       适配 {@code qwen3.7-text-rerank} 等模型</li>

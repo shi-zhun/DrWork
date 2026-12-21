@@ -1,6 +1,6 @@
 package com.dcdr.agent.rag.embedding;
 
-import com.dcdr.agent.rag.config.RagProperties;
+import com.dcdr.agent.config.AgentProperties;
 
 /**
  * 智谱 GLM embedding-2 Provider (1024 维)。
@@ -12,7 +12,7 @@ import com.dcdr.agent.rag.config.RagProperties;
  */
 public class ZhipuEmbeddingProvider extends OpenAiCompatibleEmbeddingProvider {
 
-    public ZhipuEmbeddingProvider(RagProperties.EmbeddingProviderConfig config) {
+    public ZhipuEmbeddingProvider(AgentProperties.ModelConfig config) {
         super(config, "Zhipu-Embedding");
     }
 

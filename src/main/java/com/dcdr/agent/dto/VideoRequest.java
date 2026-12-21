@@ -19,7 +19,7 @@ public class VideoRequest {
     private String negativePrompt;
     /** 随机种子(可选, 用于复现, 仅万相支持) */
     private Integer seed;
-    /** 视频时长: 5s / 10s */
+    /** 视频时长(如 5s/10s/15s); 可选值随模型 durations 配置 */
     private String duration = "5s";
     /** 宽高比 */
     private String aspectRatio = "16:9";

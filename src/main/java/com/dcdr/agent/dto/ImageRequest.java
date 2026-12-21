@@ -28,9 +28,9 @@ public class ImageRequest {
     /** 比例: auto/1:1/3:4/4:3/9:16/16:9 */
     @Schema(description = "比例", allowableValues = {"auto", "1:1", "3:4", "4:3", "9:16", "16:9"}, defaultValue = "auto")
     private String aspectRatio = "auto";
-    /** 风格: vivid/natural/anime/oil/watercolor */
-    @Schema(description = "风格", allowableValues = {"vivid", "natural", "anime", "oil", "watercolor"}, defaultValue = "vivid")
-    private String style = "vivid";
+    /** 风格: vivid/natural/anime/oil/watercolor；不传 = 不指定风格(不附加任何风格描述) */
+    @Schema(description = "风格（不传 = 不指定）", allowableValues = {"vivid", "natural", "anime", "oil", "watercolor"})
+    private String style;
     /** 反向提示词(可选): 描述不希望出现的内容 */
     @Schema(description = "反向提示词（可选）")
     private String negativePrompt;

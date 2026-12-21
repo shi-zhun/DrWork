@@ -6,7 +6,6 @@ import com.dcdr.agent.dto.ChatChunk;
 import com.dcdr.agent.dto.ChatRequest;
 import com.dcdr.agent.dto.ChatResponse;
 import com.dcdr.agent.model.circuitbreaker.LlmCircuitBreaker;
-import com.dcdr.agent.rag.config.RagProperties;
 import com.dcdr.agent.rag.embedding.LangChain4jEmbeddingProvider;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -178,7 +177,7 @@ class LangChain4jProviderIT {
     /** RAG 链路: 向量化维度必须与 schema VECTOR(1536) 对齐 */
     @Test
     void embedBatch() {
-        RagProperties.EmbeddingProviderConfig config = new RagProperties.EmbeddingProviderConfig();
+        AgentProperties.ModelConfig config = new AgentProperties.ModelConfig();
         config.setName("qwen-embedding");
         config.setProvider("langchain4j");
         config.setApiKey(System.getenv("DASHSCOPE_API_KEY"));

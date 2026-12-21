@@ -229,7 +229,7 @@ function openEdit(m) {
   Object.assign(form, {
     id: m.id,
     type: m.modelType || 'CHAT',
-    protocol: m.provider === 'wan' ? 'wan' : 'kling',
+    protocol: VIDEO_PROTOCOLS.some((p) => p.value === m.provider) ? m.provider : 'kling',
     name: m.name,
     baseUrl: m.baseUrl,
     apiKey: '',

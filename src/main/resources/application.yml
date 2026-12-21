@@ -472,7 +472,7 @@ agent:
     sse-heartbeat-seconds: ${AGENT_STREAM_SSE_HEARTBEAT_SECONDS:15}
 
   # ── 对话辅助: 追问建议 ──────────────────────────────────────────────────
-  # 一轮回答结束后, 前端异步请求一次, 生成 3 条"用户接下来可能想问的问题"显示在输入框上方。
+  # 一轮回答结束后, 前端异步请求一次, 生成 3 条"用户接下来可能想问的问题"显示在本轮回答末尾。
   # 点击只填入草稿、不自动发送 —— 本机会改文件、跑命令, 建议草稿不该替用户按下发送。
   # 为什么仓库覆盖为 true: 一次小调用、失败静默([]), 不改变主链路任何行为, 用户开箱即见;
   #   代码默认 false, 关掉后 = 前端拿空数组不渲染、后端不调用模型, 行为回到上一版。
@@ -485,10 +485,13 @@ agent:
       # 单条字符上限(汉字)。提示词管"别写长", 这里管"写长了截断";
       #   截断后不足 8 字直接丢弃 —— 半句话比没有更干扰判断
       max-chars: 16
-      # 超时(秒)。小模型正常 1~2s; 6s 未回即放弃, 由响应式链路的 timeout 兜底, 不占用事件循环
-      timeout-seconds: 6
-      # 生成用模型(空 = 默认对话模型)。只写 3 条短句, 建议指向便宜的小模型
-      model: ""
+      # 超时(秒)。追问调用显式关闭思考(见 FollowUpSuggestionService), 正常 1~3s 返回,
+      #   这里只是慢网关/不支持关思考的模型的兜底; 超时只放弃等待(返回空数组), 不中断后台模型调用
+      timeout-seconds: 10
+      # 生成用模型(留空 = 默认对话模型)。独立指向 agent-models.yml 里的轻量模型,
+      #   不跟随默认对话模型: 默认模型偏慢, 三条短 JSON 的追问不该等它。
+      #   可经 AGENT_CHAT_FOLLOWUP_MODEL 覆盖成 agent-models.yml chat[].model 里的任意键
+      model: ${AGENT_CHAT_FOLLOWUP_MODEL:MiMo-V2.6-Flash}
       # 提示词外置(项目约定); 文件缺失时服务内走兜底, 不阻断
       prompt-location: classpath:prompts/followup.md
 
@@ -748,34 +751,8 @@ agent:
       strategy: recursive
       chunk-size: 1000
       chunk-overlap: 200
-    embedding:
-      # 默认 Embedding provider; 维度必须 = 1536 (与 document_chunks.embedding VECTOR(1536) 一致)
-      default-provider: qwen-embedding
-      providers:
-        # provider = 厂商(qwen/zhipu); engine 约定同 models(langchain4j 默认 / manual 回退)
-        # 通义 DashScope text-embedding-v4 (Qwen3-Embedding, 支持 1536 维, 与 schema VECTOR(1536) 对齐)
-        # 注: v3 仅支持 1024/768/512 维, 传 1536 会 400; v4 是推荐模型, 支持 1536 且多语种更强
-        # ⚠️ 2026-10-21 实测: qwen3.7-text-embedding-flash 即使传 dimensions=1536 也只返回 1024 维,
-        #    写库时报 `expected 1536 dimensions, not 1024` → 知识库入库必然失败。
-        #    text-embedding-v4 实测返回 1536 维且遵守 dimensions 参数, 故固定用 v4。
-        - name: qwen-embedding
-          enabled: true
-          provider: qwen
-          api-key: ${DASHSCOPE_API_KEY:demo-key}
-          base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
-          model: text-embedding-v4
-          dimensions: 1536
-          # v4 单次请求最大 10 条(官方限制), v3 为 25; 此处按 v4 限制
-          batch-size: 10
-        # 智谱 embedding-2 (1024 维, 与 schema VECTOR(1536) 不匹配, 启用前需同步改 schema 维度)
-        - name: zhipu-embedding
-          enabled: false
-          provider: zhipu
-          api-key: ${ZHIPU_API_KEY:demo-key}
-          base-url: https://open.bigmodel.cn/api/paas/v4
-          model: embedding-2
-          dimensions: 1024
-          batch-size: 64
+    # Embedding(向量化)模型清单已统一放入 agent-models.yml 的 agent.models.embedding,
+    # 默认使用哪个模型见本文件下方的 agent.models.default-embedding。
     vector-store:
       type: pgvector
 
@@ -892,6 +869,8 @@ agent:
   models:
     # 默认对话模型: 必填, 取 agent-models.yml 里 chat[].model(逻辑主键, 不是展示名 name); 留空则回退第一个已注册模型
     default-chat: "DeepSeek-V4.1-Flash"
+    # 默认向量化模型: 取 agent-models.yml 里 embedding[].model(逻辑主键, 不是展示名 name); 留空回退第一个已注册 Embedding 模型
+    default-embedding: "Qwen3-Embedding-8B"
     # 用户自定义模型 apiKey 的 AES 加密主密钥。**必须**经环境变量 MODEL_API_KEY_SECRET 注入
     # (不可与其他密钥复用: 复用会让"一处泄露"波及两处)。
     # 缺省(空)时启动会被 SecretGuard 拒绝 —— 主密钥公开可知时, 拿到库里的密文即可解出用户真实 Key。
@@ -899,9 +878,9 @@ agent:
     # 仅本机开发(库里没有真实用户 Key)时方可改 true: 允许使用内置兜底主密钥启动
     allow-default-key-secret: false
 
-    # 内置模型清单(chat / image / video / audio)已拆到独立文件 agent-models.yml, 由本文件头的
+    # 内置模型清单(chat / image / video / audio / embedding)已拆到独立文件 agent-models.yml, 由本文件头的
     # spring.config.import 引入 —— 改型号 / 端点 / 思考档位只动那个文件, 不必再翻主配置。
-    # 上面 default-chat 填的 model 必须存在于 agent-models.yml 的 chat 清单里(填错启动告警并回退到第一个模型)。
+    # 上面 default-chat / default-embedding 填的 model 必须存在于 agent-models.yml 对应清单里(填错启动告警并回退到第一个模型)。
 
   # ===== V3.0-alpha 配置 (F-30 智能路由 / F-31 触发层 / F-33 执行容错) =====
   v3:

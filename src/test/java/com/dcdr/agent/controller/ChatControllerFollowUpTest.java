@@ -24,8 +24,12 @@ import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.web.server.ServerWebExchange;
 
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -126,5 +130,30 @@ class ChatControllerFollowUpTest {
 
         assertEquals(List.of(), result.getData());
         assertTrue(System.currentTimeMillis() - startedAt < 2400, "超时应在 1s 左右返回, 而不是等生成结束");
+    }
+
+    @Test
+    @DisplayName("生成超时: 只放弃等待, 不中断后台正在等待模型的线程")
+    void timeoutDoesNotInterruptUnderlyingCall() throws Exception {
+        properties.setTimeoutSeconds(1);
+        CountDownLatch finished = new CountDownLatch(1);
+        AtomicBoolean interrupted = new AtomicBoolean(false);
+        when(suggestionService.suggest(any(), eq("s1"))).thenAnswer(invocation -> {
+            try {
+                Thread.sleep(1500);
+            } catch (InterruptedException e) {
+                interrupted.set(true);
+                throw e;
+            } finally {
+                finished.countDown();
+            }
+            return List.of("认证失败怎么排查？");
+        });
+
+        Result<List<String>> result = controller.followUps(new ChatController.FollowUpRequest("s1"), exchange).block();
+
+        assertEquals(List.of(), result.getData());
+        assertTrue(finished.await(5, TimeUnit.SECONDS), "后台调用应继续跑完, 而不是随超时被取消");
+        assertFalse(interrupted.get(), "超时不应中断正在等待模型的线程");
     }
 }

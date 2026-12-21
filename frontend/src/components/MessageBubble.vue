@@ -124,6 +124,10 @@
           @retry="$emit('retry', $event)"
           @feedback="$emit('feedback', $event)"
         />
+
+        <!-- 追问建议挂在回答末尾(而不是输入框上方): 它属于这一轮回答的延伸,
+             滚动时跟着答案一起走, 不会在输入框前多出一块与正文脱节的悬浮条 -->
+        <slot name="follow-up"></slot>
       </template>
     </div>
   </div>

@@ -35,7 +35,7 @@ public class KnowledgeBaseEntity implements OwnedEntity {
     @Column(columnDefinition = "TEXT")
     private String description;
 
-    /** 向量化使用的嵌入模型名称: 创建时由 KnowledgeBaseService 按 agent.rag.embedding.default-provider 填充 */
+    /** 向量化使用的嵌入模型名称: 创建时由 KnowledgeBaseService 按 agent.models.default-embedding 填充 */
     @Schema(description = "向量化使用的嵌入模型名称")
     @Column(nullable = false, length = 128)
     private String embeddingModel;

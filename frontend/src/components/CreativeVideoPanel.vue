@@ -58,23 +58,29 @@
   <div class="section-title">参数</div>
   <div class="param-row"><span>时长</span>
     <el-select :model-value="videoDuration" class="cv-param-select" @update:model-value="$emit('update:videoDuration', $event)">
-      <el-option v-for="o in [{ value: 5, label: '5 秒' }, { value: 10, label: '10 秒' }]" :key="o.value" :label="o.label" :value="o.value" />
+      <el-option v-for="d in durationOptions" :key="d" :label="d + ' 秒'" :value="d" />
     </el-select>
   </div>
-  <div class="param-row"><span>比例</span>
-    <el-select :model-value="videoAspect" class="cv-param-select" @update:model-value="$emit('update:videoAspect', $event)">
-      <el-option v-for="o in [{ value: '16:9', label: '16:9 横版' }, { value: '9:16', label: '9:16 竖版' }, { value: '1:1', label: '1:1 方形' }]" :key="o.value" :label="o.label" :value="o.value" />
-    </el-select>
+  <div class="param-row"><span>比例</span></div>
+  <div class="aspect-grid" role="radiogroup" aria-label="生成比例">
+    <button v-for="o in ASPECT_OPTIONS" :key="o.value" type="button" role="radio"
+            class="aspect-card" :class="{ active: videoAspect === o.value }"
+            :aria-checked="videoAspect === o.value" :title="o.hint"
+            @click="$emit('update:videoAspect', o.value)">
+      <span class="aspect-frame" :class="'frame-' + o.shape" aria-hidden="true"></span>
+      <span class="aspect-label">{{ o.label }}</span>
+    </button>
   </div>
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import logoUrl from '@/assets/dcdr-logo.png'
 import UserModelDialog from '@/components/UserModelDialog.vue'
 import { useModelIcons } from '@/composables/useModelIcons'
 import { resolveModelBrand } from '@/utils/modelLogo'
 import { creativeModelDesc } from '@/utils/modelMeta'
+import { ASPECT_OPTIONS } from '@/utils/creativeAspect'
 
 /**
  * 创作页「视频生成」控制面板（从 CreativeView 拆出，第 5 批）。
@@ -101,6 +107,20 @@ const emit = defineEmits([
   'update:videoAspect', 'update:videoReferImage', 'update:videoEndImage',
   'update:videoNegativePrompt', 'update:videoSeed'
 ])
+
+// 时长选项(秒)随选中模型下发(ModelInfo.durations), 未配置回退 5/10 —— 与 videoCaps 同源
+const durationOptions = computed(() => {
+  const d = (props.videoModels || []).find(m => m.key === props.selectedVideoModel)?.durations
+  return Array.isArray(d) && d.length ? d : [5, 10]
+})
+// 换模型 / 套用历史参数后当前时长可能不在新模型可选值内, 回落到首项, 避免把不支持的值发给上游
+watch(
+  [() => props.videoDuration, durationOptions],
+  ([dur, opts]) => {
+    if (!opts.includes(dur)) emit('update:videoDuration', opts[0])
+  },
+  { immediate: true }
+)
 
 const videoFileInput = ref(null)
 const videoEndFileInput = ref(null)

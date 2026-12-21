@@ -23,6 +23,7 @@ import com.dcdr.agent.model.openai.OpenAiImageProvider;
 import com.dcdr.agent.model.provider.ChatModelProvider;
 import com.dcdr.agent.model.provider.ImageModelProvider;
 import com.dcdr.agent.model.provider.VideoModelProvider;
+import com.dcdr.agent.model.oneclickamd.OneclickAmdVideoProvider;
 import com.dcdr.agent.model.wan.WanVideoProvider;
 import com.dcdr.agent.repository.UserModelConfigRepository;
 import lombok.RequiredArgsConstructor;
@@ -228,8 +229,8 @@ public class UserModelService {
     }
 
     /**
-     * 构建视频 Provider: 协议由 {@code provider} 列决定(kling / wan)。
-     * <p>视频没有跨厂商通用协议, 只能复用已实现的两种; 图生视频模型名仅 wan 需要。
+     * 构建视频 Provider: 协议由 {@code provider} 列决定(kling / wan / oneclickamd)。
+     * <p>视频没有跨厂商通用协议, 只能复用已实现的三种; 图生视频模型名仅 wan 需要。
      */
     private VideoModelProvider buildVideoProvider(UserModelConfigEntity e) {
         String apiKey = cipher.decrypt(e.getApiKeyEncrypted());
@@ -238,6 +239,9 @@ public class UserModelService {
         String displayName = displayNameOf(e);
         if ("wan".equalsIgnoreCase(e.getProvider())) {
             return new WanVideoProvider(client, apiKey, e.getModel(), key, displayName, e.getI2vModel());
+        }
+        if ("oneclickamd".equalsIgnoreCase(e.getProvider())) {
+            return new OneclickAmdVideoProvider(client, apiKey, e.getModel(), key, displayName);
         }
         return new KlingVideoProvider(client, apiKey, e.getModel(), key, displayName);
     }
@@ -342,8 +346,8 @@ public class UserModelService {
             case IMAGE -> "openai";
             case VIDEO -> {
                 String protocol = p.isEmpty() ? "kling" : p;
-                if (!"kling".equals(protocol) && !"wan".equals(protocol)) {
-                    throw new BusinessException(400, "视频模型协议只支持 kling / wan: " + raw, "BAD_REQUEST");
+                if (!"kling".equals(protocol) && !"wan".equals(protocol) && !"oneclickamd".equals(protocol)) {
+                    throw new BusinessException(400, "视频模型协议只支持 kling / wan / oneclickamd: " + raw, "BAD_REQUEST");
                 }
                 yield protocol;
             }
@@ -453,6 +457,10 @@ public class UserModelService {
         info.setModel(e.getModel());
         info.setLabel(displayNameOf(e));
         info.setCapabilities(capabilitiesOf(e, type));
+        // 自定义视频模型没有时长配置表单, 按协议给默认值(与内置清单口径一致)
+        if (type == ModelType.VIDEO) {
+            info.setDurations(videoDurationsOf(e.getProvider()));
+        }
         // 档位声明: 用户显式声明优先; 没声明(auto)时按 base-url 识别(DashScope/OpenAI/DeepSeek 有档位,
         // 中转站与本地端点识别不出 → 空 → 前端置灰, 避免发一个上游不认的字段被 400)。
         // 图片/视频模型没有思考档位, 统一返回空列表。
@@ -473,12 +481,27 @@ public class UserModelService {
             return List.of("function_calling");
         }
         if (type == ModelType.VIDEO) {
+            // AMD 协议只吃文本 prompt, 没有首尾帧/反向/种子字段, 不能对前端宣称这些能力
+            if ("oneclickamd".equalsIgnoreCase(e.getProvider())) {
+                return List.of();
+            }
             return "wan".equalsIgnoreCase(e.getProvider())
                     ? List.of(VideoModelProvider.CAP_END_IMAGE, VideoModelProvider.CAP_NEGATIVE_PROMPT,
                             VideoModelProvider.CAP_SEED)
                     : List.of(VideoModelProvider.CAP_END_IMAGE);
         }
         return List.of();
+    }
+
+    /**
+     * 自定义视频模型的可选时长(秒): 按协议对齐内置清单 ——
+     * AMD MiniMax-H3 接口 duration 为整数 4–15(按 17n+5@24fps 帧格向上取整), 万相最长 15s, 可灵 5/10 秒。
+     */
+    private static List<Integer> videoDurationsOf(String protocol) {
+        if ("oneclickamd".equalsIgnoreCase(protocol)) {
+            return java.util.stream.IntStream.rangeClosed(4, 15).boxed().toList();
+        }
+        return "wan".equalsIgnoreCase(protocol) ? List.of(5, 10, 15) : List.of(5, 10);
     }
 
     /** 转展示 DTO (apiKey 恒置 null, 不回显) */

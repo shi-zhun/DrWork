@@ -2,17 +2,22 @@ package com.dcdr.agent.agent.suggestion;
 
 import com.dcdr.agent.agent.governance.CostSource;
 import com.dcdr.agent.agent.governance.CostTracker;
+import com.dcdr.agent.agent.log.LlmCallLogWriter;
 import com.dcdr.agent.agent.prompt.PromptTemplateLoader;
 import com.dcdr.agent.config.FollowUpProperties;
 import com.dcdr.agent.dto.ChatRequest;
 import com.dcdr.agent.dto.ChatResponse;
+import com.dcdr.agent.entity.LlmCallLogEntity;
 import com.dcdr.agent.entity.MessageEntity;
 import com.dcdr.agent.model.provider.ChatModelProvider;
 import com.dcdr.agent.model.registry.ModelRegistry;
+import com.dcdr.agent.repository.LlmCallLogRepository;
 import com.dcdr.agent.repository.MessageRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.util.List;
 import java.util.Optional;
@@ -43,6 +48,7 @@ class FollowUpSuggestionServiceTest {
     private final PromptTemplateLoader promptTemplateLoader = mock(PromptTemplateLoader.class);
     private final ModelRegistry modelRegistry = mock(ModelRegistry.class);
     private final CostTracker costTracker = mock(CostTracker.class);
+    private final LlmCallLogRepository callLogRepository = mock(LlmCallLogRepository.class);
     private final ChatModelProvider provider = mock(ChatModelProvider.class);
 
     private FollowUpSuggestionService service;
@@ -53,7 +59,8 @@ class FollowUpSuggestionServiceTest {
         when(promptTemplateLoader.load(anyString())).thenReturn("PROMPT");
         when(modelRegistry.getDefaultChatProvider()).thenReturn(provider);
         when(provider.getKey()).thenReturn("test-provider");
-        service = new FollowUpSuggestionService(properties, messageRepository, promptTemplateLoader, modelRegistry, costTracker);
+        service = new FollowUpSuggestionService(properties, messageRepository, promptTemplateLoader, modelRegistry,
+                costTracker, new LlmCallLogWriter(callLogRepository, new ObjectMapper()));
     }
 
     @Test
@@ -62,7 +69,7 @@ class FollowUpSuggestionServiceTest {
         properties.setEnabled(false);
 
         assertTrue(service.suggest("u1", "s1").isEmpty());
-        verifyNoInteractions(messageRepository, modelRegistry, provider, costTracker);
+        verifyNoInteractions(messageRepository, modelRegistry, provider, costTracker, callLogRepository);
     }
 
     @Test
@@ -76,6 +83,69 @@ class FollowUpSuggestionServiceTest {
 
         assertEquals(List.of("认证失败怎么排查？", "能换成本地模型吗？", "日志在哪个目录？"), items);
         verify(costTracker).record(eq("u1"), eq("s1"), isNull(), eq(CostSource.FOLLOW_UP), eq("test-provider"), any());
+
+        // 调用链日志: 追问建议作为独立一条 follow-up 调用落库, 可以在「调用链日志」页查到
+        ArgumentCaptor<LlmCallLogEntity> captor = ArgumentCaptor.forClass(LlmCallLogEntity.class);
+        verify(callLogRepository).save(captor.capture());
+        LlmCallLogEntity log = captor.getValue();
+        assertEquals("user", log.getSource());
+        assertEquals("s1", log.getSessionId());
+        assertEquals("文件上传总是失败", log.getUserMessage());
+        assertEquals("ON_COMPLETE", log.getEndSignal());
+        assertEquals(1, log.getLlmCalls().intValue());
+        assertEquals(120L, log.getTotalInTokens().longValue());
+        assertEquals(30L, log.getTotalOutTokens().longValue());
+        assertTrue(log.getChain().contains("follow-up"));
+        assertTrue(log.getStepsJson().contains("\"purpose\":\"follow-up\""));
+        assertTrue(log.getStepsJson().contains("\"model\":\"test-provider\""));
+    }
+
+    @Test
+    @DisplayName("关闭思考: 不跟随模型级默认思考档(否则高思考档会拖过端点超时)")
+    void disablesThinkingToAvoidSlowReasoning() {
+        givenDialog("问题", "回答");
+        givenModelReturns("{\"suggestions\": [\"认证失败怎么排查？\"]}");
+        ArgumentCaptor<ChatRequest> captor = ArgumentCaptor.forClass(ChatRequest.class);
+
+        service.suggest("u1", "s1");
+
+        verify(provider).invoke(captor.capture(), anyList());
+        assertEquals(Boolean.FALSE, captor.getValue().getThinkingEnabled());
+    }
+
+    @Test
+    @DisplayName("配置了独立追问模型: 走它而不是默认对话模型")
+    void usesDedicatedModelWhenConfigured() {
+        properties.setModel("DeepSeek-V4-Flash");
+        ChatModelProvider fast = mock(ChatModelProvider.class);
+        when(fast.getKey()).thenReturn("DeepSeek-V4-Flash");
+        when(modelRegistry.getChatProvider("DeepSeek-V4-Flash")).thenReturn(fast);
+        ChatResponse response = new ChatResponse();
+        response.setContent("{\"suggestions\": [\"认证失败怎么排查？\"]}");
+        when(fast.invoke(any(ChatRequest.class), anyList())).thenReturn(response);
+        givenDialog("问题", "回答");
+
+        List<String> items = service.suggest("u1", "s1");
+
+        assertEquals(List.of("认证失败怎么排查？"), items);
+        verify(modelRegistry).getChatProvider("DeepSeek-V4-Flash");
+        verify(modelRegistry, never()).getDefaultChatProvider();
+        verify(fast).invoke(any(ChatRequest.class), anyList());
+    }
+
+    @Test
+    @DisplayName("模型失败: 调用链日志记为 ON_ERROR 且带失败步骤")
+    void providerFailureWritesErrorCallLog() {
+        givenDialog("问题", "回答");
+        when(provider.invoke(any(ChatRequest.class), anyList())).thenThrow(new RuntimeException("upstream 500"));
+
+        assertTrue(service.suggest("u1", "s1").isEmpty());
+
+        ArgumentCaptor<LlmCallLogEntity> captor = ArgumentCaptor.forClass(LlmCallLogEntity.class);
+        verify(callLogRepository).save(captor.capture());
+        assertEquals("ON_ERROR", captor.getValue().getEndSignal());
+        assertEquals("追问建议", captor.getValue().getFailedStep());
+        assertEquals("upstream 500", captor.getValue().getErrorMessage());
     }
 
     @Test
@@ -172,6 +242,7 @@ class FollowUpSuggestionServiceTest {
     private void givenModelReturns(String content) {
         ChatResponse response = new ChatResponse();
         response.setContent(content);
+        response.setTokenUsage(new ChatResponse.TokenUsage(120, 30, 150));
         when(provider.invoke(any(ChatRequest.class), anyList())).thenReturn(response);
     }
 

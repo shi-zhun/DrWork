@@ -177,6 +177,12 @@ public class AgentProperties {
         private String defaultChat;
 
         /**
+         * 默认 Embedding(向量化)模型: 必须是内置模型清单(agent-models.yml)里 embedding[].model(逻辑主键)。
+         * <p>未配置时由 EmbeddingRegistry 回退到第一个已注册 Embedding 模型。
+         */
+        private String defaultEmbedding;
+
+        /**
          * 用户自定义模型 apiKey 的 AES 加密主密钥(>=16 字节)。
          * <p>用环境变量 MODEL_API_KEY_SECRET 注入; 缺省/为空会被 {@code SecretGuard} 拒绝启动 ——
          * 加密主密钥公开可知时, 拿到库里的密文就能解出用户真实的 Key。
@@ -193,6 +199,8 @@ public class AgentProperties {
         private List<ModelConfig> video = new ArrayList<>();
         /** 语音模型 (STT/TTS), V1.1 新增 */
         private List<ModelConfig> audio = new ArrayList<>();
+        /** 向量化模型(Embedding), 与 chat/image/video/audio 同结构 */
+        private List<ModelConfig> embedding = new ArrayList<>();
     }
 
     @Data
@@ -279,7 +287,13 @@ public class AgentProperties {
          */
         private com.dcdr.agent.model.langchain4j.ThinkingDialect thinkingDialect;
         private String size;
+        /** 视频模型可选时长(秒), 如 [5, 10] / [5, 10, 15]; 不填时前端回退 [5, 10] */
+        private List<Integer> durations;
         private List<String> capabilities = new ArrayList<>();
+        /** Embedding 专用: 向量维度, 必须与 schema document_chunks.embedding VECTOR(1536) 一致 */
+        private int dimensions = 1536;
+        /** Embedding 专用: 单次批量请求最大条目数(DashScope/OpenAI 限制), 默认 25 */
+        private int batchSize = 25;
     }
 
     /**

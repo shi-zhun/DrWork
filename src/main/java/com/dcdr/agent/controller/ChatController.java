@@ -260,15 +260,22 @@ public class ChatController {
             throw new BusinessException(400, "sessionId 不能为空");
         }
         String userId = SecurityContext.getUserId(exchange);
-        return Mono.fromCallable(() -> {
-                    // 归属校验必须早于"取内容": ChatController 其余端点都不做会话归属,
-                    // 漏掉这一步, 这个端点就成了用任意 sessionId 读别人对话正文的口子(越权统一 404)
-                    ownershipGuard.checkRead(ResourceType.SESSION, sessionId, exchange);
-                    return followUpSuggestionService.suggest(userId, sessionId);
-                })
-                .subscribeOn(Schedulers.boundedElastic())
-                // 超时在响应式层兜底, 不在 Service 里自建线程池(项目禁止第二套线程池);
-                // 超时后底层调用仍会自然结束, 只是结果没人要
+        // 用 Mono.create + boundedElastic.schedule 而不是 fromCallable().subscribeOn().timeout():
+        // timeout 取消订阅时, subscribeOn 会中断阻塞线程, 正在等模型返回的 HTTP 调用被 interrupt,
+        // 产生 "Interrupted during action execution" 假 ERROR 且 provider 把异常吞成失败文本,
+        // 调用链还会误记成成功。这里超时只丢弃结果, 后台调用自然跑完并正常记账。
+        return Mono.<List<String>>create(sink ->
+                    Schedulers.boundedElastic().schedule(() -> {
+                        try {
+                            // 归属校验必须早于"取内容": ChatController 其余端点都不做会话归属,
+                            // 漏掉这一步, 这个端点就成了用任意 sessionId 读别人对话正文的口子(越权统一 404)
+                            ownershipGuard.checkRead(ResourceType.SESSION, sessionId, exchange);
+                            sink.success(followUpSuggestionService.suggest(userId, sessionId));
+                        } catch (Throwable error) {
+                            sink.error(error);
+                        }
+                    }))
+                // 超时在响应式层兜底, 不在 Service 里自建线程池(项目禁止第二套线程池)
                 .timeout(Duration.ofSeconds(Math.max(1, followUpProperties.getTimeoutSeconds())))
                 .onErrorResume(error -> {
                     // 越权/不存在要继续冒泡成 404, 其余一律降级成"没有建议"

@@ -12,6 +12,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>
  * 与 {@code ModelRegistry} 平行, 仅管理 Embedding Provider。
  * 遵循开闭原则: 新增 provider 只需实现接口 + 注册, 不改此类。
+ * <p>
+ * 注册表 key 与 chat/image/video/audio 一致, 用 {@link EmbeddingProvider#getModel()}(逻辑主键),
+ * 因此 {@code agent.models.default-embedding} 填 {@code agent-models.yml embedding[].model}。
  */
 @Slf4j
 @Component
@@ -21,19 +24,23 @@ public class EmbeddingRegistry {
     private String defaultProviderName;
 
     public void register(EmbeddingProvider provider) {
-        providers.put(provider.getName(), provider);
-        log.info("注册 Embedding 模型: {} ({}, {}维)", provider.getName(), provider.getLabel(), provider.getDimensions());
+        String key = provider.getModel();
+        EmbeddingProvider prev = providers.put(key, provider);
+        if (prev != null) {
+            log.warn("Embedding 模型逻辑主键重复(model={}), 后者覆盖前者; 请检查 agent-models.yml 是否同型号重复配置", key);
+        }
+        log.info("注册 Embedding 模型: {} [{}] ({}, {}维)", key, provider.getName(), provider.getLabel(), provider.getDimensions());
     }
 
     public void setDefaultProviderName(String name) {
         this.defaultProviderName = name;
     }
 
-    /** 按名称获取, 不存在抛业务异常 */
-    public EmbeddingProvider get(String name) {
-        EmbeddingProvider p = providers.get(name);
+    /** 按逻辑主键(model)获取, 不存在抛业务异常 */
+    public EmbeddingProvider get(String key) {
+        EmbeddingProvider p = providers.get(key);
         if (p == null) {
-            throw new BusinessException(404, "Embedding 模型不存在: " + name, "EMBEDDING_NOT_FOUND");
+            throw new BusinessException(404, "Embedding 模型不存在: " + key, "EMBEDDING_NOT_FOUND");
         }
         return p;
     }
@@ -44,7 +51,7 @@ public class EmbeddingRegistry {
             return providers.get(defaultProviderName);
         }
         return providers.values().stream().findFirst()
-                .orElseThrow(() -> new BusinessException(500, "没有可用的 Embedding 模型, 请检查 agent.rag.embedding.providers 配置",
+                .orElseThrow(() -> new BusinessException(500, "没有可用的 Embedding 模型, 请检查 agent.models.embedding 配置",
                         "EMBEDDING_NOT_CONFIGURED"));
     }
 

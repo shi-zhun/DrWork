@@ -52,6 +52,13 @@ public class ModelInfo {
      */
     @Schema(description = "上下文窗口(输入 token 上限)；null 表示未声明", example = "1048576")
     private Integer maxInputTokens;
+    /**
+     * 视频模型可选时长(秒), 由 yaml {@code durations} 或自定义模型协议默认值下发;
+     * null/空表示未声明(前端回退 [5, 10])。图片/对话等其他类型为 null。
+     */
+    @Schema(description = "视频模型可选时长(秒)；null 表示未声明", example = "[5, 10, 15]")
+    private List<Integer> durations;
+
     /** 是否启用 */
     @Schema(description = "是否启用")
     private boolean enabled;

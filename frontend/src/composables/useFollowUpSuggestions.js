@@ -35,6 +35,8 @@ export function useFollowUpSuggestions() {
     if (!sessionId) return
     const current = ++token
     loading.value = true
+    // 新一轮的建议尚未返回时先收起旧建议, 避免它们挂到刚生成的新回答下面
+    items.value = []
     try {
       const list = await getFollowUps(sessionId)
       if (current !== token) return

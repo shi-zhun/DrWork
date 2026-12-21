@@ -1,6 +1,6 @@
 package com.dcdr.agent.rag.embedding;
 
-import com.dcdr.agent.rag.config.RagProperties;
+import com.dcdr.agent.config.AgentProperties;
 
 /**
  * OpenAI text-embedding-3-small Provider (1536 维)。
@@ -9,7 +9,7 @@ import com.dcdr.agent.rag.config.RagProperties;
  */
 public class OpenAiEmbeddingProvider extends OpenAiCompatibleEmbeddingProvider {
 
-    public OpenAiEmbeddingProvider(RagProperties.EmbeddingProviderConfig config) {
+    public OpenAiEmbeddingProvider(AgentProperties.ModelConfig config) {
         super(config, "OpenAI-Embedding");
     }
 }

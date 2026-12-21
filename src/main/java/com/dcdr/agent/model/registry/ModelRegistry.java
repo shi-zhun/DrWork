@@ -36,6 +36,13 @@ public class ModelRegistry {
      */
     private final Map<String, Integer> maxInputTokens = new ConcurrentHashMap<>();
 
+    /**
+     * 视频模型可选时长(秒), 仅用于 /api/models 展示与前端时长下拉渲染。
+     * <p>同 maxInputTokens: 这是"目录信息", 与能不能调用无关; 真值源是 yaml 的 {@code durations}
+     * (自定义视频模型由协议默认值兜底), 这里只在启动注册时抄一份。
+     */
+    private final Map<String, List<Integer>> videoDurations = new ConcurrentHashMap<>();
+
     private String defaultChatProvider;
 
     // ===== 注册方法 =====
@@ -80,6 +87,17 @@ public class ModelRegistry {
     public void registerMaxInputTokens(String key, Integer tokens) {
         if (key == null || tokens == null || tokens <= 0) return;
         maxInputTokens.put(key, tokens);
+    }
+
+    /**
+     * 登记视频模型的可选时长(秒): key=模型逻辑主键, 空列表忽略(前端回退默认),
+     * 过滤非正数后去重升序 —— 同模型重复配置不产生重复选项。
+     */
+    public void registerVideoDurations(String key, List<Integer> durations) {
+        if (key == null || key.isBlank() || durations == null || durations.isEmpty()) return;
+        List<Integer> cleaned = durations.stream()
+                .filter(d -> d != null && d > 0).distinct().sorted().toList();
+        if (!cleaned.isEmpty()) videoDurations.put(key, cleaned);
     }
 
     /**
@@ -192,6 +210,7 @@ public class ModelRegistry {
         info.setUiMode(UIMode.fromModelType(type).getValue());
         info.setDefault(isDefault);
         info.setMaxInputTokens(maxInputTokens.get(key));
+        info.setDurations(videoDurations.get(key));
         return info;
     }
 

@@ -24,7 +24,9 @@ public enum SessionSource {
     /** 定时任务到点触发时自动创建的会话 */
     SCHEDULE("schedule"),
     /** 工作流步骤执行时自动创建的会话 */
-    WORKFLOW("workflow");
+    WORKFLOW("workflow"),
+    /** 创作模式图片/视频生成(不建会话, 仅用于 llm_call_logs 来源归类) */
+    CREATIVE("creative");
 
     private final String code;
 
@@ -46,6 +48,7 @@ public enum SessionSource {
             case USER -> "用户对话";
             case SCHEDULE -> "定时任务";
             case WORKFLOW -> "工作流";
+            case CREATIVE -> "创作生成";
         };
     }
 

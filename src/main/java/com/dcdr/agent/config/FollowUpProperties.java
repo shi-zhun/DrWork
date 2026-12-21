@@ -34,15 +34,16 @@ public class FollowUpProperties {
     private int maxChars = 16;
 
     /**
-     * 超时秒数（默认 6）。
-     * <p>小模型正常 1~2s 返回。超时即放弃：这次不显示建议是可接受的，
-     * 吊着一个 loading 反而让用户等着看一个非必需的东西。
+     * 超时秒数（默认 10）。
+     * <p>关闭思考后正常 1~3s 返回，这里是兜底（慢网关 / 不支持关思考的模型）；
+     * 超时即放弃本次建议，但底层调用不中断、自然跑完（见 ChatController#followUps）。
      */
-    private int timeoutSeconds = 6;
+    private int timeoutSeconds = 10;
 
     /**
      * 生成用模型名（空 = 默认对话模型）。
-     * <p>只写 3 条短句，不值得用主力模型；单列这一项是为了能指向更便宜的小模型。
+     * <p>只写 3 条短句，不值得用主力模型；仓库 yml 独立指向轻量模型 {@code DeepSeek-V4-Flash}，
+     * 不再跟随默认对话模型（默认模型慢时追问会直接拖过超时）。改这里只需填 agent-models.yml 的 model 键。
      */
     private String model = "";
 

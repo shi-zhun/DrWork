@@ -47,7 +47,7 @@ public class KnowledgeBaseService {
     private final DocumentRepository documentRepository;
     private final DocumentChunkRepository chunkRepository;
     private final RagProperties properties;
-    /** 默认向量化模型: 取 agent.rag.embedding.default-provider, 未配置时回退第一个已注册 provider */
+    /** 默认向量化模型: 取 agent.models.default-embedding, 未配置时回退第一个已注册 provider */
     private final EmbeddingRegistry embeddingRegistry;
     /** 校验/解析每个知识库自己的分块配置 */
     private final SplitterFactory splitterFactory;

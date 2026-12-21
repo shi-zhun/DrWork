@@ -58,6 +58,11 @@ public abstract class OpenAiCompatibleChatProvider implements ChatModelProvider 
      */
     private static final Duration STREAM_TIMEOUT = Duration.ofSeconds(120);
 
+    /** 模型繁忙/限流的独立错误码(与 LangChain4jChatProvider 保持一致) */
+    private static final String CODE_RATE_LIMITED = "MODEL_RATE_LIMITED";
+    /** 日志里上游原文的截断长度 */
+    private static final int UPSTREAM_BRIEF_CHARS = 500;
+
     protected OpenAiCompatibleChatProvider(String baseUrl, String apiKey, String key, String name,
                                            String label, String provider, String model,
                                            Double temperature, Integer maxTokens, List<String> capabilities) {
@@ -305,6 +310,14 @@ public abstract class OpenAiCompatibleChatProvider implements ChatModelProvider 
             response.setModel(model);
             return response;
         } catch (Exception e) {
+            // 模型繁忙/限流: 瞬时状态, 给用户可操作提示而不是上游原始 JSON
+            if (ModelCallFailures.isRateLimited(e)) {
+                logRateLimited("同步", e);
+                ChatResponse resp = new ChatResponse();
+                resp.setContent(ModelCallFailures.rateLimitedText(e));
+                resp.setModel(model);
+                return resp;
+            }
             log.error("{} 同步调用失败: 原因={}", name, ModelCallFailures.reason(e), e);
             ChatResponse resp = new ChatResponse();
             resp.setContent("调用失败: " + e.getMessage());
@@ -440,9 +453,27 @@ public abstract class OpenAiCompatibleChatProvider implements ChatModelProvider 
                 .doOnCancel(() -> log.info("{} 流式调用被中断: 原因=下游取消(用户停止/SSE 断开/新请求顶替), 已产出 {} 块",
                         name, produced.get()))
                 .onErrorResume(e -> {
+                    if (ModelCallFailures.isRateLimited(e)) {
+                        logRateLimited("流式", e);
+                        return Flux.just(ChatChunk.error(ModelCallFailures.rateLimitedText(e), CODE_RATE_LIMITED));
+                    }
                     log.error("{} 流式调用失败: 原因={}", name, ModelCallFailures.reason(e), e);
                     return Flux.just(ChatChunk.error("流式调用失败: " + e.getMessage(), "MODEL_ERROR"));
                 });
+    }
+
+    /**
+     * 模型繁忙/限流的专用日志(WARN): 瞬时状态, 但要留下上游错误类型与建议等待秒数供排查。
+     */
+    private void logRateLimited(String phase, Throwable error) {
+        String errorType = ModelCallFailures.upstreamErrorType(error);
+        Integer retryAfter = ModelCallFailures.retryAfterSeconds(error);
+        log.warn("[{}] {}调用失败: 原因=模型繁忙/触发限流(可稍后重试) provider={} model={} "
+                        + "上游错误类型={} 建议等待秒数={} 上游原文={}",
+                name, phase, provider, model,
+                errorType == null ? "-" : errorType,
+                retryAfter == null ? "-" : retryAfter,
+                ModelCallFailures.upstreamBrief(error, UPSTREAM_BRIEF_CHARS));
     }
 
     /** 函数调用累积状态(跨 SSE chunk 拼接 name/arguments) */

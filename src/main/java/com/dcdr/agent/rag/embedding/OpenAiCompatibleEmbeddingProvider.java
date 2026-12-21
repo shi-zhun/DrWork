@@ -2,7 +2,7 @@ package com.dcdr.agent.rag.embedding;
 
 import com.dcdr.agent.common.constant.ModelType;
 import com.dcdr.agent.model.provider.ModelCallFailures;
-import com.dcdr.agent.rag.config.RagProperties;
+import com.dcdr.agent.config.AgentProperties;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -50,7 +50,7 @@ public abstract class OpenAiCompatibleEmbeddingProvider implements EmbeddingProv
      */
     private static final int MAX_IN_MEMORY_BUFFER = 10 * 1024 * 1024;
 
-    protected OpenAiCompatibleEmbeddingProvider(RagProperties.EmbeddingProviderConfig config, String label) {
+    protected OpenAiCompatibleEmbeddingProvider(AgentProperties.ModelConfig config, String label) {
         ExchangeStrategies strategies = ExchangeStrategies.builder()
                 .codecs(configurer -> configurer.defaultCodecs().maxInMemorySize(MAX_IN_MEMORY_BUFFER))
                 .build();

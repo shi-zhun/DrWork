@@ -22,11 +22,12 @@
           @update:selected-image-model="onSelectImageModel"
           v-model:prompt="prompt"
           v-model:refer-image="referImage"
-          v-model:size="size"
+          v-model:aspect-ratio="aspectRatio"
           v-model:style-val="styleVal"
           v-model:n="n"
           v-model:prompt-extend="promptExtend"
           v-model:watermark="watermark"
+          v-model:seed="seed"
           v-model:negative-prompt="negativePrompt"
           :image-models="imageModels"
         />
@@ -207,6 +208,7 @@ import { generateVideo as submitVideoTask, getVideoStatus } from '@/api/video'
 import { buildZip, downloadBlob } from '@/utils/zip'
 import { safeHttpUrl } from '@/utils/url'
 import { fmtDurationSec } from '@/utils/format'
+import { aspectToSize, sizeToAspect } from '@/utils/creativeAspect'
 import logoUrl from '@/assets/dcdr-logo.png'
 import GenerationDetailDialog from '@/components/GenerationDetailDialog.vue'
 import CreativeImagePanel from '@/components/CreativeImagePanel.vue'
@@ -306,8 +308,9 @@ const bootError = ref('')
 const currentProjectId = ref(null)
 const prompt = ref('')
 const referImage = ref('')
-const size = ref('1024x1024')
-const styleVal = ref('vivid')
+const aspectRatio = ref('1:1')
+const size = computed(() => aspectToSize(aspectRatio.value))
+const styleVal = ref('')
 const negativePrompt = ref('')
 const n = ref(1)
 const promptExtend = ref(true)
@@ -654,9 +657,11 @@ function applyParams({ gen, params }) {
   }
   const applied = []
   if (params.prompt) { prompt.value = params.prompt; applied.push('提示词') }
-  if (params.size) size.value = params.size
-  else if (gen.size) size.value = gen.size
-  if (params.size || gen.size) applied.push('尺寸')
+  const oldSize = params.size || gen.size
+  // 新记录存 aspectRatio, 老记录只有 size(反推最接近的比例)
+  const oldAspect = params.aspectRatio || sizeToAspect(oldSize)
+  if (oldAspect) { aspectRatio.value = oldAspect; applied.push('比例') }
+  else if (oldSize) applied.push('尺寸(非标准比例, 按最接近比例回填)')
   if (params.style) { styleVal.value = params.style; applied.push('风格') }
   if (params.negativePrompt != null) { negativePrompt.value = params.negativePrompt; applied.push('反向提示词') }
   if (params.n != null) { n.value = params.n; applied.push('数量') }
@@ -753,7 +758,8 @@ async function regenerate() {
     if (cur.paramsJson) {
       try {
         const p = JSON.parse(cur.paramsJson)
-        if (p.size) size.value = p.size
+        const regenAspect = p.aspectRatio || sizeToAspect(p.size)
+        if (regenAspect) aspectRatio.value = regenAspect
         if (p.style) styleVal.value = p.style
         if (p.negativePrompt != null) negativePrompt.value = p.negativePrompt
         if (p.n != null) n.value = p.n
@@ -775,8 +781,10 @@ async function generate() {
   try {
     // 1. 提交任务, 立即拿到 n 条 pending 记录(每张独立一个任务)
     const tasks = await generateImage({
-      model: selectedImageModel.value, prompt: prompt.value, size: size.value,
-      style: styleVal.value, referImage: referImage.value || null,
+      // AMD 按 aspectRatio、qwen 按 size, 各取所需; 前端不按模型名判断协议
+      model: selectedImageModel.value, prompt: prompt.value,
+      aspectRatio: aspectRatio.value, size: size.value,
+      style: styleVal.value || undefined, referImage: referImage.value || null,
       negativePrompt: negativePrompt.value || null,
       n: n.value,
       promptExtend: promptExtend.value,
@@ -1086,7 +1094,8 @@ onUnmounted(() => { stopVideoPolling() })
 .stage-skel .skeleton { flex: 1; }
 .empty-icon {
   width: 80px; height: 80px; border-radius: 18px; object-fit: cover;
-  margin-bottom: 18px; opacity: 0.4; filter: grayscale(0.3);
+  /* 全局 img 是 display:block, 不随父级 text-align:center 居中; 必须显式左右 auto */
+  margin: 0 auto 18px; opacity: 0.4; filter: grayscale(0.3);
   animation: float 4s ease-in-out infinite;
 }
 .empty p { color: var(--dcdr-text-2); font-size: var(--dcdr-fs-md); font-weight: var(--dcdr-fw-medium); margin: 0; }

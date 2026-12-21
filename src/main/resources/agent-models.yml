@@ -1,4 +1,4 @@
-# ===== 内置模型清单 (chat / image / video / audio) =====
+# ===== 内置模型清单 (chat / image / video / audio / embedding) =====
 # 为什么单独成文件: 这份清单随厂商发版频繁变动(型号 / 端点 / 思考档位), 和运行配置混在同一份
 # application.yml 里时, 主配置会被两百多行模型条目淹没 —— 改个端口要先翻过它们。拆出来后
 # 「改模型只动本文件」, 主配置只留部署与安全口径。
@@ -7,9 +7,9 @@
 #   · 非 optional: 文件缺失即启动失败。清单若被读成空, 现象是"模型列表空白 + 对话 404",
 #     比启动不了更难排查。
 #   · 优先级: 低于 application-local.yml / 命令行参数 / 环境变量, 本机改清单照样能覆盖。
-#   · 不在这里的: agent.models.default-chat(默认对话模型) 与 api-key-secret /
+#   · 不在这里的: agent.models.default-chat / default-embedding(默认模型) 与 api-key-secret /
 #     allow-default-key-secret(用户自定义模型 Key 的加密主密钥), 属部署与安全口径, 留在主配置。
-#     注意 default-chat 填的是本文件 chat 清单里的 model(逻辑主键), 不是展示名 name。
+#     注意 default-chat / default-embedding 填的是本文件对应清单里的 model(逻辑主键), 不是展示名 name。
 #
 # 字段含义见 AgentProperties.ModelConfig(XxxConfig 类的注释是"为什么", 这里是"当前值")。
 # name = 仅展示用(可随时改名, 不影响注册表/会话/路由); model = 逻辑主键 + 上游模型 id(内置只收官方端点, 改名会断历史关联)
@@ -138,6 +138,22 @@ agent:
         thinking-effort: high
         # 思考方言显式声明: 不依赖 base-url 域名识别, 换回官网 api.deepseek.com 或换其他网关都不用改代码
         thinking-dialect: deepseek
+        capabilities:
+          - function_calling
+
+      # 追问建议专用轻量模型(由 agent.chat.followup.model 单独指向, 与默认对话模型解耦):
+      # 只生成 3 条短 JSON, 要快不要强; 同网关/同 Key 下实测 2s 左右返回,
+      # 默认模型 DeepSeek-V4.1-Flash 同请求 15s+ 会超过追问端点 10s 超时。
+      # 不配思考档位与方言: 追问调用不带任何厂商私有思考参数, 避免未知字段被严格网关拒绝
+      - name: "MiMo-V2.6-Flash"
+        enabled: true
+        provider: "xiaomi"
+        api-key: ${MIMO_API_KEY:demo-key}
+        base-url: "https://developer.amd.com.cn/radeon/api/v1"
+        model: "MiMo-V2.6-Flash"
+        temperature: 0.3
+        max-input-tokens: 1M
+        thinking-efforts: [none]
         capabilities:
           - function_calling
 
@@ -313,13 +329,45 @@ agent:
         base-url: "https://open.bigmodel.cn/api/paas/v4"
         model: "cogview-3"
 
+      # OneClick AMD 创作平台图片模型: 协议见 OneclickAmdImageProvider, 必须 engine: manual。
+      # 只做文生图(aspect_ratio 取 1:1/16:9/9:16/4:3/3:4/21:9, "auto" 折算为 1:1), 不支持参考图。
+      # steps/quality 不传, 由服务端按模型取默认值(实测 MiniMax-H3-Image 默认 6 步)。
+      - name: "amd-minimax-image"
+        enabled: true
+        provider: "oneclickamd"
+        engine: "manual"
+        api-key: ${AMD_CREATIVE_API_KEY:demo-key}
+        base-url: "https://creative.oneclickamd.ai"
+        model: "MiniMax-H3-Image"
+        size: "1024x1024"
+
+      - name: "amd-qwen-image"
+        enabled: true
+        provider: "oneclickamd"
+        engine: "manual"
+        api-key: ${AMD_CREATIVE_API_KEY:demo-key}
+        base-url: "https://creative.oneclickamd.ai"
+        model: "Qwen-Image-2.1"
+        size: "1024x1024"
+
+      - name: "amd-qwen-image-turbo"
+        enabled: true
+        provider: "oneclickamd"
+        engine: "manual"
+        api-key: ${AMD_CREATIVE_API_KEY:demo-key}
+        base-url: "https://creative.oneclickamd.ai"
+        model: "Qwen-Image-2.1-Turbo"
+        size: "1024x1024"
+
     video:
+      # durations(可选时长, 秒): 下发前端时长下拉; 不填回退 [5, 10]
       - name: "kling-video"
         enabled: true
         provider: "kuaishou"
         api-key: ${KLING_API_KEY:demo-key}
         base-url: "https://api.klingai.com"
         model: "kling-v1"
+        durations: [5, 10]
 
       # 阿里云百炼 通义万相2.7 文生视频(新版协议, 仅支持 wan2.7 系列)
       # 配置有效 DASHSCOPE_API_KEY(即百炼 API Key) 后将 enabled 改为 true
@@ -331,6 +379,19 @@ agent:
         base-url: "https://dashscope.aliyuncs.com"
         model: "wan2.7-t2v-2026-06-12"
         model-i2v: "happyhorse-1.1-i2v"   # 图生视频(i2v)专用模型名
+        durations: [5, 10, 15]
+
+      # OneClick AMD 创作平台(MiniMax-H3): 提交→轮询→预签名 URL, 协议与可灵/万相均不同,
+      # 由 OneclickAmdVideoProvider 实现; 只支持文本 prompt, 不支持参考图/反向/种子。
+      - name: "amd-video"
+        enabled: true
+        provider: "oneclickamd"
+        api-key: ${AMD_CREATIVE_API_KEY:demo-key}
+        base-url: "https://creative.oneclickamd.ai"
+        model: "MiniMax-H3"
+        # AMD MiniMax-H3 的 duration 字段为整数 4–15(默认 5), 提交后向上对齐到 17n+5 帧@24fps
+        # (4→4.458s, 5→5.167s, 8→8.000s 唯一整秒, 15→14.375s); 详见 /v1/models 的 duration 字段
+        durations: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
 
     # 语音模型 (STT/TTS), V1.1 新增
     # provider = 厂商; engine 约定同 chat(langchain4j 默认 / manual 回退)
@@ -347,3 +408,44 @@ agent:
         api-key: ${DASHSCOPE_API_KEY:demo-key}
         base-url: "https://dashscope.aliyuncs.com"
         model: "sambert-zhide-v1"
+
+    # ===== Embedding 向量化模型 =====
+    # 与 chat/image/video/audio 同结构: name 仅展示, model 是逻辑主键与上游模型 id;
+    # provider = 厂商(qwen/zhipu); engine 约定同 chat(langchain4j 默认 / manual 回退)。
+    # 维度必须 = 1536(与 document_chunks.embedding VECTOR(1536) 对齐), 启动期强校验。
+    embedding:
+      # 通义 DashScope text-embedding-v4 (Qwen3-Embedding, 支持 1536 维)
+      # 注: v3 仅支持 1024/768/512 维, 传 1536 会 400; v4 是推荐模型, 支持 1536 且多语种更强
+      # ⚠️ 2026-10-21 实测: qwen3.7-text-embedding-flash 即使传 dimensions=1536 也只返回 1024 维,
+      #    写库时报 `expected 1536 dimensions, not 1024` → 知识库入库必然失败。
+      #    text-embedding-v4 实测返回 1536 维且遵守 dimensions 参数, 故固定用 v4。
+      - name: "qwen-embedding"
+        enabled: true
+        provider: "qwen"
+        api-key: ${DASHSCOPE_API_KEY:demo-key}
+        base-url: "https://dashscope.aliyuncs.com/compatible-mode/v1"
+        model: "text-embedding-v4"
+        dimensions: 1536
+        # v4 单次请求最大 10 条(官方限制), v3 为 25; 此处按 v4 限制
+        batch-size: 10
+
+      # 通义 Qwen3-Embedding-8B(走 AMD 聚合网关, 独立 EMBEDDING_API_KEY, 配置见根目录 .env)
+      # 2026-12-21 实测: 传 dimensions=1536 返回 1536 维, 单次 25 条批量正常(约 2s)
+      - name: "Qwen3-Embedding-8B"
+        enabled: true
+        provider: "qwen"
+        api-key: ${EMBEDDING_API_KEY:demo-key}
+        base-url: "https://developer.amd.com.cn/radeon/api/v1"
+        model: "Qwen3-Embedding-8B"
+        dimensions: 1536
+        batch-size: 25
+
+      # 智谱 embedding-2 (1024 维, 与 schema VECTOR(1536) 不匹配, 启用前需同步改 schema 维度)
+      - name: "zhipu-embedding"
+        enabled: false
+        provider: "zhipu"
+        api-key: ${ZHIPU_API_KEY:demo-key}
+        base-url: "https://open.bigmodel.cn/api/paas/v4"
+        model: "embedding-2"
+        dimensions: 1024
+        batch-size: 64

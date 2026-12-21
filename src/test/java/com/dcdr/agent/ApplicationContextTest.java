@@ -1,7 +1,10 @@
 package com.dcdr.agent;
 
 import com.dcdr.agent.agent.AgentOrchestrator;
+import com.dcdr.agent.common.constant.ModelType;
+import com.dcdr.agent.config.AgentProperties;
 import com.dcdr.agent.config.ToolsProperties;
+import com.dcdr.agent.dto.ModelInfo;
 import com.dcdr.agent.model.registry.ModelRegistry;
 import com.dcdr.agent.rag.embedding.EmbeddingRegistry;
 import com.dcdr.agent.tool.Tool;
@@ -65,6 +68,9 @@ class ApplicationContextTest {
     @Autowired
     private ToolsProperties toolsProperties;
 
+    @Autowired
+    private AgentProperties agentProperties;
+
     @Test
     @DisplayName("Spring 上下文可成功启动")
     void contextLoads() {
@@ -118,6 +124,35 @@ class ApplicationContextTest {
         assertEquals(expected, exposed,
                 "存在 schema 构建失败的工具(已注册执行但对 LLM 不可见); 请检查启动日志中的 "
                         + "'ToolSpecification 构建失败' ERROR");
+    }
+
+    @Test
+    @DisplayName("Embedding 模型清单统一绑定在 agent.models.embedding(agent-models.yml)")
+    void embeddingModelsLoadedFromAgentModelsYml() {
+        assertEquals("Qwen3-Embedding-8B", agentProperties.getModels().getDefaultEmbedding());
+        List<AgentProperties.ModelConfig> embedding = agentProperties.getModels().getEmbedding();
+        assertNotNull(embedding, "agent.models.embedding 应成功绑定");
+        assertTrue(embedding.stream().anyMatch(c -> "text-embedding-v4".equals(c.getModel())),
+                "缺少迁移后的 qwen-embedding(text-embedding-v4) 条目: " + embedding);
+        AgentProperties.ModelConfig qwen3 = embedding.stream()
+                .filter(c -> "Qwen3-Embedding-8B".equals(c.getModel()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("缺少 Qwen3-Embedding-8B 配置: " + embedding));
+        assertTrue(qwen3.isEnabled());
+        assertEquals(1536, qwen3.getDimensions());
+        assertEquals(25, qwen3.getBatchSize());
+    }
+
+    @Test
+    @DisplayName("视频模型时长选项随 yaml durations 下发(供前端时长下拉)")
+    void videoModelDurationsFromYaml() {
+        ModelRegistry registry = context.getBean(ModelRegistry.class);
+        Map<String, List<Integer>> durations = registry.listModels().stream()
+                .filter(m -> m.getType() == ModelType.VIDEO)
+                .collect(Collectors.toMap(ModelInfo::getKey, ModelInfo::getDurations));
+        assertEquals(List.of(5, 10), durations.get("kling-v1"));
+        assertEquals(List.of(5, 10, 15), durations.get("wan2.7-t2v-2026-06-12"));
+        assertEquals(java.util.stream.IntStream.rangeClosed(4, 15).boxed().toList(), durations.get("MiniMax-H3"));
     }
 
     @Test

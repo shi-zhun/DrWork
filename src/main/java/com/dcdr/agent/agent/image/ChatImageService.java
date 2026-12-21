@@ -90,7 +90,7 @@ public class ChatImageService {
         size.put("description", "图片尺寸, 可选 1024x1024 / 1024x1792 / 1792x1024, 默认 1024x1024");
         Map<String, Object> style = new LinkedHashMap<>();
         style.put("type", "string");
-        style.put("description", "风格: vivid(生动)/natural(自然)/anime(动漫)/oil(油画)/watercolor(水彩), 默认 vivid");
+        style.put("description", "风格: vivid(生动)/natural(自然)/anime(动漫)/oil(油画)/watercolor(水彩)，不传则不指定风格");
         props.put("prompt", prompt);
         props.put("size", size);
         props.put("style", style);

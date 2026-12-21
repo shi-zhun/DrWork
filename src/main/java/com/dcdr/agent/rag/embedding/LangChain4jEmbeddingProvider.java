@@ -1,10 +1,10 @@
 package com.dcdr.agent.rag.embedding;
 
+import com.dcdr.agent.config.AgentProperties;
 import com.dcdr.agent.common.constant.ModelType;
 import com.dcdr.agent.model.circuitbreaker.LlmCircuitBreaker;
 import com.dcdr.agent.model.langchain4j.LangChain4jHttp;
 import com.dcdr.agent.model.provider.ModelCallFailures;
-import com.dcdr.agent.rag.config.RagProperties;
 import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.model.embedding.EmbeddingModel;
@@ -46,7 +46,7 @@ public class LangChain4jEmbeddingProvider implements EmbeddingProvider {
     /** F-40.4 熔断降级: 保护 Embedding 上游调用(与 LLM 熔断共用同一实现) */
     private final LlmCircuitBreaker circuitBreaker;
 
-    public LangChain4jEmbeddingProvider(RagProperties.EmbeddingProviderConfig config, LlmCircuitBreaker circuitBreaker) {
+    public LangChain4jEmbeddingProvider(AgentProperties.ModelConfig config, LlmCircuitBreaker circuitBreaker) {
         this.embeddingModel = OpenAiEmbeddingModel.builder()
                 .baseUrl(config.getBaseUrl())
                 .apiKey(config.getApiKey())

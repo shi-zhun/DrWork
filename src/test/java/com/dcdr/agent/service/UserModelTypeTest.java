@@ -61,9 +61,14 @@ class UserModelTypeTest {
         assertEquals(ModelType.VIDEO, wan.getType());
         assertEquals("creative", wan.getUiMode());
         assertEquals(List.of("end-image", "negative-prompt", "seed"), wan.getCapabilities());
+        assertEquals(List.of(5, 10, 15), wan.getDurations());
 
         ModelInfo kling = service.toModelInfo(entity("VIDEO", "kling"));
         assertEquals(List.of("end-image"), kling.getCapabilities());
         assertFalse(kling.getCapabilities().contains("seed"));
+        assertEquals(List.of(5, 10), kling.getDurations());
+
+        ModelInfo amd = service.toModelInfo(entity("VIDEO", "oneclickamd"));
+        assertEquals(java.util.stream.IntStream.rangeClosed(4, 15).boxed().toList(), amd.getDurations());
     }
 }

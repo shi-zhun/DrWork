@@ -12,10 +12,11 @@ export const MODEL_TYPES = [
   { value: 'VIDEO', label: '视频' }
 ]
 
-/** 视频只有这两套已实现的协议；baseUrl/model 用于新增时预填 */
+/** 视频协议与后端 buildVideoProvider 一一对应；baseUrl/model 用于新增时预填 */
 export const VIDEO_PROTOCOLS = [
   { value: 'kling', label: '可灵 (Kling)', baseUrl: 'https://api.klingai.com', model: 'kling-v1' },
-  { value: 'wan', label: '通义万相 (DashScope)', baseUrl: 'https://dashscope.aliyuncs.com', model: 'wan2.7-t2v-2026-06-12', i2v: 'happyhorse-1.1-i2v' }
+  { value: 'wan', label: '通义万相 (DashScope)', baseUrl: 'https://dashscope.aliyuncs.com', model: 'wan2.7-t2v-2026-06-12', i2v: 'happyhorse-1.1-i2v' },
+  { value: 'oneclickamd', label: 'OneClick AMD (MiniMax)', baseUrl: 'https://creative.oneclickamd.ai', model: 'MiniMax-H3' }
 ]
 
 /** 对话模型常见 OpenAI 兼容厂商（只用于自动填 endpoint/模型名） */
