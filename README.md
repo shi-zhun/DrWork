@@ -258,7 +258,7 @@ dcdr-agent/
 │   ├── sql/                       # v2.0 → v4.0 建库脚本
 │   ├── images/                    # 产品截图
 │   └── eval/                      # 检索 / 联网评测
-├── src/main/java/com/dcdr/agent/
+├── src/main/java/com/drwork/agent/
 │   ├── controller/                # REST 接口（29 个控制器 / ~150 端点）
 │   ├── agent/                     # 编排核心 / 路由 / 定义与版本 / 工作流 / 记忆 / 治理 / 反馈
 │   ├── skill/  rag/  auth/  cluster/  tool/  model/

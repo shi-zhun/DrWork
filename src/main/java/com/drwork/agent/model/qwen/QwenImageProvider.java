@@ -1,0 +1,203 @@
+package com.drwork.agent.model.qwen;
+
+import com.drwork.agent.common.constant.ModelType;
+import com.drwork.agent.dto.ImageRequest;
+import com.drwork.agent.dto.ImageResponse;
+import com.drwork.agent.model.provider.ImageModelProvider;
+import com.drwork.agent.model.provider.ModelCallFailures;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 阿里云百炼(DashScope) 通义万相文生图 Provider。
+ * <p>
+ * 适配通义万相系列的<b>同步</b>文生图接口(模型名由配置提供)
+ * {@code POST /api/v1/services/aigc/multimodal-generation/generation}。
+ * 该接口直接返回 {@code output.choices[].message.content[].image} 图片 URL 列表,
+ * 不含 task_id, 不开启 X-DashScope-Async。文生图接口不支持参考图(ref_img), 图生图请走 qwen-image-edit。
+ */
+@Slf4j
+public class QwenImageProvider implements ImageModelProvider {
+
+    /** qwen-image-2.0 同步文生图接口 */
+    private static final String GENERATION_URI = "/api/v1/services/aigc/multimodal-generation/generation";
+
+    /** 单次生成请求的最大等待时长, 超时判定为失败以释放线程池线程 */
+    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(500);
+
+    private final WebClient webClient;
+    private final ObjectMapper mapper = new ObjectMapper();
+    private final String key;
+    private final String name;
+    private final String model;
+
+    public QwenImageProvider(String baseUrl, String apiKey, String model, String key, String name) {
+        this.webClient = com.drwork.agent.common.util.WebClientFactory.build(baseUrl, null,
+                java.util.Map.of("Authorization", "Bearer " + apiKey, "Content-Type", "application/json"));
+        if (key == null || key.isBlank()) {
+            throw new IllegalArgumentException("图片模型未配置: agent.models.image 条目缺少 model");
+        }
+        if (model == null || model.isBlank()) {
+            throw new IllegalArgumentException("图片模型未配置: " + name + " 需在 agent.models.image 指定 model");
+        }
+        this.model = model;
+        this.key = key;
+        this.name = name;
+    }
+
+    @Override public String getKey() { return key; }
+    @Override public String getName() { return name; }
+    @Override public ModelType getType() { return ModelType.IMAGE; }
+    @Override public String getLabel() { return model; }
+    @Override public String getProvider() { return "qwen"; }
+
+    @Override
+    public ImageResponse generate(ImageRequest request) {
+        try {
+            List<String> urls = callModel(request);
+            if (urls.isEmpty()) {
+                throw new IllegalStateException("模型未返回图片 URL");
+            }
+
+            ImageResponse response = new ImageResponse();
+            response.setId("gen_" + System.currentTimeMillis());
+            response.setImageUrl(urls.get(0));
+            response.setImageUrls(urls);
+            response.setThumbnailUrl(urls.get(0));
+            response.setPrompt(request.getPrompt());
+            response.setModel(model);
+            return response;
+        } catch (Exception e) {
+            // 会话中断(用户停止生成/断开页面)时 Reactor 会 interrupt 阻塞线程,
+            // 这是正常取消语义而非生图故障, 单独识别避免误导性的"图片生成失败"
+            if (ModelCallFailures.isInterrupted(e)) {
+                Thread.currentThread().interrupt();
+                log.info("{} 图片生成被中断: 原因={}", name, ModelCallFailures.reason(e));
+                throw new RuntimeException("图片生成已取消", e);
+            }
+            if (ModelCallFailures.isTimeout(e)) {
+                log.error("通义万相图片生成超时({}s), 判定失败: 原因={}", REQUEST_TIMEOUT.getSeconds(),
+                        ModelCallFailures.reason(e), e);
+                throw new RuntimeException("图片生成超时, 请稍后重试", e);
+            }
+            String raw = extractResponseBody(e);
+            String bizMsg = parseBusinessError(raw);
+            log.error("通义万相图片生成失败: 原因={}{}", ModelCallFailures.reason(e), raw, e);
+            throw new RuntimeException("图片生成失败: " + (bizMsg != null ? bizMsg : e.getMessage()), e);
+        }
+    }
+
+    /** 从 WebClient 异常中提取服务端返回的原始错误体(纯文本), 便于排查 400/401 等 */
+    private String extractResponseBody(Throwable e) {
+        Throwable t = e;
+        while (t != null) {
+            if (t instanceof WebClientResponseException wcre) {
+                String b = wcre.getResponseBodyAsString();
+                if (b != null && !b.isBlank()) {
+                    return " [服务端返回: " + b + "]";
+                }
+                return " [HTTP " + wcre.getStatusCode() + "]";
+            }
+            t = t.getCause();
+        }
+        return "";
+    }
+
+    /** 解析平台返回的结构化业务错误(code+message); 非业务错误(如网络异常)返回 null, 继续走演示兜底 */
+    private String parseBusinessError(String detail) {
+        if (detail == null || detail.isBlank() || !detail.startsWith(" [服务端返回: ")) {
+            return null;
+        }
+        String json = detail.substring(" [服务端返回: ".length(), detail.length() - 1);
+        try {
+            JsonNode root = mapper.readTree(json);
+            if (root.has("code") && root.path("code").asText(null) != null) {
+                return root.path("message").asText(root.path("code").asText());
+            }
+        } catch (Exception ignore) {
+            // 非 JSON, 视为非结构化错误, 继续演示兜底
+        }
+        return null;
+    }
+
+    /** 同步调用 qwen-image-2.0 文生图接口, 返回所有图片 URL */
+    private List<String> callModel(ImageRequest request) throws Exception {
+        ObjectNode body = mapper.createObjectNode();
+        body.put("model", model);
+
+        ObjectNode input = body.putObject("input");
+        ArrayNode messages = input.putArray("messages");
+        ObjectNode message = messages.addObject();
+        message.put("role", "user");
+        ArrayNode content = message.putArray("content");
+        ObjectNode textNode = content.addObject();
+        textNode.put("text", request.getPrompt());
+
+        ObjectNode parameters = body.putObject("parameters");
+        parameters.put("size", toDashScopeSize(request.getSize()));
+        int n = request.getN() != null ? request.getN() : 1;
+        parameters.put("n", n);
+        if (request.getNegativePrompt() != null && !request.getNegativePrompt().isBlank()) {
+            parameters.put("negative_prompt", request.getNegativePrompt());
+        }
+        boolean promptExtend = request.getPromptExtend() != null ? request.getPromptExtend() : true;
+        parameters.put("prompt_extend", promptExtend);
+        boolean watermark = request.getWatermark() != null ? request.getWatermark() : false;
+        parameters.put("watermark", watermark);
+        if (request.getSeed() != null) {
+            parameters.put("seed", request.getSeed());
+        }
+
+        String resp = webClient.post().uri(GENERATION_URI)
+                .bodyValue(body.toString())
+                .retrieve().bodyToMono(String.class)
+                .timeout(REQUEST_TIMEOUT)
+                .block();
+
+        return parseUrls(resp);
+    }
+
+    /** 解析同步响应, 提取 output.choices[].message.content[].image */
+    private List<String> parseUrls(String resp) throws JsonProcessingException {
+        JsonNode root = mapper.readTree(resp);
+        // DashScope 错误响应形如 {"code":"...","message":"..."}
+        if (root.has("code") && root.path("code").asText(null) != null) {
+            String msg = root.path("message").asText(root.path("code").asText());
+            throw new IllegalStateException("模型返回错误: " + msg);
+        }
+        JsonNode choices = root.path("output").path("choices");
+        List<String> urls = new ArrayList<>();
+        if (choices.isArray()) {
+            for (JsonNode choice : choices) {
+                JsonNode contentArr = choice.path("message").path("content");
+                if (contentArr.isArray()) {
+                    for (JsonNode c : contentArr) {
+                        String url = c.path("image").asText(null);
+                        if (url != null && !url.isBlank()) {
+                            urls.add(url);
+                        }
+                    }
+                }
+            }
+        }
+        return urls;
+    }
+
+    /** 将 "1024x1024" 形式转换为 DashScope 的 "1024*1024" 形式 */
+    private String toDashScopeSize(String size) {
+        if (size == null || size.isBlank()) {
+            return "1024*1024";
+        }
+        return size.replace("x", "*").replace("X", "*");
+    }
+}

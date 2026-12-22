@@ -11,8 +11,8 @@
         <relativePath/>
     </parent>
 
-    <groupId>com.dcdr</groupId>
-    <artifactId>dcdr-agent</artifactId>
+    <groupId>com.drwork</groupId>
+    <artifactId>drwork-agent</artifactId>
     <version>4.0.0</version>
     <name>DrWork</name>
     <description>DrWork —— 一人公司多模态 AI 助手工作台</description>

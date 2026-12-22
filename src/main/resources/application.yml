@@ -1249,14 +1249,14 @@ springdoc:
     tags-sorter: alpha
     operations-sorter: method
     doc-expansion: none
-  packages-to-scan: com.dcdr.agent.controller,com.dcdr.agent.auth.controller
+  packages-to-scan: com.drwork.agent.controller,com.drwork.agent.auth.controller
   default-flat-param-object: true
 
 # 日志
 # F-40.12: 控制台格式带 traceId/spanId (Micrometer Tracing 开启时自动填充 MDC, 未开启时显示空)
 logging:
   level:
-    com.dcdr.agent: info
+    com.drwork.agent: info
     org.springframework.ai: info
   pattern:
     # 注意: 读 MDC 必须用 %X{traceId}/%X{spanId}(Micrometer 注入到 MDC); ${traceId} 是属性占位符恒为空

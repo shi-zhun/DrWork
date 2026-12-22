@@ -5,6 +5,6 @@ spring:
 #
 #logging:
 #  level:
-#    com.dcdr.agent: DEBUG
+#    com.drwork.agent: DEBUG
 #    org.springframework.web: DEBUG
 #    org.springframework.ai: DEBUG

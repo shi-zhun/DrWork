@@ -17,7 +17,7 @@
 | D6 | 超时由响应式层 `.timeout(6s)` 兜底，**不新建线程池** | 照 `QueryRewriteService.java:77` 自建 executor | constitution 第 9 条禁止第二个线程池；Controller 本就把阻塞调用放 `boundedElastic`（`ChatController.java:224-225`） |
 | D7 | `CostSource` 新增取值 `follow_up`（9 字符） | `follow_up_suggestion`（20 字符） | 列是 `VARCHAR(16)`（`docs/sql/v3.0_schema.sql:116`），长名字会被静默截断；9 字符不需要动 schema。前端报表按 `bySource` 直出（`MonitorView.vue:286`），无需改动 |
 | D8 | 提示词用新配置键 `agent.chat.followup.prompt-location`，注入 `PromptTemplateLoader` | 塞进 `agent.system-prompt.runtime.*` | 后者会注入每轮主对话的 system 消息（`RuntimePromptProvider`），污染主链路前缀缓存；`PromptTemplateLoader.load()` 失败返回 null 正合"静默兜底"（`PromptTemplateLoader.java:43-56`） |
-| D9 | 新建 `config/FollowUpProperties`（`agent.chat.followup`），照 `RagProperties.QueryRewriteConfig` 形态 | 散用 `@Value` | 需要 `enabled/count/maxChars/timeoutSeconds/model` 一组值；`@ConfigurationPropertiesScan` 已覆盖（`JavaAgentApplication.java:18`），无需注册 |
+| D9 | 新建 `config/FollowUpProperties`（`agent.chat.followup`），照 `RagProperties.QueryRewriteConfig` 形态 | 散用 `@Value` | 需要 `enabled/count/maxChars/timeoutSeconds/model` 一组值；`@ConfigurationPropertiesScan` 已覆盖（`DrWorkApplication.java:18`），无需注册 |
 | D10 | 前端复用 `ChatInputBox` 已暴露的 `setText` 回填草稿 | 给 `ChatInputBox` 加 props | `setText` 已存在且被 `quickSend` 用着（`ChatInputBox.vue:275`、`ChatView.vue:1257`），零改动即可填入 |
 | D11 | 前端回调经 `useChatStream` 的 `ctx` 参数传入（`onRoundDone`），composable 自己不调新接口 | 在 useChatStream 里直接 import 新 api | 保持 composable 只依赖注入的 `ctx`；未传回调时跳过，不破坏既有调用 |
 | D12 | 输出契约 `{"suggestions":[...]}`；解析容忍**顶层数组**与 markdown 代码块包裹 | 直接要顶层数组 | `json_object` 模式要求顶层是对象；但部分模型仍会返裸数组或裹 ```json，两个都要认，否则白花一次调用 |

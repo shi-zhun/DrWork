@@ -16,7 +16,7 @@
  * </ol>
  */
 
-/** 镜像 {@code com.dcdr.agent.agent.memory.longterm.AutoExtractChoice} —— 用户对"AI 自动记忆"的表态 */
+/** 镜像 {@code com.drwork.agent.agent.memory.longterm.AutoExtractChoice} —— 用户对"AI 自动记忆"的表态 */
 export const AUTO_EXTRACT_CHOICE = Object.freeze({
   ON: 'on',
   OFF: 'off',
@@ -24,7 +24,7 @@ export const AUTO_EXTRACT_CHOICE = Object.freeze({
   DEFAULT: 'default'
 })
 
-/** 镜像 {@code com.dcdr.agent.agent.memory.longterm.MemoryOrigin} —— 一条记忆是谁写进来的 */
+/** 镜像 {@code com.drwork.agent.agent.memory.longterm.MemoryOrigin} —— 一条记忆是谁写进来的 */
 export const MEMORY_ORIGIN = Object.freeze({
   /** 用户在记忆页手动新增: 界面上不额外标注(默认情形, 每条都标等于没标) */
   MANUAL: 'MANUAL',

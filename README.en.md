@@ -102,12 +102,12 @@ Layering conventions:
 
 ##### Back-end directory structure
 
-The back-end source code is under `src/main/`, with package root `com.dcdr.agent`, using the layering "controller → orchestration/service → model & tools → repository".
+The back-end source code is under `src/main/`, with package root `com.drwork.agent`, using the layering "controller → orchestration/service → model & tools → repository".
 
 ```
 src/main/
-├── java/com/dcdr/agent/
-│   ├── JavaAgentApplication.java   # Spring Boot bootstrap class
+├── java/com/drwork/agent/
+│   ├── DrWorkApplication.java      # Spring Boot bootstrap class
 │   ├── agent/                      # agent core layer
 │   │   ├── AgentOrchestrator.java  #   orchestrator: conversation flow / tool calling / SSE streaming
 │   │   ├── ActiveChatRegistry.java #   active session registry, supports stop signal dispatch
