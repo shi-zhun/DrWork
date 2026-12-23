@@ -5,6 +5,7 @@ import com.drwork.agent.entity.WorkspaceEntity;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.util.unit.DataSize;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -99,7 +100,7 @@ class WorkspaceBrowserServiceTest {
     @Test
     @DisplayName("过大文件拒绝预览: 413 而不是把 2MB 塞进前端")
     void rejectsOversizedFile() throws Exception {
-        properties.setMaxFileSize(10);
+        properties.setMaxFileSize(DataSize.ofBytes(10));
         Files.writeString(root.resolve("big.txt"), "x".repeat(100));
 
         BusinessException e = assertThrows(BusinessException.class,

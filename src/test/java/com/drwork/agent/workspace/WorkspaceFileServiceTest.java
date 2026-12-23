@@ -6,6 +6,7 @@ import com.drwork.agent.entity.WorkspaceEntity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.util.unit.DataSize;
 
 import java.io.IOException;
 import java.nio.charset.Charset;
@@ -180,7 +181,7 @@ class WorkspaceFileServiceTest {
     @Test
     void 超限写入被拒绝() {
         WorkspaceProperties props = new WorkspaceProperties();
-        props.setMaxWriteBytes(10);
+        props.setMaxWriteBytes(DataSize.ofBytes(10));
         WorkspacePathResolver resolver = new WorkspacePathResolver(props);
         WorkspaceFileService small = new WorkspaceFileService(props, resolver,
                 new WorkspaceTrashService(props), new WorkspaceJournal(props),

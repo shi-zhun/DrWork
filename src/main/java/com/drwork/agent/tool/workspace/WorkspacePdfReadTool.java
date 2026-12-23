@@ -60,7 +60,7 @@ public class WorkspacePdfReadTool extends AbstractWorkspaceTool {
                 + "只接受 path 参数；要看多个 PDF 请分多次调用。"
                 + "文字版 PDF 直接抽取；扫描版默认读不到文本，需部署方打开 "
                 + "agent.workspace.pdf-read.ocr-enabled 且 agent.rag.ocr.enabled=true 才会逐页 OCR（有费用）。"
-                + "单文件上限 " + (cfg.getMaxFileSize() / 1024 / 1024) + "MB，单次最多回灌 "
+                + "单文件上限 " + cfg.getMaxFileSize().toMegabytes() + "MB，单次最多回灌 "
                 + properties.getMaxReadChars() + " 字符，超出后截断且不提供分页。" + PATH_NOTE;
     }
 
@@ -96,7 +96,7 @@ public class WorkspacePdfReadTool extends AbstractWorkspaceTool {
             }
 
             long size = sizeOf(file);
-            long limit = properties.getPdfRead().getMaxFileSize();
+            long limit = properties.getPdfRead().getMaxFileSize().toBytes();
             if (size > limit) {
                 throw new BusinessException(400, "PDF 过大(" + humanSize(size) + "), 上限 " + humanSize(limit));
             }

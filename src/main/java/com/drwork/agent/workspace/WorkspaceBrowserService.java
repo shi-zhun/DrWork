@@ -131,9 +131,10 @@ public class WorkspaceBrowserService {
         byte[] bytes;
         try {
             size = Files.size(file);
-            if (size > properties.getMaxFileSize()) {
+            long maxBytes = properties.getMaxFileSize().toBytes();
+            if (size > maxBytes) {
                 throw new BusinessException(413, "文件过大(" + size + " 字节 > 上限 "
-                        + properties.getMaxFileSize() + "), 不支持预览");
+                        + maxBytes + "), 不支持预览");
             }
             bytes = Files.readAllBytes(file);
         } catch (IOException e) {

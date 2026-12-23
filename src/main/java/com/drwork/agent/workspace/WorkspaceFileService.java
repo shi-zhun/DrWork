@@ -229,9 +229,9 @@ public class WorkspaceFileService {
             throw new BusinessException(400, "不是普通文件: " + label);
         }
         long size = sizeOf(file);
-        if (size > properties.getMaxFileSize()) {
+        if (size > properties.getMaxFileSize().toBytes()) {
             throw new BusinessException(400, "文件过大(" + humanSize(size) + "), 上限 "
-                    + humanSize(properties.getMaxFileSize())
+                    + humanSize(properties.getMaxFileSize().toBytes())
                     + "; 请改用 workspace_search 定位需要的片段，或读取同目录下拆分的子文件");
         }
         if (looksBinary(file)) {
@@ -367,7 +367,7 @@ public class WorkspaceFileService {
         int[] hits = {0};
         boolean[] hitLimit = {false};
         boolean[] budgetLimit = {false};
-        long maxFile = properties.getMaxFileSize();
+        long maxFile = properties.getMaxFileSize().toBytes();
 
         try {
             Files.walkFileTree(base, EnumSet.noneOf(FileVisitOption.class), properties.getMaxDepth(),
@@ -550,9 +550,9 @@ public class WorkspaceFileService {
 
         Decoded old = existed ? decode(readAll(target)) : Decoded.freshUtf8();
         byte[] bytes = encodeWith(content, old);
-        if (bytes.length > properties.getMaxWriteBytes()) {
+        if (bytes.length > properties.getMaxWriteBytes().toBytes()) {
             throw new BusinessException(400, "内容过大(" + humanSize(bytes.length) + "), 上限 "
-                    + humanSize(properties.getMaxWriteBytes()));
+                    + humanSize(properties.getMaxWriteBytes().toBytes()));
         }
 
         String afterSha = WorkspaceTrashService.sha256(bytes);
@@ -583,7 +583,7 @@ public class WorkspaceFileService {
         if (!Files.exists(target) || !Files.isRegularFile(target)) {
             throw new BusinessException(404, "文件不存在: " + relPath);
         }
-        if (sizeOf(target) > properties.getMaxFileSize()) {
+        if (sizeOf(target) > properties.getMaxFileSize().toBytes()) {
             throw new BusinessException(400, "文件过大, 不支持整文件替换");
         }
         if (looksBinary(target)) {
@@ -612,7 +612,7 @@ public class WorkspaceFileService {
                 ? haystack.replace(needle, replacement)
                 : replaceFirst(haystack, needle, replacement);
         byte[] bytes = encodeWith(updated, old);
-        if (bytes.length > properties.getMaxWriteBytes()) {
+        if (bytes.length > properties.getMaxWriteBytes().toBytes()) {
             throw new BusinessException(400, "修改后内容过大, 超过单次写入上限");
         }
 

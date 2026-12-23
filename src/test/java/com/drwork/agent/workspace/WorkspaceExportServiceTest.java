@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DataBufferUtils;
+import org.springframework.util.unit.DataSize;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -123,7 +124,7 @@ class WorkspaceExportServiceTest {
     @Test
     @DisplayName("单文件超限: 400 且文案里有上限与体积")
     void rejectsOversizedSingleFile() throws Exception {
-        properties.setMaxDownloadFileSize(10);
+        properties.setMaxDownloadFileSize(DataSize.ofBytes(10));
         Files.writeString(root.resolve("big.txt"), "x".repeat(100));
 
         BusinessException e = assertThrows(BusinessException.class,
@@ -196,7 +197,7 @@ class WorkspaceExportServiceTest {
     @Test
     @DisplayName("总体积超限: 400(事前统计就拦住, 不必先写一半)")
     void rejectsTooLargeTotal() throws Exception {
-        properties.setMaxExportBytes(10);
+        properties.setMaxExportBytes(DataSize.ofBytes(10));
         Files.writeString(root.resolve("a.txt"), "12345678");
         Files.writeString(root.resolve("b.txt"), "12345678");
         BusinessException e = assertThrows(BusinessException.class,

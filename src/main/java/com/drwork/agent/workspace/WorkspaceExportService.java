@@ -110,7 +110,7 @@ public class WorkspaceExportService {
         } catch (IOException e) {
             throw new BusinessException(500, "读取文件大小失败: " + e.getMessage());
         }
-        long max = properties.getMaxDownloadFileSize();
+        long max = properties.getMaxDownloadFileSize().toBytes();
         if (size > max) {
             throw new BusinessException(400, "文件过大(" + human(size) + "), 单文件下载上限 "
                     + human(max) + "; 请直接从磁盘取该文件");
@@ -147,7 +147,7 @@ public class WorkspaceExportService {
         }
 
         int maxEntries = Math.max(1, properties.getMaxExportEntries());
-        long maxBytes = properties.getMaxExportBytes();
+        long maxBytes = properties.getMaxExportBytes().toBytes();
 
         // 按"相对空间根的路径"去重: 同一文件可能被 a.txt / ./a.txt 两种写法带进来。
         // 不去重会在 zip 里出现两条同名条目, 解压后只剩一个 —— 用户以为导全了, 实际没有。
@@ -201,7 +201,7 @@ public class WorkspaceExportService {
      * 真正的闸门是这里, 前一道只是让"明显超标"的情况不必先写一半才发现。
      */
     private long writeZip(Path tmp, Map<String, Path> entries) throws IOException {
-        long max = properties.getMaxExportBytes();
+        long max = properties.getMaxExportBytes().toBytes();
         long total = 0;
         byte[] buf = new byte[CHUNK];
         try (OutputStream out = Files.newOutputStream(tmp);

@@ -2,6 +2,7 @@ package com.drwork.agent.workspace;
 
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.util.unit.DataSize;
 
 import java.util.List;
 
@@ -45,11 +46,15 @@ public class WorkspaceProperties {
 
     // ===== 读写限额 =====
 
-    /** 单文件读取上限(字节), 超过直接拒绝 */
-    private long maxFileSize = 2L * 1024 * 1024;
+    /**
+     * 单文件读取上限, 超过直接拒绝。
+     * <p>用 {@link DataSize} 让 yml 可写 {@code 2MB}/{@code 512KB} 等单位, 不必再心算字节数;
+     * Spring Boot 的 KB/MB 按 1024 进制换算, 与原来的 {@code 2097152} 等价。
+     */
+    private DataSize maxFileSize = DataSize.ofMegabytes(2);
 
-    /** 单次写入内容上限(字节) */
-    private long maxWriteBytes = 1L * 1024 * 1024;
+    /** 单次写入内容上限, 同样支持单位写法 */
+    private DataSize maxWriteBytes = DataSize.ofMegabytes(1);
 
     /**
      * 单次回灌给模型的字符上限。
@@ -117,7 +122,7 @@ public class WorkspaceProperties {
      * 下载是原样流式输出, 不占服务端内存, 50MB 覆盖得了设计稿、中型压缩包与短音频。
      * 再大的文件应该直接从磁盘取 —— 这时候浏览器下载也不比拷文件方便。
      */
-    private long maxDownloadFileSize = 50L * 1024 * 1024;
+    private DataSize maxDownloadFileSize = DataSize.ofMegabytes(50);
 
     /**
      * 单次打包的原始字节上限。
@@ -125,7 +130,7 @@ public class WorkspaceProperties {
      * 临时 zip 落盘, 实际占用约为原始体积(已压缩素材)到 1/3(纯文本)。500MB 在本地生成是秒级,
      * 又能覆盖"一次交付一个中等项目"的量级; 再往上就该用外置磁盘而不是浏览器下载。
      */
-    private long maxExportBytes = 500L * 1024 * 1024;
+    private DataSize maxExportBytes = DataSize.ofMegabytes(500);
 
     /**
      * 单次打包的条目上限。
@@ -242,7 +247,7 @@ public class WorkspaceProperties {
          * 不复用 {@link #maxFileSize}(2MB): 那是 workspace_read 把正文塞进工具结果的限额,
          * 真实 PDF 很少小于 2MB, 用同一个值等于工具形同虚设。
          */
-        private long maxFileSize = 20L * 1024 * 1024;
+        private DataSize maxFileSize = DataSize.ofMegabytes(20);
     }
 
     /**

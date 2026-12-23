@@ -128,16 +128,18 @@ agent:
     #   默认关闭：这是本机桌面部署的便利功能, 不是所有部署都该有 —— 服务暴露到局域网时任何持 token 的
     #   调用方都能在宿主上反复弹出文件管理器窗口。桌面单机用户需要时显式置 true。
     reveal-enabled: ${AGENT_WORKSPACE_REVEAL_ENABLED:false}
-    # 读：单文件上限 2MB；写：单次 1MB
+    # 读：单文件上限 2MB；写：单次 1MB。
+    # 字节类限额走 Spring Boot DataSize，yml 可写 B/KB/MB/GB（按 1024 进制，2MB = 2097152 字节），
+    #   部署方覆盖环境变量时也直接用 AGENT_WORKSPACE_*_MAX_FILE_SIZE=20MB 这种带单位的值。
     # max-read-chars 单次回灌字符上限。2026-11 由 8000 上调到 20000：8000 字符≈200 行 Java，
     #   一个 600 行的 Service 要分 4 次读，而每次读取都是一整轮模型调用 —— "读不完"直接变成"很慢"，
     #   且模型只看过半个类就动手改代码。新值对齐 tools.result.max-length(20000)，不会被二次压缩。
     #   中文密集的文件仍由 tools.result.max-token-budget(10000) 兜底。
     # read-default-limit / read-max-limit：单次行数。行数只是"最多几行"，真正卡体积的是字符预算。
-    max-file-size: 2097152
-    max-write-bytes: 1048576
+    max-file-size: 2MB
+    max-write-bytes: 1MB
     max-read-chars: ${AGENT_WORKSPACE_MAX_READ_CHARS:20000}
-    read-default-limit: ${AGENT_WORKSPACE_READ_DEFAULT_LIMIT:400}
+    read-default-limit: ${AGENT_WORKSPACE_READ_DEFAULT_LIMIT:1000}
     read-max-limit: ${AGENT_WORKSPACE_READ_MAX_LIMIT:2000}
     # ── 工作区内 PDF 读取（workspace_pdf_read）────────────────────────────
     # 文字版 PDF 直接抽文本；扫描版默认不调 OCR，只返回「没有可提取文本」的明确提示。
@@ -147,7 +149,7 @@ agent:
       ocr-enabled: ${AGENT_WORKSPACE_PDF_READ_OCR:false}
       # 20MB：对齐知识库单文档上限。workspace_read 的 2MB 是"正文塞进工具结果"的限额，
       #   真实 PDF 很少小于 2MB，沿用那个值等于工具形同虚设。
-      max-file-size: ${AGENT_WORKSPACE_PDF_READ_MAX_FILE_SIZE:20971520}
+      max-file-size: ${AGENT_WORKSPACE_PDF_READ_MAX_FILE_SIZE:20MB}
     # 搜索命中行前后附带的上下文行数。只回「文件:行号: 该行」时，模型判断不出这行属于哪个方法，
     #   唯一能做的就是整个文件读一遍 —— 搜索变成读取，省下的 token 又还回去。
     #   3 行足够看清 if/for/方法签名这一层的归属；0 = 退回只有命中行。
@@ -168,9 +170,9 @@ agent:
     #   少给几个文件比直接说"太多了"更糟。
     # 单文件 50MB：预览的 2MB 是"塞进 JSON"，下载是原样流式，不需要共用一个值；
     #   再大的文件直接从磁盘取更方便。二进制放行（用户要的就是原文件）。
-    max-download-file-size: ${AGENT_WORKSPACE_MAX_DOWNLOAD_FILE_SIZE:52428800}
+    max-download-file-size: ${AGENT_WORKSPACE_MAX_DOWNLOAD_FILE_SIZE:50MB}
     # 单次打包 500MB：临时 zip 落盘，本机生成秒级；再往上应交由外置存储。
-    max-export-bytes: ${AGENT_WORKSPACE_MAX_EXPORT_BYTES:524288000}
+    max-export-bytes: ${AGENT_WORKSPACE_MAX_EXPORT_BYTES:500MB}
     # 条目 200：与产物聚合的 MAX_ITEMS 对齐，界面上选不出更大的集合。
     max-export-entries: ${AGENT_WORKSPACE_MAX_EXPORT_ENTRIES:200}
     # 回收区：app-data（默认，不污染用户仓库）| workspace（同卷 move 为 O(1)）

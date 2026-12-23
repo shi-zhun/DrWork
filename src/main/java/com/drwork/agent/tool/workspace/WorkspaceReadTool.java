@@ -58,7 +58,7 @@ public class WorkspaceReadTool extends AbstractWorkspaceTool {
                 + "注意 paths 省的是往返次数、不是体积: 多个大文件仍会被截断, 那时用 path + offset 翻页。"
                 + "需要整文件时优先一次把 limit 给足, 不要分多次小页读。"
                 + "内容超长时结果末尾会提示剩余行数与继续用的 offset; 截断点会落在空行或代码块结束处。"
-                + "二进制文件与超过 " + (properties.getMaxFileSize() / 1024 / 1024) + "MB 的文件会被拒绝, "
+                + "二进制文件与超过 " + properties.getMaxFileSize().toMegabytes() + "MB 的文件会被拒绝, "
                 + "请改用 workspace_search 定位。" + PATH_NOTE;
     }
 
