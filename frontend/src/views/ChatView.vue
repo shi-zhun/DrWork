@@ -290,6 +290,7 @@
             <ThinkingTrace
               v-if="!streamContinuation && (streamTrace.length || !streamContent)"
               :segments="streamTrace"
+              :session-id="currentSessionId || ''"
               live
               :started-at="streamStartedAt"
               :has-answer="!!streamContent"

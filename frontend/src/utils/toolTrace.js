@@ -46,15 +46,6 @@ const TOOL_META = {
 }
 
 /**
- * 需要额外显示「读了哪一段」的工具。
- *
- * <p>为什么单独一列而不是拼进 target：区间是同一文件不同步骤之间唯一的区别 ——
- * 两行都写着 `application.yml` 时，`L820-1119` 和 `L598-819` 才是"它到底看了哪段"的答案。
- * 单独一列还能等宽对齐（等宽字体 + 数字定宽），扫一眼就能看出是不是在重复读同一段。
- */
-const RANGE_TOOLS = new Set(['workspace_read'])
-
-/**
  * 需要拼检索范围的工具：形如 `…\application.yml | gpt-4o|claude-3`。
  *
  * <p>不拼范围的话，连续两条 `已搜索 gpt-4o|…` 看起来是同一个动作做了两遍 ——
@@ -137,19 +128,6 @@ function shortenPath(p, max) {
   return '…' + (cut >= 0 && cut < 12 ? tail.slice(cut) : tail)
 }
 
-/**
- * 行区间：`L820-1119`。
- *
- * <p>只从模型显式给的 offset/limit 推，不猜后端实际读了多少行。未给 limit 时写"末尾"而不是
- * 编一个行号：那时实际页长由后端 {@code read-default-limit} 决定，前端并不知道，
- * 编出来的数字会与真相不符 —— 而这一列的全部价值就是"可信"。
- */
-function lineRange(args) {
-  const start = Number(args.offset) > 0 ? Math.trunc(Number(args.offset)) : 1
-  const count = Number(args.limit) > 0 ? Math.trunc(Number(args.limit)) : 0
-  return count ? `L${start}-${start + count - 1}` : `L${start}-末尾`
-}
-
 /** 超长文本截断，保留尾部提示，避免用户以为内容就这么点 */
 export function clipText(text, max = DETAIL_MAX) {
   const s = text == null ? '' : String(text)
@@ -172,10 +150,13 @@ export function prettyArgs(raw) {
 /**
  * 把工具名与参数翻译成一行展示信息。
  *
+ * <p>这里只用<b>入参</b>确定"动作 + 目标"(模型想做的事), 不再从 offset/limit 推读了多少行 ——
+ * 实际读到的区间/行数与改动效果属于结果层, 见 {@link module:utils/toolEffect}。
+ *
  * @param {string} name    后端工具名
  * @param {string} argsRaw 工具参数（JSON 字符串或原始文本）
- * @return {{label: string, target: string, locator: string, icon: string[]}}
- *         label=动作短语，target=行内摘要，locator=定位符（读文件的行区间），icon=svg path 数组
+ * @return {{label: string, target: string, icon: string[]}}
+ *         label=动作短语，target=行内摘要，icon=svg path 数组
  */
 export function describeTool(name, argsRaw) {
   const raw = name || 'tool'
@@ -183,18 +164,15 @@ export function describeTool(name, argsRaw) {
   const parsed = parseArgs(argsRaw)
   const args = meta && parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null
   let target = ''
-  let locator = ''
   if (args) {
     const paths = Array.isArray(args.paths) ? args.paths.filter(Boolean) : null
-    if (RANGE_TOOLS.has(raw) && paths && paths.length) {
+    if (raw === 'workspace_read' && paths && paths.length) {
       // 批量读：每个文件读的区间各不相同，给一个区间只会误导；说清"读了几个"更有用
       target = paths.length > 1
-        ? shortenPath(paths[0], PATH_TAIL) + ' 等 ' + paths.length + ' 个'
-        : shortenPath(paths[0], PATH_TAIL)
+        ? shortenPath(String(paths[0]), PATH_TAIL) + ' 等 ' + paths.length + ' 个'
+        : shortenPath(String(paths[0]), PATH_TAIL)
     } else {
       target = describeTarget(raw, args)
-      // 批量读没有单一区间，走上面的分支，这里只处理单文件
-      if (RANGE_TOOLS.has(raw)) locator = lineRange(args)
     }
   }
   // MCP 工具名形如 mcp__server__tool：原名太长且带分隔符，只留最后一段更像个动作
@@ -202,7 +180,7 @@ export function describeTool(name, argsRaw) {
     ? meta.label
     : (raw.startsWith('mcp__') ? '调用 ' + raw.split('__').pop() : raw)
   const iconKey = meta ? meta.icon : 'tool'
-  return { label, target, locator, icon: ICON_PATHS[iconKey] || ICON_PATHS.tool }
+  return { label, target, icon: ICON_PATHS[iconKey] || ICON_PATHS.tool }
 }
 
 /**
@@ -248,13 +226,14 @@ export function execBadge(name, result) {
   return null
 }
 
-/** 工具调用项 → 时间线里的工具段落（历史消息只有"已完成"这一种状态） */
+/** 工具调用项 → 时间线里的工具段落(历史消息只有"已完成"这一种状态, 结果由后端回填) */
 function toToolSegment(t) {
   return {
     kind: 'tool',
     name: t?.name,
     id: t?.id,
     args: t?.arguments,
+    result: t?.result || '',
     status: 'done',
     opId: t?.opId || ''
   }

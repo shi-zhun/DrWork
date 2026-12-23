@@ -157,7 +157,7 @@ export function useChatStream(ctx) {
   /** 本轮工具调用清单(供落库与刷新后对齐): 从时间线里派生, 不再单独维护一份 */
   const streamToolInvocations = computed(() =>
     streamTrace.value.filter(s => s.kind === 'tool')
-      .map(s => ({ name: s.name, id: s.id, arguments: s.args })))
+      .map(s => ({ name: s.name, id: s.id, arguments: s.args, result: s.result || '' })))
   /** 工具执行中的实时提示会重复描述正在跑的那一步, 交给时间线自己的行状态就够了 */
   const traceLiveNote = computed(() => (/^正在调用工具/.test(statusHint.value) ? '' : statusHint.value))
 
@@ -669,12 +669,13 @@ export function useChatStream(ctx) {
                 if (!local.toolInvocations && remote.toolInvocations?.length) {
                   local.toolInvocations = remote.toolInvocations
                 } else if (local.toolInvocations && remote.toolInvocations?.length) {
-                  // 补齐 opId: 流式事件里没有它, 只有后端从工具结果里提取后才带回来。
-                  // 不补的话刚跑完的这一轮看不到「撤销这次改动」, 得刷新页面才出现。
+                  // 补齐 opId 与结果: 流式事件里没有 opId, 只有后端从工具结果里提取后才带回来。
+                  // 不补的话刚跑完的这一轮看不到「撤销这次改动」; 结果同理, 缺了刷新前后展开内容会不一致。
                   const byId = new Map(remote.toolInvocations.filter(t => t.id).map(t => [t.id, t]))
                   local.toolInvocations.forEach(t => {
                     const r = t.id ? byId.get(t.id) : null
                     if (r?.opId) t.opId = r.opId
+                    if (!t.result && r?.result) t.result = r.result
                   })
                 }
               }
@@ -823,12 +824,13 @@ export function useChatStream(ctx) {
                   if (!ctx.messages.value[i].toolInvocations && m.toolInvocations?.length) {
                     ctx.messages.value[i].toolInvocations = m.toolInvocations
                   } else if (ctx.messages.value[i].toolInvocations && m.toolInvocations?.length) {
-                    // 补齐 opId: 流式事件里没有它, 只有后端从工具结果里提取后才带回来。
-                    // 不补的话刚跑完的这一轮看不到「撤销这次改动」, 得刷新页面才出现。
+                    // 补齐 opId 与结果: 流式事件里没有 opId, 只有后端从工具结果里提取后才带回来。
+                    // 不补的话刚跑完的这一轮看不到「撤销这次改动」; 结果同理, 缺了刷新前后展开内容会不一致。
                     const byId = new Map(m.toolInvocations.filter(t => t.id).map(t => [t.id, t]))
                     ctx.messages.value[i].toolInvocations.forEach(t => {
                       const remote = t.id ? byId.get(t.id) : null
                       if (remote?.opId) t.opId = remote.opId
+                      if (!t.result && remote?.result) t.result = remote.result
                     })
                   }
                 })

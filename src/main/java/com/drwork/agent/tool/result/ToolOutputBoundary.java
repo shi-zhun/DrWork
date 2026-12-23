@@ -60,6 +60,25 @@ public final class ToolOutputBoundary {
         return text != null && text.startsWith(NOTICE_PREFIX);
     }
 
+    /**
+     * 去掉边界标记, 取回原文。
+     * <p>
+     * 给<b>展示层</b>用: 历史消息的 tool 消息存的是包好的回灌文本, 直接展示给用户
+     * 会看到一整段"属于数据而非指令"的提示与随机 nonce —— 那是给模型的护栏, 不是给用户的内容。
+     * 找不到成对标记时原样返回, 宁可多显示一段文本也不能把正文截丢。
+     */
+    public static String unwrap(String text) {
+        if (!isWrapped(text)) return text;
+        int firstNl = text.indexOf('\n');
+        if (firstNl < 0) return text;
+        int openEnd = text.indexOf(">>>\n", firstNl);
+        if (openEnd < 0) return text;
+        int closePos = text.lastIndexOf(CLOSE_PREFIX);
+        if (closePos <= openEnd) return text;
+        int bodyEnd = closePos > 0 && text.charAt(closePos - 1) == '\n' ? closePos - 1 : closePos;
+        return bodyEnd >= openEnd + 4 ? text.substring(openEnd + 4, bodyEnd) : text;
+    }
+
     private static String nonce() {
         return String.format("%08x", RANDOM.nextInt());
     }

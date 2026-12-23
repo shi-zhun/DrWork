@@ -11,7 +11,6 @@ import com.drwork.agent.entity.SessionEntity;
 import com.drwork.agent.model.registry.ModelRegistry;
 import com.drwork.agent.repository.MessageRepository;
 import com.drwork.agent.repository.SessionRepository;
-import com.drwork.agent.workspace.WorkspaceJournal;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -363,10 +362,10 @@ public class SessionManager {
                         pendingInvocations.add(new java.util.LinkedHashMap<>(tc));
                     }
                 }
-                // 工具结果里携带的单操作撤销 ID(仅 workspace 写/删工具会有), 回填到对应的调用项,
-                // 前端据此在该工具旁渲染「撤销」。工具结果本身对用户隐藏, 不这样做前端就无从拿到 opId。
+                // 工具结果里携带的单操作撤销 ID(仅 workspace 写/删工具会有)与结果正文回填到对应的调用项:
+                // 结果消息对用户隐藏, 不这样做刷新后展开工具步骤只剩模型入参、看不到结果与撤销。
                 if ("tool".equals(msg.getRole()) && msg.getToolCallId() != null) {
-                    fillOpId(pendingInvocations, msg.getToolCallId(), msg.getContent());
+                    ToolInvocationEnricher.attach(pendingInvocations, msg.getToolCallId(), msg.getContent());
                 }
                 // 过滤对用户无意义的工具往返中间消息(模型内部决策, 非给用户看的回答)
                 if (!MessageVisibility.isVisible(msg)) continue;
@@ -417,7 +416,7 @@ public class SessionManager {
                 }
             }
             if ("tool".equals(m.getRole()) && m.getToolCallId() != null) {
-                fillOpId(pend, m.getToolCallId(), m.getContent());
+                ToolInvocationEnricher.attach(pend, m.getToolCallId(), m.getContent());
             }
             if (!MessageVisibility.isVisible(m)) continue;
             MessageDTO dto = toMessageDTO(m, feedbacks.get(m.getSeq()));
@@ -624,31 +623,6 @@ public class SessionManager {
             return MAPPER.readValue(json, new TypeReference<List<String>>() {});
         } catch (Exception e) {
             return null;
-        }
-    }
-
-    /**
-     * 把工具结果里携带的 opId 回填到对应的工具调用项上, 供前端渲染「撤销」按钮。
-     * <p>
-     * 工具结果消息对用户隐藏, 所以 opId 只能靠这种"旁路回填"到达界面 ——
-     * 它的用处是让用户可以只撤销某一次写/删, 而不是整轮退回。
-     *
-     * @param invocations 已累积的工具调用项(可变 Map)
-     * @param toolCallId  当前工具结果对应的调用 ID
-     * @param result      工具结果原文
-     */
-    private static void fillOpId(List<Map<String, Object>> invocations, String toolCallId, String result) {
-        if (invocations == null || invocations.isEmpty()) return;
-        String opId = WorkspaceJournal.extractOpId(result);
-        if (opId == null) return;
-        for (Map<String, Object> inv : invocations) {
-            if (!toolCallId.equals(String.valueOf(inv.get("id")))) continue;
-            // 只认工作区写/删工具。否则"读到的文件内容里恰好写着 [workspace-op:xxx]"
-            // 也会在界面上长出一个点不动的撤销按钮 —— 标记是文本协议, 必须配合工具名收敛。
-            Object name = inv.get("name");
-            if (name == null || !String.valueOf(name).startsWith("workspace_")) return;
-            inv.put("opId", opId);
-            return;
         }
     }
 

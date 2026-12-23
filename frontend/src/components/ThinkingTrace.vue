@@ -28,41 +28,8 @@
         <!-- 状态提示：准备阶段的临时说明（识别图片/检索知识库…），做完即被下一步覆盖 -->
         <div v-else-if="seg.kind === 'note'" class="tt-note">{{ seg.text }}</div>
 
-        <!-- 工具步骤 -->
-        <div v-else class="tt-tool" :class="seg.status">
-          <button class="tt-tool-row" type="button" :aria-expanded="expanded.has(i)" @click="toggleTool(i)">
-            <span class="tt-tool-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                <path v-for="(d, k) in seg.icon" :key="k" :d="d" />
-              </svg>
-            </span>
-            <span class="tt-tool-label">{{ seg.label }}</span>
-            <span v-if="seg.target" class="tt-tool-target" :title="seg.target">{{ seg.target }}</span>
-            <span v-if="seg.locator" class="tt-tool-locator" :title="seg.locator">{{ seg.locator }}</span>
-            <span v-if="seg.exec" class="tt-exec" :class="{ bad: !seg.exec.ok }">{{ seg.exec.text }}</span>
-            <span class="tt-tool-right">
-              <span v-if="seg.cost" class="tt-tool-cost">{{ seg.cost }}</span>
-              <span v-if="seg.status === 'running'" class="tt-spin small"></span>
-              <svg v-else-if="seg.status === 'error'" class="tt-state fail" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 8l8 8M16 8l-8 8"/></svg>
-              <svg v-else class="tt-state ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12.5l3.5 3.5L18 7.5"/></svg>
-              <svg class="tt-chevron small" :class="{ flipped: expanded.has(i) }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10l4 4 4-4"/></svg>
-            </span>
-          </button>
-          <div v-if="expanded.has(i)" class="tt-tool-detail">
-            <template v-if="seg.argsText">
-              <div class="tt-detail-label">参数</div>
-              <pre class="tt-pre">{{ seg.argsText }}</pre>
-            </template>
-            <template v-if="seg.resultText">
-              <div class="tt-detail-label">结果</div>
-              <pre class="tt-pre">{{ seg.resultText }}</pre>
-            </template>
-            <div v-if="!seg.argsText && !seg.resultText" class="tt-detail-label">这一步没有可展示的参数或结果</div>
-            <button v-if="seg.opId" class="tt-undo" type="button" @click.stop="$emit('undo-op', seg.opId)">
-              撤销这次改动
-            </button>
-          </div>
-        </div>
+        <!-- 工具步骤：行 + 展开后的效果层（读取行区间 / 服务端 diff）由子组件承载 -->
+        <ToolStepItem v-else :seg="seg" :session-id="sessionId" @undo-op="$emit('undo-op', $event)" />
       </template>
 
       <!-- 思考中/工具执行中的实时提示，跟在最后一步后面，像"正在读第 3 个文件" -->
@@ -93,13 +60,15 @@
  */
 import { computed, nextTick, ref, watch } from 'vue'
 import ReasoningBlock from '@/components/ReasoningBlock.vue'
-import { clipText, describeTool, execBadge, prettyArgs } from '@/utils/toolTrace'
-import { fmtDuration } from '@/utils/format'
+import ToolStepItem from '@/components/ToolStepItem.vue'
 import { useElapsed } from '@/composables/useElapsed'
+import { fmtDuration } from '@/utils/format'
 
 const props = defineProps({
   /** 时间线段落：{kind:'reason', text} | {kind:'tool', name, args, result, status, ms, opId} | {kind:'note', text} */
   segments: { type: Array, default: () => [] },
+  /** 会话 ID：工具步骤按 opId 拉这一版的 diff 时需要 */
+  sessionId: { type: String, default: '' },
   /** 是否仍在流式生成（决定展开/计时/动画） */
   live: { type: Boolean, default: false },
   /** 初始是否展开（「任务对话」这类回看页面传 true：用户点进来就想看过程） */
@@ -132,14 +101,6 @@ function toggle() {
   manual.value = true
 }
 
-const expanded = ref(new Set())
-function toggleTool(i) {
-  const next = new Set(expanded.value)
-  if (next.has(i)) next.delete(i)
-  else next.add(i)
-  expanded.value = next
-}
-
 const toolCount = computed(() => props.segments.filter(s => s.kind === 'tool').length)
 /** 本轮想过几轮：外层总览与内层序号共用同一个值 */
 const reasonCount = computed(() => props.segments.filter(s => s.kind === 'reason').length)
@@ -153,7 +114,7 @@ function isLiveReason(i) {
   return props.live && !props.hasAnswer && i === props.segments.length - 1
 }
 
-/** 模板用的视图模型：把工具名/参数翻译成人能读的一行，避免模板里再算一遍 */
+/** 模板视图：思考段落补上序号/当前轮标记，工具段落原样交给 ToolStepItem 自行翻译 */
 const view = computed(() => {
   const total = reasonCount.value
   let ord = -1
@@ -162,34 +123,9 @@ const view = computed(() => {
       ord += 1
       return { kind: 'reason', text: seg.text, ord, total, live: isLiveReason(i) }
     }
-    if (seg.kind !== 'tool') return seg
-    return toToolView(seg)
+    return seg
   })
 })
-
-/** 单个工具步骤 → 模板视图（与轮次无关，单独拆出来保持上面的 map 只有一条主线） */
-function toToolView(seg) {
-  const info = describeTool(seg.name, seg.args)
-  const status = seg.status || 'done'
-  return {
-    kind: 'tool',
-    name: seg.name,
-    id: seg.id,
-    status,
-    opId: seg.opId || '',
-    label: info.label,
-    target: info.target,
-    locator: info.locator,
-    icon: info.icon,
-    cost: seg.ms == null ? '' : fmtDuration(seg.ms),
-    // 命令步骤多一个小标(退出码/超时/拒绝): 命令是"撤不回"的操作, 结果状态必须不用展开就能看见。
-    // 执行中不解析: 那时 result 还没到, 解析出来是空标, 只会闪一下
-    exec: status === 'running' ? null : execBadge(seg.name, seg.result),
-    argsText: prettyArgs(seg.args),
-    // 结果只在用户主动展开时渲染，但取值先截断：工具结果上万的场景很常见
-    resultText: seg.result ? clipText(seg.result) : ''
-  }
-}
 
 // 流式结束(通常是消息已落库、该组件被换掉)后收起，保持与历史消息一致的默认态
 watch(() => props.live, (v) => {
@@ -274,7 +210,6 @@ watch(tail, () => {
 .tt-clip { min-height: 0; overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .tt-collapse { transition: none; }
-  .tt-tool-detail { animation: none; }
 }
 
 /* 时间线主体：限高 + 内部滚动，避免"一段长思考把答案顶到两屏之外"。
@@ -289,95 +224,6 @@ watch(tail, () => {
    这里只管时间线的容器与工具行, 不重复定义思考样式 —— 两边各一份, 改一处必漏一处。
    状态提示没有竖线, 左缩进与思考正文对齐，读起来是同一列内容 */
 .tt-note { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-3); padding: 4px 0 4px 12px; margin: 6px 0; }
-
-/* 工具步骤行: 与思考正文刻意两套语言 —— 三角形是"元数据行", 思考是"自然语言正文"。
-   间距放大到 8px, 让相邻两条工具步骤不粘成一块 */
-.tt-tool { border-radius: 8px; margin: 8px 0; background: var(--dcdr-surface-faint); }
-.tt-tool.running { background: var(--dcdr-accent-wash); }
-.tt-tool-row {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 9px;
-  background: transparent;
-  border: none;
-  border-radius: 8px;
-  cursor: pointer;
-  text-align: left;
-  font-size: var(--dcdr-fs-sm);
-  color: var(--dcdr-text-2);
-}
-.tt-tool-row:hover { background: var(--dcdr-hover); }
-.tt-tool-icon { display: inline-flex; flex: none; color: var(--dcdr-text-3); }
-.tt-tool-icon svg { width: 13px; height: 13px; }
-/* 固定最小宽度：所有 label 都不超过 4 个字，右侧目标才会对齐成一列（参差的起点最影响扫读） */
-.tt-tool-label { font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-text-1); flex: none; min-width: 4em; }
-.tt-tool-target {
-  font-family: var(--dcdr-font-mono);
-  font-size: var(--dcdr-fs-xs);
-  color: var(--dcdr-text-2);
-  background: var(--dcdr-bg-subtle);
-  border-radius: 5px;
-  padding: 1px 6px;
-  max-width: 60%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* 行区间定位符: 等宽 + 数字定宽 —— 连续几步的 L820-1119 对齐成一列后，
-   "是不是在反复读同一段" 扫一眼就能看出来，而这正是最该被用户发现的问题 */
-.tt-tool-locator {
-  flex: none;
-  font-family: var(--dcdr-font-mono);
-  font-size: var(--dcdr-fs-xs);
-  font-variant-numeric: tabular-nums;
-  color: var(--dcdr-text-3);
-  white-space: nowrap;
-}
-/* 命令步骤的退出码小标: 等宽小字, 成功用次级色、失败用警示色 —— 它是"能不能信这轮结果"的第一眼信息 */
-.tt-exec {
-  flex: none; padding: 0 5px; border-radius: 4px;
-  font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-xs);
-  color: var(--dcdr-text-2); background: var(--dcdr-bg-subtle);
-}
-.tt-exec.bad { color: var(--dcdr-danger); }
-.tt-tool-right { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; flex: none; }
-.tt-tool-cost { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); }
-.tt-state { width: 12px; height: 12px; }
-.tt-state.ok { color: var(--dcdr-success); }
-.tt-state.fail { color: var(--dcdr-danger); }
-
-/* 展开后的参数 / 结果（用户点开才挂载, 淡入动画即可; 收起仍是即时卸载, 不值得为它常驻 DOM） */
-.tt-tool-detail { padding: 2px 10px 9px 30px; animation: ttDetailIn 0.18s var(--dcdr-ease); }
-@keyframes ttDetailIn { from { opacity: 0; transform: translateY(-3px); } }
-.tt-detail-label { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); margin: 6px 0 3px; }
-.tt-pre {
-  margin: 0;
-  padding: 7px 9px;
-  background: var(--dcdr-bg-subtle);
-  border: 1px solid var(--dcdr-border);
-  border-radius: 6px;
-  font-family: var(--dcdr-font-mono);
-  font-size: var(--dcdr-fs-xs);
-  line-height: 1.55;
-  color: var(--dcdr-text-2);
-  white-space: pre-wrap;
-  word-break: break-word;
-  max-height: 220px;
-  overflow: auto;
-}
-.tt-undo {
-  margin-top: 8px;
-  font-size: var(--dcdr-fs-xs);
-  color: var(--dcdr-text-2);
-  background: var(--dcdr-surface);
-  border: 1px solid var(--dcdr-border);
-  border-radius: 6px;
-  padding: 2px 10px;
-  cursor: pointer;
-}
-.tt-undo:hover { color: var(--dcdr-accent); border-color: var(--dcdr-accent); background: var(--dcdr-accent-wash); }
 
 /* 实时提示 */
 .tt-live { display: flex; align-items: center; gap: 7px; padding: 6px 0 2px 2px; font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-2); }

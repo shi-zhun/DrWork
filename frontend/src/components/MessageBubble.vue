@@ -36,6 +36,7 @@
       <ThinkingTrace
         v-if="traceSegments.length"
         :segments="traceSegments"
+        :session-id="msg.sessionId || ''"
         :default-open="reasoningOpen"
         :duration-ms="msg.durationMs"
         @undo-op="$emit('undo-op', $event)"

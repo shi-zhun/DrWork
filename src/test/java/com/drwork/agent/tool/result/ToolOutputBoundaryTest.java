@@ -62,6 +62,19 @@ class ToolOutputBoundaryTest {
     }
 
     @Test
+    @DisplayName("unwrap 取回原文, 不含提示行/随机标记; 未包裹的文本原样返回")
+    void unwrapReturnsOriginalBody() {
+        String body = "正文第一行\n正文第二行";
+        assertEquals(body, ToolOutputBoundary.unwrap(ToolOutputBoundary.wrap("workspace_read", body)));
+        assertEquals("普通结果", ToolOutputBoundary.unwrap("普通结果"));
+        assertNull(ToolOutputBoundary.unwrap(null));
+        assertEquals("", ToolOutputBoundary.unwrap(""));
+        // 只有开头像但缺闭合标记: 宁可原样返回, 也不能把正文截丢
+        String broken = ToolOutputBoundary.NOTICE_PREFIX + " 提示\n<<<TOOL-DATA-x>>>\n正文";
+        assertEquals(broken, ToolOutputBoundary.unwrap(broken));
+    }
+
+    @Test
     @DisplayName("工具名缺失时给兜底名, 不产出空洞的提示行")
     void handlesMissingToolName() {
         String wrapped = ToolOutputBoundary.wrap(null, "x", "1a2b3c4d");
