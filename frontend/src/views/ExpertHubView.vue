@@ -2,8 +2,8 @@
   <HubShell :tabs="TABS" v-model:tab="tab">
     <ExpertView v-if="tab === 'experts'" @go-skills="tab = 'skills'" />
     <!-- 技能 / 技能市场之间原有互相跳转的按钮, 在容器内改为切换二级页 -->
-    <SkillManageView v-else-if="tab === 'skills'" @go-market="tab = 'skill-market'" />
-    <SkillMarketView v-else-if="tab === 'skill-market'" @go-manage="tab = 'skills'" />
+    <SkillManageView v-else-if="tab === 'skills'" v-model:edit-skill="editSkillName" @go-market="tab = 'skill-market'" />
+    <SkillMarketView v-else-if="tab === 'skill-market'" @go-manage="onGoManage" />
     <ExpertMarketView v-else-if="tab === 'market'" />
   </HubShell>
 </template>
@@ -38,4 +38,10 @@ const TABS = [
 ]
 
 const tab = ref('experts')
+const editSkillName = ref('')
+
+function onGoManage(name) {
+  editSkillName.value = typeof name === 'string' ? name : ''
+  tab.value = 'skills'
+}
 </script>

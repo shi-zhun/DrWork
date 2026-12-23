@@ -29,7 +29,7 @@ import java.util.Map;
  *   <li>GET  /api/skill-market/skills                  列表(分页 + 关键词 + 分类)</li>
  *   <li>GET  /api/skill-market/search                  关键词搜索</li>
  *   <li>GET  /api/skill-market/skills/{slug}           详情(含版本历史与安全扫描结论)</li>
- *   <li>POST /api/skill-market/install                 引入到我的技能(元数据骨架, 自动停用)</li>
+ *   <li>POST /api/skill-market/install                 引入到我的技能(优先整包下载，失败降级骨架并自动停用)</li>
  * </ul>
  * <p>
  * <b>为什么全链路都在后端中转, 不让前端直连 SkillHub</b>: 三个理由, 缺一不可 ——
@@ -114,10 +114,9 @@ public class SkillMarketController {
     }
 
     @Operation(summary = "引入市场技能",
-            description = "把市场技能的元数据引入为本地技能。注意: 市场公开接口不提供技能正文, "
-                    + "故引入的是'元数据骨架 + 待补全正文', 且会以停用状态入库 —— "
-                    + "需在技能管理中补全正文后手工启用。同名技能默认拒绝, 传 overwrite=true 才会覆盖 "
-                    + "(会丢弃你已补全的正文, 慎用)")
+            description = "优先下载上游整包 zip 并落盘（保留 references/assets/scripts，按安全结论决定是否启用）；"
+                    + "下载不可用/未启用/包无法解析时降级为'元数据骨架 + 待补全正文'并自动停用，"
+                    + "warnings 会明确告知走了哪条路径。同名技能默认拒绝, 传 overwrite=true 才会覆盖")
     @PostMapping("/install")
     public Mono<Result<SkillMarketDtos.InstallResult>> install(
             @RequestBody SkillMarketDtos.InstallRequest req) {

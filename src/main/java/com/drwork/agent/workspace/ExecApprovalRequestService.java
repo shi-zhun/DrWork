@@ -175,6 +175,28 @@ public class ExecApprovalRequestService {
         return repository.save(e);
     }
 
+    /**
+     * 工具结果里是否存在<b>真正落库的 B 形态挂起</b>（区别于 {@code skill_run} 等走 inline 凭证的待确认结果）。
+     * <p>B 形态挂起结果里的 {@code hash} 是 {@link ExecApprovalGate#hash}（16 位哈希），而 inline 待确认结果里
+     * 的 {@code hash} 是 {@link ExecApprovalGate#issueToken} 签发的 {@code <hash>.<issuedAt>} 一次性凭证。
+     * 只有真落库的挂起才允许触发整轮 halting；inline 待确认结果照常回灌模型、由用户下条消息携带凭证重发，
+     * 避免出现「审批表无记录、刷新卡片丢失」的假挂起。
+     */
+    public boolean hasPersistedHalt(Map<String, String> resultsById) {
+        for (Map<String, Object> pending : ExecApprovalGate.pendingOf(resultsById)) {
+            Object command = pending.get("command");
+            Object hash = pending.get("hash");
+            if (command == null || hash == null) continue;
+            Object cwd = pending.get("cwd");
+            String expected = ExecApprovalGate.hash(String.valueOf(command),
+                    cwd == null ? null : String.valueOf(cwd));
+            if (expected.equals(String.valueOf(hash))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // ======================= 查询 =======================
 
     /** 待确认列表; inline 形态下恒为空(批 2 的卡片走 SSE + 消息回放) */

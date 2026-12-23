@@ -3,9 +3,8 @@ package com.drwork.agent.skill.market;
 import com.drwork.agent.common.exception.BusinessException;
 import com.drwork.agent.dto.SkillDtos;
 import com.drwork.agent.dto.SkillMarketDtos;
-import com.drwork.agent.entity.SkillDefinitionEntity;
-import com.drwork.agent.repository.SkillRepository;
 import com.drwork.agent.skill.SkillPackageService;
+import com.drwork.agent.skill.SkillService;
 import com.fasterxml.jackson.databind.JsonNode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -25,23 +24,14 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 技能市场服务 (V3.1) —— 把 SkillHub 的发现层接进来。
+ * 技能市场服务 (V3.1/V4.1) —— SkillHub 发现层 + 整包下载引入。
  * <p>
- * <h3>接入边界(重要, 决定了本类的所有取舍)</h3>
- * SkillHub 的公开 HTTP 接口只提供<b>发现层</b>: 分类 / 列表 / 搜索 / 详情 / 版本 + 第三方安全扫描结论。
- * 技能包<b>正文</b>不在这条链路上 —— 客户端下载走的是私有通道
- * ({@code backend:skillhub-download-url} / {@code backend:skillhub-install}),
- * 实测 {@code /api/v1/skills/{slug}/download} 对 GET/POST 都返回 405,
- * 详情与版本响应里也不含任何包地址。
- * <p>
- * 所以本类的"引入"<b>刻意不是"一键装好"</b>, 而是:
- * <ol>
- *   <li>把上游元数据(名称/简介/版本/作者/分类/标签)完整带过来, 省掉手工抄写;</li>
- *   <li>把第三方安全扫描结论作为<b>告警</b>呈现 —— 这是本项目自己造不出来的信号;</li>
- *   <li>正文写入<b>明确标注"待补全"的骨架</b>, 并<b>自动停用</b>。</li>
- * </ol>
- * 自动停用是关键: 没有正文的技能等于没有能力, 若启用进入技能目录, 只会白占模型的判断预算。
- * 用户补完正文、手工启用后它才真正生效 —— 这条链路上没有任何一步是"假装完成了"。
+ * <h3>接入边界</h3>
+ * 发现层(分类/列表/搜索/详情/版本 + 第三方安全扫描结论)走公开 HTTP 接口；
+ * 整包下载走 {@code api.skillhub.cn/api/v1/download}（302 到对象存储 zip，WorkBuddy 客户端同款通道），
+ * 下载后复用 {@link SkillPackageService#importZip} 落盘，保留 references/assets/scripts。
+ * 下载不可用、未启用或包无法解析时<b>降级</b>为“元数据骨架 + 待补全正文 + 自动停用”，
+ * 并在 warnings 里明确告知，不假装整包安装。
  * <p>
  * <h3>缓存</h3>
  * 只缓存上游的原始 {@link JsonNode}(分类/详情/版本), <b>不缓存映射后的视图</b> ——
@@ -84,8 +74,9 @@ public class SkillMarketService {
 
     private final SkillHubProperties props;
     private final SkillHubClient client;
-    private final SkillRepository skillRepository;
+    private final SkillService skillService;
     private final SkillPackageService packageService;
+    private final SkillMarketWholePackageImporter wholePackageImporter;
 
     private final Map<String, Cached> cache = new ConcurrentHashMap<>();
 
@@ -325,16 +316,26 @@ public class SkillMarketService {
         return d;
     }
 
+    /** 本地是否已存在该 slug 对应的技能（按市场引入的归一化名称判断） */
+    public boolean isInstalled(String slug) {
+        if (slug == null || slug.isBlank()) return false;
+        String localName = sanitizeName(slug);
+        return skillService.list(false).items().stream().anyMatch(i -> i.name().equals(localName));
+    }
+
     // ===== 引入 =====
 
     /**
-     * 把市场技能引入为本地技能 —— 产出"元数据骨架 + 待补全正文", 自动停用。
+     * 把市场技能引入为本地技能。
      * <p>
-     * 复用 {@link SkillPackageService#importPackage}: 不另开一条入库路径, 否则
-     * "手工创建"与"市场引入"的校验规则必然漂移(名称格式/大小上限/资源白名单/配额)。
+     * <b>优先整包</b>：下载上游 zip → {@link SkillPackageService#importZip} 落盘（保留
+     * references/assets/scripts），写入来源血缘；下载不可用/未启用/包无法解析时降级为
+     * “元数据骨架 + 待补全正文 + 自动停用”。两条路径都显式通过 warnings 告知用户走了哪条。
+     * <p>
+     * 安全结论非 benign 或未知时，整包也会被自动停用并告警，确认后再手工启用。
      *
-     * @param overwrite 覆盖同名技能。注意: 覆盖会用骨架正文<b>覆盖掉你已补全的正文</b>,
-     *                  故前端必须二次确认 —— 这是这个接口最容易造成不可逆损失的地方。
+     * @param overwrite 覆盖同名技能。整包会整体替换原技能目录，骨架会覆盖已补全正文，
+     *                  故前端必须二次确认。
      */
     // 刻意不加 @Transactional: 方法前半段要发 2 次上游 HTTP(详情 + 版本), 把网络 IO 包进写事务
     // 会长时间占住数据库连接。真正需要原子的入库部分在 SkillPackageService 里自成事务。
@@ -357,7 +358,7 @@ public class SkillMarketService {
         // 2) 安全结论: 非 benign 一律告警。这是上游的第三方扫描结果, 只作参考
         if (d.getSecurityStatus() != null && !"benign".equalsIgnoreCase(d.getSecurityStatus())) {
             warnings.add("来源站安全扫描结论为「" + nz(d.getSecurityStatusText(), d.getSecurityStatus())
-                    + "」, 建议确认后再补全并启用");
+                    + "」, 建议确认后再启用");
         } else if (d.getSecurityStatus() == null) {
             warnings.add("来源站暂无安全扫描结论(可能仍在排队), 请自行确认技能内容");
         }
@@ -365,18 +366,21 @@ public class SkillMarketService {
             warnings.add("该技能声明需要 API Key: 启用前请确认对应凭据已配置");
         }
 
-        // 3) 构造技能包(正文为骨架)
+        SkillMarketDtos.InstallResult whole = wholePackageImporter.tryInstall(
+                d, Boolean.TRUE.equals(req.getOverwrite()), name, userId, buildSourceRef(d), warnings);
+        if (whole != null) return whole;
+        return installSkeleton(d, req, name, userId, warnings);
+    }
+
+    /** 降级路径：把上游元数据引入为骨架并自动停用（正文待补全） */
+    private SkillMarketDtos.InstallResult installSkeleton(SkillMarketDtos.MarketSkillDetail d,
+                                                         SkillMarketDtos.InstallRequest req, String name,
+                                                         String userId, List<String> warnings) {
         SkillDtos.SkillPackage pkg = new SkillDtos.SkillPackage();
         pkg.setName(name);
         pkg.setDisplayName(nz(d.getName(), name));
-        // 图标: 只带 URL, 不下载图片字节(与"技能表是纯文本"的边界一致)。
-        // 上游部分技能没有图标, 此时为空 —— 界面用首字母占位, 不产生告警
         pkg.setIconUrl(sanitizeExternalUrl(d.getIconUrl()));
-        // 来源页: "正文待补全"时用户要去这里取正文, 所以必须单独存下来 ——
-        // 只有写在占位正文里的话, 用户得先打开技能读到那行才发现有这个地址
         pkg.setSourceUrl(sanitizeExternalUrl(d.getSourceUrl()));
-        // 来源标识: 同来源页一起单独存成字段。占位正文里虽然也写了,
-        // 但用户补全正文时会整段替换掉 —— 血缘必须独立于正文才能留下来
         pkg.setSourceRef(buildSourceRef(d));
         pkg.setDescription(nz(d.getSummary(), "来自技能市场: " + name));
         pkg.setVersion(d.getVersion());
@@ -386,15 +390,10 @@ public class SkillMarketService {
         pkg.setInstructions(buildPlaceholder(d, name));
         pkg.setResources(Map.of());
         pkg.setRequiredTools(List.of());
-        // 刻意不设 hasExecutable: 上游没有这个字段, 我们**无从判断**某个技能是否真的需要执行能力。
-        // 早先这里是"一律置 true"(想提醒能力可能不完整), 但那让标记退化成"来自市场"的同义词 ——
-        // 满屏都有的标签等于没有标签, 反而削弱了它真正该起作用时的提示价值。
-        // "能力可能不完整"这件事, 已由告警表达得更准: 正文标为待补全 + 未导入任何可执行内容。
 
         SkillDtos.ImportRequest importReq = new SkillDtos.ImportRequest();
         importReq.setSkill(pkg);
         importReq.setOverwrite(req.getOverwrite());
-        // 4) enabled=false: 骨架正文不可用, 以停用状态入库(与导入同一事务, 见 SkillPackageService)
         SkillDtos.ImportResult imported = packageService.importPackage(importReq, userId, false);
         if (imported.getWarnings() != null) warnings.addAll(imported.getWarnings());
 
@@ -406,7 +405,7 @@ public class SkillMarketService {
         result.setInstructionsPending(true);
         result.setSourceUrl(sanitizeExternalUrl(d.getSourceUrl()));
         result.setWarnings(warnings);
-        log.info("技能市场引入: {} ({}) action={}, user={}, 告警 {} 条",
+        log.info("技能市场骨架引入: {} ({}) action={}, user={}, 告警 {} 条",
                 name, d.getCanonicalName(), imported.getAction(), userId, warnings.size());
         return result;
     }
@@ -481,11 +480,9 @@ public class SkillMarketService {
     private void markInstalled(SkillMarketDtos.MarketSkillView v, String userId) {
         if (userId == null || v.getSlug() == null) return;
         String localName = sanitizeName(v.getSlug());
-        SkillDefinitionEntity e = skillRepository.findByUserIdAndName(userId, localName).orElse(null);
-        if (e != null) {
-            v.setInstalled(true);
-            v.setInstalledSkillId(e.getId());
-        }
+        // V4.1: 归属由目录层级决定, 已安装判定改走扫描结果(userId 仅接口兼容)
+        skillService.list(false).items().stream().filter(i -> i.name().equals(localName)).findFirst()
+                .ifPresent(i -> { v.setInstalled(true); v.setInstalledSkillId(i.name()); });
     }
 
     private static List<String> subCategoryNames(JsonNode arr) {
@@ -560,7 +557,7 @@ public class SkillMarketService {
      * 会进前端 href/src 绑定触发点击型 XSS, 且上游被攻陷时条目字段全是攻击者可控。
      * 前端另有 safeHttpUrl 兜底, 这里是服务端第一道。
      */
-    private static String sanitizeExternalUrl(String url) {
+    static String sanitizeExternalUrl(String url) {
         if (url == null) return null;
         String u = url.trim();
         String lower = u.toLowerCase(java.util.Locale.ROOT);

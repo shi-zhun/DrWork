@@ -6,11 +6,19 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.buffer.DataBufferLimitException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
+import org.springframework.web.reactive.function.client.ExchangeStrategies;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
+import org.springframework.web.util.UriComponentsBuilder;
+import reactor.core.publisher.Mono;
 
+import java.net.Inet6Address;
+import java.net.InetAddress;
+import java.net.URI;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -29,9 +37,10 @@ import java.util.Map;
  *   <li>{@code GET /api/v1/search?q&limit} —— 搜索(无 total)</li>
  *   <li>{@code GET /api/v1/skills/{slug}?namespace=} —— 详情(含 securityReports)</li>
  *   <li>{@code GET /api/v1/skills/{slug}/versions?namespace=} —— 版本历史(每版带 securityReports)</li>
+ *   <li>{@code GET /api/v1/download?slug=&namespace=&version=} —— 整包 zip（302 到对象存储）</li>
  * </ul>
- * 均<b>无需鉴权</b>。反过来说, 这是上游<b>未公开承诺</b>的接口 —— 故所有失败路径都被
- * 收敛成可读的 502/504, 绝不把上游异常原样抛给前端。
+ * 发现层无需鉴权；整包下载可选 {@code X-API-Key}。反过来说, 这是上游<b>未公开承诺</b>的接口 ——
+ * 故所有失败路径都被收敛成可读的 502/504, 绝不把上游异常原样抛给前端。
  * <p>
  * <b>为什么 WebClient 是惰性构建的</b>: {@link WebClientFactory#build} 内部会创建连接池
  * (含后台淘汰任务)。市场默认关闭, 若在 {@code @PostConstruct} 里无条件构建, 等于
@@ -47,6 +56,9 @@ public class SkillHubClient {
 
     /** 惰性构建: 未启用/未使用时为 null, 不留任何连接池 */
     private volatile WebClient client;
+
+    /** 整包下载专用客户端（独立 baseUrl / 超时 / 响应缓冲上限） */
+    private volatile WebClient downloadClient;
 
     // ===== 端点 =====
 
@@ -112,6 +124,209 @@ public class SkillHubClient {
         Map<String, String> q = new LinkedHashMap<>();
         q.put("namespace", namespace);
         return get("/api/v1/skills/" + slug + "/versions", q);
+    }
+
+    /**
+     * 下载技能整包 zip。
+     * <p>
+     * 上游 {@code /api/v1/download} 会 302 到对象存储的 zip，故手动跟随重定向并限制次数；
+     * 响应大小受 {@code agent.skill.hub.max-download-bytes} 约束。失败统一抛
+     * {@link BusinessException}，由 {@link SkillMarketService} 决定是否降级为元数据骨架。
+     */
+    public byte[] downloadZip(String slug, String namespace, String version) {
+        if (!props.isDownloadEnabled()) {
+            throw new BusinessException(503, "技能市场整包下载未启用", "SKILL_HUB_DOWNLOAD_DISABLED");
+        }
+        URI initial = downloadUri(slug, namespace, version);
+        try {
+            byte[] bytes = downloadFollowingRedirects(initial);
+            if (bytes == null || bytes.length == 0) {
+                throw new BusinessException(502, "技能市场返回空技能包", "SKILL_HUB_DOWNLOAD_EMPTY");
+            }
+            if (bytes.length > props.getMaxDownloadBytes()) {
+                throw new BusinessException(400, "技能包过大（上限 " + props.getMaxDownloadBytes() + " 字节）",
+                        "SKILL_HUB_DOWNLOAD_TOO_LARGE");
+            }
+            return bytes;
+        } catch (BusinessException e) {
+            throw e;
+        } catch (DataBufferLimitException e) {
+            log.warn("技能包下载超过缓冲上限: limit={}, slug={}", props.getMaxDownloadBytes(), slug);
+            throw new BusinessException(400, "技能包过大（上限 " + props.getMaxDownloadBytes() + " 字节）",
+                    "SKILL_HUB_DOWNLOAD_TOO_LARGE");
+        } catch (WebClientResponseException e) {
+            log.warn("技能包下载失败: slug={}, status={}", slug, e.getStatusCode().value());
+            throw new BusinessException(502, "技能包下载失败 (HTTP " + e.getStatusCode().value() + ")",
+                    "SKILL_HUB_DOWNLOAD");
+        } catch (WebClientRequestException e) {
+            log.warn("技能包下载不可达: slug={}, cause={}", slug, e.getMostSpecificCause().getClass().getSimpleName());
+            throw new BusinessException(504, "技能包下载暂不可用(网络不可达或超时)", "SKILL_HUB_DOWNLOAD_UNREACHABLE");
+        } catch (IllegalStateException e) {
+            log.warn("技能包下载超时: slug={}, timeout={}s", slug, props.getDownloadTimeoutSeconds());
+            throw new BusinessException(504, "技能包下载超时（超过 " + props.getDownloadTimeoutSeconds() + "s）",
+                    "SKILL_HUB_DOWNLOAD_TIMEOUT");
+        } catch (Exception e) {
+            log.warn("技能包下载异常: slug={}, error={}", slug, e.getMessage());
+            throw new BusinessException(502, "技能包下载失败: " + e.getMessage(), "SKILL_HUB_DOWNLOAD");
+        }
+    }
+
+    /** 构造下载 URI（包内可见静态方法便于单测钉住上游参数契约） */
+    static URI downloadUri(String baseUrl, String slug, String namespace, String version) {
+        UriComponentsBuilder b = UriComponentsBuilder.fromUriString(stripTrailingSlash(baseUrl))
+                .path("/api/v1/download")
+                .queryParam("slug", slug);
+        if (namespace != null && !namespace.isBlank()) b.queryParam("namespace", namespace);
+        if (version != null && !version.isBlank()) b.queryParam("version", version);
+        return b.build().encode().toUri();
+    }
+
+    private URI downloadUri(String slug, String namespace, String version) {
+        return downloadUri(props.getDownloadBaseUrl(), slug, namespace, version);
+    }
+
+    private byte[] downloadFollowingRedirects(URI initial) {
+        URI baseUri = downloadBaseUri();
+        URI current = initial;
+        int max = Math.max(0, props.getMaxRedirects());
+        for (int i = 0; i <= max; i++) {
+            DownloadAttempt attempt = downloadOnce(current);
+            if (attempt.bytes() != null) return attempt.bytes();
+            if (attempt.redirect() == null || attempt.redirect().isBlank()) {
+                throw new BusinessException(502, "技能市场下载响应缺少重定向地址", "SKILL_HUB_DOWNLOAD");
+            }
+            URI next;
+            try {
+                next = current.resolve(attempt.redirect());
+            } catch (IllegalArgumentException e) {
+                throw new BusinessException(502, "技能市场下载重定向地址非法", "SKILL_HUB_DOWNLOAD_REDIRECT");
+            }
+            checkRedirectTarget(next, baseUri);
+            current = next;
+        }
+        throw new BusinessException(502, "技能市场下载重定向次数过多", "SKILL_HUB_DOWNLOAD_REDIRECT");
+    }
+
+    private DownloadAttempt downloadOnce(URI uri) {
+        Duration timeout = Duration.ofSeconds(props.getDownloadTimeoutSeconds());
+        boolean withKey = shouldAttachApiKey(uri, downloadBaseUri(), props.getDownloadApiKey());
+        return downloadClient().get()
+                .uri(uri)
+                .headers(h -> {
+                    if (withKey) h.set("X-API-Key", props.getDownloadApiKey().trim());
+                })
+                .exchangeToMono(resp -> {
+                    if (resp.statusCode().is3xxRedirection()) {
+                        String location = resp.headers().asHttpHeaders().getFirst(HttpHeaders.LOCATION);
+                        return resp.releaseBody().thenReturn(new DownloadAttempt(null, location));
+                    }
+                    if (resp.statusCode().is2xxSuccessful()) {
+                        return resp.bodyToMono(byte[].class)
+                                .defaultIfEmpty(new byte[0])
+                                .map(bytes -> new DownloadAttempt(bytes, null));
+                    }
+                    return resp.createException().flatMap(e -> Mono.<DownloadAttempt>error(e));
+                })
+                .block(timeout.plusSeconds(2));
+    }
+
+    private URI downloadBaseUri() {
+        URI base = URI.create(stripTrailingSlash(props.getDownloadBaseUrl()));
+        String scheme = base.getScheme();
+        if (base.getHost() == null || scheme == null
+                || (!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme))) {
+            throw new BusinessException(502, "技能市场下载服务地址未正确配置", "SKILL_HUB_DOWNLOAD");
+        }
+        return base;
+    }
+
+    /**
+     * 校验手动跟随的 302 目标：跨源强制 https，且不允许解析到回环/链路本地/内网地址。
+     * 同源目标允许 http（如本地/内网自部署镜像的 downloadBaseUrl 本身就是 http）。
+     */
+    static void checkRedirectTarget(URI next, URI baseUri) {
+        String scheme = next == null ? null : next.getScheme();
+        String host = next == null ? null : next.getHost();
+        if (host == null || host.isBlank() || scheme == null) {
+            throw new BusinessException(502, "技能市场下载重定向地址非法（缺少主机或协议）",
+                    "SKILL_HUB_DOWNLOAD_REDIRECT");
+        }
+        boolean sameOrigin = sameOrigin(next, baseUri);
+        boolean https = "https".equalsIgnoreCase(scheme);
+        if (!https && !("http".equalsIgnoreCase(scheme) && sameOrigin)) {
+            throw new BusinessException(502, "技能市场下载仅允许 HTTPS 跳转（同源 HTTP 除外）",
+                    "SKILL_HUB_DOWNLOAD_REDIRECT");
+        }
+        if (!sameOrigin) checkPublicHost(host);
+    }
+
+    /**
+     * 只有与 downloadBaseUrl 完全同源（scheme + host + 规范化端口一致）才附带 X-API-Key，
+     * 避免 302 到对象存储/CDN 时把 API Key 泄露给第三方。
+     */
+    static boolean shouldAttachApiKey(URI uri, URI baseUri, String apiKey) {
+        return apiKey != null && !apiKey.isBlank() && sameOrigin(uri, baseUri);
+    }
+
+    static boolean sameOrigin(URI a, URI b) {
+        return a != null && b != null
+                && a.getHost() != null && a.getHost().equalsIgnoreCase(b.getHost())
+                && a.getScheme() != null && a.getScheme().equalsIgnoreCase(b.getScheme())
+                && effectivePort(a) == effectivePort(b);
+    }
+
+    private static int effectivePort(URI uri) {
+        if (uri.getPort() >= 0) return uri.getPort();
+        if ("https".equalsIgnoreCase(uri.getScheme())) return 443;
+        if ("http".equalsIgnoreCase(uri.getScheme())) return 80;
+        return -1;
+    }
+
+    private static void checkPublicHost(String host) {
+        InetAddress addr;
+        try {
+            addr = InetAddress.getByName(host);
+        } catch (Exception e) {
+            throw new BusinessException(502, "技能市场下载重定向目标域名无法解析: " + host,
+                    "SKILL_HUB_DOWNLOAD_REDIRECT");
+        }
+        boolean ipv6Ula = addr instanceof Inet6Address && (addr.getAddress()[0] & 0xfe) == 0xfc;
+        if (addr.isLoopbackAddress() || addr.isLinkLocalAddress() || addr.isSiteLocalAddress()
+                || addr.isAnyLocalAddress() || ipv6Ula) {
+            throw new BusinessException(502, "技能市场下载拒绝跳转到内网/本地地址: " + host,
+                    "SKILL_HUB_DOWNLOAD_REDIRECT");
+        }
+    }
+
+    private WebClient downloadClient() {
+        WebClient c = downloadClient;
+        if (c == null) {
+            synchronized (this) {
+                c = downloadClient;
+                if (c == null) {
+                    int maxBytes = (int) Math.min(Integer.MAX_VALUE - 1024,
+                            Math.max(1024, props.getMaxDownloadBytes()));
+                    ExchangeStrategies strategies = ExchangeStrategies.builder()
+                            .codecs(cfg -> cfg.defaultCodecs().maxInMemorySize(maxBytes))
+                            .build();
+                    c = WebClientFactory.build(stripTrailingSlash(props.getDownloadBaseUrl()),
+                            Duration.ofSeconds(props.getDownloadTimeoutSeconds()),
+                            Map.of("User-Agent", props.getUserAgent(),
+                                    "Accept", "application/octet-stream, application/zip, */*"),
+                            strategies);
+                    downloadClient = c;
+                    log.info("技能市场下载客户端已就绪: downloadBaseUrl={}", props.getDownloadBaseUrl());
+                }
+            }
+        }
+        return c;
+    }
+
+    // 注：这里不开启 WebClientFactory 的全局 dnsGuard —— 它会拦截用户自配的内网/localhost
+    // downloadBaseUrl 同源请求。跨源跳转目标已在 checkRedirectTarget 中逐跳校验，
+    // downloadZip 由上层在阻塞线程（非事件循环）调用，InetAddress 解析不阻塞事件循环。
+
+    private record DownloadAttempt(byte[] bytes, String redirect) {
     }
 
     // ===== 内部 =====

@@ -6,6 +6,13 @@
  */
 export const MAX_SUGGESTIONS = 3
 
+/** 工具执行/生图失败发完 error 块后后端仍继续循环并给出正常回答；其余错误码（模型、鉴权、限流、空回答等）本轮不可承接追问 */
+const RECOVERABLE_CHAT_ERRORS = new Set(['TOOL_ERROR', 'IMAGE_GEN_ERROR'])
+
+export function isFatalChatError(chunk) {
+  return !RECOVERABLE_CHAT_ERRORS.has(chunk?.code)
+}
+
 /**
  * @param {unknown} list 后端返回的建议数组
  * @param {number} [max] 最多保留几条

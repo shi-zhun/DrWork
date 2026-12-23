@@ -262,6 +262,46 @@ class ExecApprovalRequestServiceTest {
         assertEquals(ExecApprovalMode.RESUME, ExecApprovalMode.parse("RESUME"));
     }
 
+    @Test
+    @DisplayName("resume 形态: skill_run 不由 B 形态落库挂起，走 inline 凭证确认")
+    void resumeDoesNotHaltSkillRunIntoTable() {
+        approvalProperties.setApprovalMode("resume");
+        enteringToolScope();
+        ChatChunk skillCall = new ChatChunk();
+        skillCall.setType("tool_call");
+        skillCall.setId("call_skill");
+        skillCall.setTool("skill_run");
+        skillCall.setArgs("{\"name\":\"demo\",\"script\":\"scripts/run.py\"}");
+
+        ExecApprovalRequestService.Halt halt = service.haltIfNeeded(List.of(skillCall));
+
+        assertFalse(halt.halted());
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("hasPersistedHalt: 只把已落库挂起视为 halting，inline token 待确认不误判假挂起")
+    void hasPersistedHaltDistinguishesInlineToken() {
+        approvalProperties.setApprovalMode("resume");
+        enteringToolScope();
+        when(repository.findFirstBySessionIdAndToolCallIdAndStatus(anyString(), anyString(), anyString()))
+                .thenReturn(Optional.empty());
+        when(repository.save(any())).thenAnswer(inv -> {
+            ExecApprovalRequestEntity e = inv.getArgument(0);
+            e.setId(21L);
+            return e;
+        });
+        ExecApprovalRequestService.Halt halt = service.haltIfNeeded(List.of(execCall("call_1", "npm run build")));
+        assertTrue(service.hasPersistedHalt(Map.of("call_1", halt.modelResult())));
+
+        String skillCommand = "'python3' '.drworkl/skill-run/demo/abc/scripts/run.py'";
+        String token = ExecApprovalGate.issueToken(skillCommand, ROOT);
+        String inlineResult = ExecApprovalGate.neededResult(skillCommand, token, ROOT, 60);
+        assertTrue(ExecApprovalGate.parsePending(inlineResult) != null, "inline 待确认标记本身仍可解析");
+        assertFalse(service.hasPersistedHalt(Map.of("call_skill", inlineResult)));
+        assertFalse(service.hasPersistedHalt(Map.of("call_2", "普通工具输出")));
+    }
+
     private static ExecApprovalRequestEntity pendingRow(Long id, String command, String hash) {
         ExecApprovalRequestEntity e = new ExecApprovalRequestEntity();
         e.setId(id);

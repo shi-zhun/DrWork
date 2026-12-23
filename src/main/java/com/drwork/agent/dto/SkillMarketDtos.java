@@ -168,8 +168,9 @@ public final class SkillMarketDtos {
     /**
      * 引入结果。
      * <p>
-     * 注意 {@code enabled} 恒为 <b>false</b> —— 市场公开接口不发放技能正文, 故引入的是
-     * "元数据骨架"。停用是刻意的: 没有正文的技能不该进入模型可见的技能目录。
+     * 整包下载成功时 {@code instructionsPending=false}，按 SKILL.md 启用状态（安全结论
+     * 非 benign/未知时自动停用）；下载不可用降级为骨架时 {@code instructionsPending=true}
+     * 且 {@code enabled=false}。
      */
     @Schema(description = "市场技能引入结果")
     @Data
@@ -178,9 +179,9 @@ public final class SkillMarketDtos {
         private String name;
         @Schema(description = "动作: created | overwritten")
         private String action;
-        @Schema(description = "入库后是否启用; 市场引入恒为 false(正文待补全)")
+        @Schema(description = "入库后是否启用（整包成功且安全结论 benign 时为 true；骨架/非 benign 为 false）")
         private boolean enabled;
-        @Schema(description = "正文是否待补全")
+        @Schema(description = "正文是否待补全（true = 仅引入了元数据骨架）")
         private boolean instructionsPending;
         @Schema(description = "上游来源页(去这里取正文)")
         private String sourceUrl;

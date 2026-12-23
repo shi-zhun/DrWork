@@ -486,8 +486,8 @@ public class ChatController {
      * 挂在对话接口下而不是系统设置接口下: 它只影响对话侧的展示与告警, 与部署级配置无关。
      */
     @Operation(summary = "获取总上下文设置 (V3.4)",
-            description = "上下文长度默认取模型声明(max-input-tokens, source=MODEL); 用户设过则以用户为准"
-                    + "(source=USER, 可覆盖模型值, 选首项「跟随模型」撤回); 模型没声明且用户没设时为部署默认(DEPLOYMENT)。")
+            description = "上下文长度优先取模型声明(max-input-tokens, source=MODEL); 模型未声明时存量用户设置"
+                    + "兜底(source=USER), 否则部署默认(DEPLOYMENT)。模型下拉的「上下文大小」覆盖值随对话/占用请求传入。")
     @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = ContextLimitDtos.ContextLimitView.class)))
     @GetMapping("/context-limit")
     public Mono<Result<ContextLimitDtos.ContextLimitView>> getContextLimit(
@@ -498,9 +498,9 @@ public class ChatController {
                         .subscribeOn(Schedulers.boundedElastic()));
     }
 
-    @Operation(summary = "设置总上下文 (V3.4)",
-            description = "limit=null 表示恢复默认(清除个人设置, 重新跟随部署配置)。"
-                    + "取值越界返回 400; 无登录用户时忽略写入并在返回体里标记 editable=false。")
+    @Operation(summary = "设置总上下文 (V3.4, 兼容旧版接口)",
+            description = "limit=null 表示恢复默认(清除个人设置)。已从界面移除入口, 仅保留接口兼容; "
+                    + "模型声明的 max-input-tokens 优先于此值, 取值越界返回 400。")
     @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = ContextLimitDtos.ContextLimitView.class)))
     @ApiResponse(responseCode = "400", description = "取值超出允许范围")
     @PutMapping("/context-limit")
@@ -531,7 +531,7 @@ public class ChatController {
         view.setDefaultValue(contextLimitPreference.deploymentDefault());
         view.setMin(ContextLimitPreference.MIN_LIMIT);
         view.setMax(ContextLimitPreference.MAX_LIMIT);
-        // 只要登录了就允许改: 模型窗口只是默认值, 用户设过就以他为准(选「跟随模型」可撤掉)
+        // 仅对模型未声明窗口的存量场景生效; 模型声明的窗口优先于这个旧用户级设置
         // 认证关闭时没有用户行可写 —— 让界面直接禁用输入框, 而不是让用户改完发现没保存
         view.setEditable(userId != null);
         // 档位清单由后端给: 部署默认值会变, 首项标签还要看模型窗口, 前端拼不出来

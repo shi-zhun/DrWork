@@ -125,7 +125,7 @@ agent:
       - name: "deepseek-chat-flash-1214"
         enabled: true
         provider: "deepseek"
-        api-key: ${DEEPSEEK_API_KEY:demo-key}
+        api-key: ${AMD_API_KEY:demo-key}
 #        base-url: "https://api.deepseek.com"
         base-url: "https://developer.amd.com.cn/radeon/api/v1"
         model: "DeepSeek-V4.1-Flash"
@@ -227,7 +227,7 @@ agent:
       # 这里按窗口 1M 填: 分母是"厂商宣称的上下文规模", 与其它家同口径;
       # 按 960K 填会让面板显示成 983.0K, 与旁边的「1M」并列时反而像另一个概念。
       - name: "hunyuan-chat"
-        enabled: true
+        enabled: false
         provider: "hunyuan"
         api-key: ${HUNYUAN_API_KEY:demo-key}
 #        base-url: "https://tokenhub.tencentmaas.com/v1"
@@ -244,12 +244,12 @@ agent:
       # 注意型号是 hy4-flash —— CodeBuddy 清单里的 hy3-x 在 TokenHub 官方模型列表里**不存在**
       # (现役只有 hy3 / hy4 / hy4-flash / hy4-preview), 照抄会 404, 故改用官方轻量款。
       # 官方标注支持图片理解, 与 hy4 同; 上一代 hy3 是 256K 窗口(192K 输入), 需要更小更便宜时再换。
-      - name: "hunyuan-lite-chat"
+      - name: "Hy4-flash"
         enabled: true
         provider: "hunyuan"
-        api-key: ${HUNYUAN_API_KEY:demo-key}
-        base-url: "https://tokenhub.tencentmaas.com/v1"
-        model: "hy4-flash"
+        api-key: ${AMD_API_KEY:demo-key}
+        base-url: "https://developer.amd.com.cn/radeon/api/v1"
+        model: "Hy4-flash"
         temperature: 0.7
         max-input-tokens: 1M
         thinking-efforts: [none]

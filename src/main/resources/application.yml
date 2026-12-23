@@ -857,6 +857,50 @@ agent:
   #    即随仓部署就会访问外部 SkillHub。是否允许出网应由部署方显式决定: 改回 false 即可,
   #    关闭时市场接口返回明确提示, 且不发起任何外部请求(WebClient 也是惰性构建的)。
   skill:
+    # ── V4.1 技能重构：SKILL.md 目录包 + 三级发现 ───────────────────────────
+    # 运行时真相是磁盘上的 SKILL.md 文件，不是 DB 表。改文件即生效（TTL 内），
+    # 这是"技能是用户直接编辑的领域知识包"这条定位的要求；DB 形态要每次走接口，
+    # 且文件与表两处真相必然漂移。旧 skill_definitions 表已在 v4.0_schema.sql 末段（07_ 脚本）删除。
+    # 三级优先级：用户级 > 工作区级 > 内置级；同名时高优先级覆盖低优先级。
+    # 内置级随发行包发布、运行时只读（写操作一律 400），不占用户可写目录。
+    builtin-dir: ${AGENT_SKILL_BUILTIN_DIR:skills-builtin}
+    # 工作区级目录相对 workspace root，经 WorkspacePathResolver 做白名单（含软链接逃逸校验）。
+    workspace-rel-dir: ${AGENT_SKILL_WORKSPACE_DIR:.drworkl/skills}
+    # 用户级目录相对当前 OS 用户 home；跨工作区共享，同名覆盖工作区与内置技能。
+    user-rel-dir: ${AGENT_SKILL_USER_DIR:.drworkl/skills}
+    # 发现结果缓存 5s：是"编辑后几秒内生效"与"高频对话不反复读盘"的折中。
+    # 写入后立即 invalidate 不等 TTL；不用 WatchService（Windows 监视行为与 Unix 不一致）。
+    # 全局一个值，不按级别分别配置（用户拍板）。
+    cache-ttl-seconds: ${AGENT_SKILL_CACHE_TTL:5}
+    # 以下上限沿用 V3.1 实测口径：技能是外部来的文本/脚本，会直接进入模型上下文，
+    # 不设上限一个技能就能吃掉整个预算。超限显式拒绝，不静默截断。
+    max-skills-per-user: ${AGENT_SKILL_MAX_COUNT:100}
+    max-instructions-chars: ${AGENT_SKILL_MAX_INSTRUCTIONS:100000}
+    max-resource-count: ${AGENT_SKILL_MAX_RESOURCES:50}
+    max-resource-chars: ${AGENT_SKILL_MAX_RESOURCE_CHARS:65536}
+    max-resources-total-chars: ${AGENT_SKILL_MAX_RESOURCES_TOTAL:524288}
+    max-load-chars: ${AGENT_SKILL_MAX_LOAD_CHARS:20000}
+    # 技能脚本（scripts/ 目录）允许任意后缀进入包内；执行时按后缀查解释器，未配置的后缀明确拒绝。
+    # 默认覆盖 WorkBuddy 市场常见脚本（Python / Node / Shell）；要加新语言在这里加映射，不要改代码。
+    script-interpreters:
+      py: ["python3", "-B"]
+      js: ["node"]
+      mjs: ["node"]
+      cjs: ["node"]
+      sh: ["sh"]
+      bash: ["bash"]
+    # 技能脚本隔离容器镜像（必须同时带 python3 / node / sh；由 sandbox/tools/Dockerfile 构建）。
+    # 未绑定空间时脚本上传到该镜像的一次性容器执行；绑定空间时复用工作区容器后端镜像并挂载空间根。
+    # 容器不可用时 skill_run 直接失败，绝不退回宿主进程 —— OS 隔离是硬约束。
+    script-image: ${AGENT_SKILL_SCRIPT_IMAGE:dcdr-agent-sandbox-tools:1}
+    # 单次脚本执行超时（秒），同时作为容器存活时间兜底
+    script-timeout-seconds: ${AGENT_SKILL_SCRIPT_TIMEOUT:60}
+    max-script-chars: ${AGENT_SKILL_MAX_SCRIPT_CHARS:65536}
+    # 整包导入/导出（zip）：条目数与解压体积上限，防止解压炸弹与异常包打爆内存/磁盘。
+    max-package-entries: ${AGENT_SKILL_MAX_PACKAGE_ENTRIES:500}
+    max-package-file-bytes: ${AGENT_SKILL_MAX_PACKAGE_FILE_BYTES:5242880}
+    max-package-total-bytes: ${AGENT_SKILL_MAX_PACKAGE_TOTAL_BYTES:20971520}
+    # 内部元数据骨架的交换版本（技能市场引入仍用它）；旧 dcdr-skill/v1 仍直接拒绝。
     hub:
       enabled: true
       base-url: ${SKILL_HUB_BASE_URL:https://lightmake.site}
@@ -868,6 +912,20 @@ agent:
       # 实测上游 pageSize=100 可用、200 直接 400(且响应体为空), 故保守取 50;
       # 调高前请先实测, 上游对非法参数只回 400、不给任何原因。
       max-page-size: 50
+      # ── 整包下载（V4.1 市场引入优先整包，失败降级元数据骨架）──────────────────
+      # 发现层只给元数据；整包下载走 api.skillhub.cn/api/v1/download（302 到对象存储 zip）。
+      # 默认开启；下载失败/未启用/包无法解析时市场引入会降级为骨架并写 warnings，不假装整包安装。
+      download-enabled: ${AGENT_SKILL_HUB_DOWNLOAD_ENABLED:true}
+      # 与发现层 base-url 分开：实测发现层在 lightmake.site，下载端点在 api.skillhub.cn
+      download-base-url: ${SKILL_HUB_DOWNLOAD_BASE_URL:https://api.skillhub.cn}
+      # 可选 X-API-Key；需要鉴权的技能从这里注入，空 = 不带。禁止把真实 key 写进仓库/日志
+      download-api-key: ${SKILL_HUB_API_KEY:}
+      # 整包下载超时(秒)：zip 可能上百 KB，比发现层 10s 略长
+      download-timeout-seconds: ${SKILL_HUB_DOWNLOAD_TIMEOUT:30}
+      # 单次下载字节上限：与技能整包导入上限同量级，防异常大包打爆内存
+      max-download-bytes: ${SKILL_HUB_MAX_DOWNLOAD_BYTES:20971520}
+      # 302 到对象存储的最大跳转次数
+      max-redirects: 5
 
   # 模型配置: 这里只放"用哪个默认模型"和密钥; 内置模型清单在 agent-models.yml
   models:

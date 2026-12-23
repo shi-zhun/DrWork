@@ -419,3 +419,11 @@ UPDATE generations SET model = 'sambert-zhide-v1' WHERE model = 'qwen-audio';
 ALTER TABLE generations ADD COLUMN IF NOT EXISTS end_image_url VARCHAR(1024);
 COMMENT ON COLUMN generations.end_image_url IS '视频尾帧参考图路径(首尾帧模式), 项目包导出/导入时随记录迁移';
 
+
+-- =============================================================================
+-- V4.1 技能重构: 技能改为 SKILL.md 目录包(文件为运行时真相), 旧 DB 表不再使用。
+-- 用户已明确旧数据不需要迁移、可以删除。DROP 幂等, 可重复执行。
+-- 注意: 本段不会由 ddl-auto=update 自动执行(它只补表/列、不删表), 升级已有库需手工执行本脚本;
+--       全新部署时本段随 07_ 脚本自动执行, 删掉空表无副作用。
+-- =============================================================================
+DROP TABLE IF EXISTS skill_definitions;

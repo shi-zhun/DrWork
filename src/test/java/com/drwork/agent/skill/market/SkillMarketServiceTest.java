@@ -3,17 +3,22 @@ package com.drwork.agent.skill.market;
 import com.drwork.agent.common.exception.BusinessException;
 import com.drwork.agent.dto.SkillDtos;
 import com.drwork.agent.dto.SkillMarketDtos;
-import com.drwork.agent.repository.SkillRepository;
 import com.drwork.agent.skill.SkillPackageService;
+import com.drwork.agent.skill.SkillProperties;
+import com.drwork.agent.skill.SkillService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.Optional;
 import java.util.regex.Pattern;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -23,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -31,36 +37,27 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * 技能市场服务单元测试 (V3.1)。
- *
- * <p>为什么这三件事必须有测试 —— 它们都是"平时看不出来、出问题时已经在线上"的分支:
- * <ol>
- *   <li><b>标识归一化</b>: 上游 slug 千奇百怪(下划线/大写/中文/超长/过短), 归一化后的结果
- *       必须满足本项目 {@code SkillService.NAME_PATTERN}; 一旦不满足, 用户看到的是
- *       "这个技能装不上", 而不是一个可诊断的错误。</li>
- *   <li><b>字段容错映射</b>: 上游同一个含义在不同接口里字段名会变
- *       (列表 {@code iconUrl} / 搜索 {@code icon_url}), 且是<b>无契约的私有接口</b>,
- *       映射层是唯一防线。</li>
- *   <li><b>安全结论取值</b>: 多平台结论必须取"最需要提醒"的那个, 否则 benign 会盖掉 queued,
- *       把一个"还没扫完"的技能显示成"安全"。</li>
- * </ol>
- *
- * <p>用 Mockito 伪上游客户端与仓库: 这三条逻辑都不依赖网络与数据库, 为它起 Spring 上下文
- * 会让测试从秒级退化到十几秒(与 {@code SkillServiceValidationTest} 同一取舍)。
+ * 技能市场服务单元测试：发现层字段/排序/安全结论回归 + 整包优先与骨架降级引入路径。
  */
 class SkillMarketServiceTest {
 
-    /** 与 {@code SkillService.NAME_PATTERN} 完全一致 —— 归一化的唯一验收标准 */
+    /** 与 {@code SkillService} 的 NAME_PATTERN 完全一致 —— 归一化的唯一验收标准 */
     private static final Pattern NAME_PATTERN = Pattern.compile("^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$");
-
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
-    private static JsonNode json(String s) {
-        try {
-            return MAPPER.readTree(s);
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
+    private SkillHubProperties props;
+    private SkillHubClient client;
+    private SkillService skillService;
+    private SkillPackageService packageService;
+    private SkillMarketService service;
+
+    @BeforeEach
+    void setUp() {
+        props = enabledProps();
+        client = mock(SkillHubClient.class);
+        skillService = emptyLocalSkillService();
+        packageService = mock(SkillPackageService.class);
+        service = newService(props, client, skillService, packageService);
     }
 
     private static SkillHubProperties enabledProps() {
@@ -70,14 +67,31 @@ class SkillMarketServiceTest {
         return p;
     }
 
-    /** 构造一个"上游可用、本地无同名技能"的服务实例 */
-    private static SkillMarketService service(SkillHubClient client) {
-        SkillRepository repo = mock(SkillRepository.class);
-        when(repo.findByUserIdAndName(any(), any())).thenReturn(Optional.empty());
-        return new SkillMarketService(enabledProps(), client, repo, null);
+    private static SkillService emptyLocalSkillService() {
+        SkillService s = mock(SkillService.class);
+        when(s.list(false)).thenReturn(new SkillDtos.SkillList(List.of(), List.of()));
+        return s;
     }
 
-    /** 上游返回空列表的桩(用于只关心"请求参数是什么"的用例) */
+    private static SkillMarketService newService(SkillHubProperties props, SkillHubClient client,
+                                                 SkillService skillService, SkillPackageService pkgSvc) {
+        return new SkillMarketService(props, client, skillService, pkgSvc,
+                new SkillMarketWholePackageImporter(props, client, skillService, new SkillProperties()));
+    }
+
+    private static SkillMarketService service(SkillHubClient client) {
+        SkillHubProperties p = enabledProps();
+        return newService(p, client, emptyLocalSkillService(), mock(SkillPackageService.class));
+    }
+
+    private static JsonNode json(String s) {
+        try {
+            return MAPPER.readTree(s);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private static SkillHubClient emptyListStub() {
         SkillHubClient client = mock(SkillHubClient.class);
         when(client.list(anyInt(), anyInt(), any(), any(), any(), any()))
@@ -85,28 +99,14 @@ class SkillMarketServiceTest {
         return client;
     }
 
-    // ===== 1. 标识归一化 =====
+    // ===== 1. 标识归一化（恢复 HEAD 测试） =====
 
     @Test
     @DisplayName("标识归一化: 任意上游标识都能产出合法标识")
     void sanitizeNameAlwaysProducesValidName() {
         List<String> raw = List.of(
-                "browser-use",      // 已合法, 应原样保留
-                "A.Stock_Market",   // 大写 + 点 + 下划线
-                "browser_use",
-                "ab",               // 过短
-                "a",
-                "",                 // 空
-                "---",              // 全是分隔符
-                "Excel",
-                "技能",              // 纯中文 → 无可用字符
-                "-foo-",            // 首尾分隔符
-                "café",             // 非 ASCII
-                "a--b",             // 连续分隔符
-                "  Trim Me  ",
-                "9-lives",
-                "x".repeat(80)      // 过长
-        );
+                "browser-use", "A.Stock_Market", "browser_use", "ab", "a", "", "---",
+                "Excel", "技能", "-foo-", "café", "a--b", "  Trim Me  ", "9-lives", "x".repeat(80));
         for (String r : raw) {
             String name = SkillMarketService.sanitizeName(r);
             assertTrue(NAME_PATTERN.matcher(name).matches(),
@@ -121,9 +121,7 @@ class SkillMarketServiceTest {
         assertEquals("a-stock-market", SkillMarketService.sanitizeName("A.Stock_Market"));
         assertEquals("browser-use", SkillMarketService.sanitizeName("browser_use"));
         assertEquals("excel", SkillMarketService.sanitizeName("Excel"));
-        // 过短补后缀而不是截断, 保留原意
         assertEquals("ab-skill", SkillMarketService.sanitizeName("ab"));
-        // 无可用字符时给一个确定性的兜底名, 而不是空串
         assertEquals("mkt-skill", SkillMarketService.sanitizeName("技能"));
         assertEquals("mkt-skill", SkillMarketService.sanitizeName("---"));
         assertEquals("a-b", SkillMarketService.sanitizeName("a--b"));
@@ -138,15 +136,14 @@ class SkillMarketServiceTest {
         SkillHubClient client = mock(SkillHubClient.class);
         SkillHubProperties props = new SkillHubProperties();
         props.setEnabled(false);
-        SkillMarketService svc = new SkillMarketService(props, client, mock(SkillRepository.class), null);
+        SkillMarketService svc = new SkillMarketService(props, client, mock(SkillService.class), null, null);
 
         BusinessException e = assertThrows(BusinessException.class, svc::categories);
         assertEquals(503, e.getCode());
-        // 默认关闭是"零外部依赖"的承诺: 连客户端都不该被调用
         verifyNoInteractions(client);
     }
 
-    // ===== 3. 字段容错映射 =====
+    // ===== 3. 字段容错映射 / 排序 / 推荐（恢复 HEAD 测试） =====
 
     @Test
     @DisplayName("列表映射: 吸收上游字段名差异并保留未知字段为空")
@@ -163,24 +160,20 @@ class SkillMarketServiceTest {
                 ]}}
                 """));
 
-        // 必须显式给一个"上游排序"才会走普通列表分支 —— sort 为空/未知现在是「推荐」(候选池路径)
         SkillMarketDtos.MarketPage p = service(client).list(0, 12, null, null, "downloads", "u1");
 
         assertEquals(193600L, p.getTotal());
         assertEquals(1, p.getItems().size());
         SkillMarketDtos.MarketSkillView v = p.getItems().get(0);
         assertEquals("browser-use", v.getSlug());
-        // description_zh 优先于英文 description
         assertEquals("浏览器自动化", v.getSummary());
         assertEquals("ns", v.getNamespace());
         assertEquals("@ns/browser-use", v.getCanonicalName());
         assertEquals(List.of("任务自动化"), v.getSubCategories());
         assertEquals("https://clawhub.ai/x/browser-use", v.getSourceUrl());
         assertEquals(124895L, v.getDownloads());
-        // 上游用字符串 "false" 表达布尔, 不能因为"有值"就判真
         assertFalse(v.isRequiresApiKey());
         assertFalse(v.isInstalled());
-        // 列表接口不返回安全结论: 应为空而不是报错
         assertNull(v.getSecurityStatus());
     }
 
@@ -192,7 +185,6 @@ class SkillMarketServiceTest {
 
         assertEquals("downloads", svc.list(0, 12, null, null, "downloads", "u1").getSort());
         verify(client).list(anyInt(), anyInt(), any(), any(), eq("downloads"), eq("desc"));
-
         assertEquals("recent", svc.list(0, 12, null, null, "recent", "u1").getSort());
         verify(client).list(anyInt(), anyInt(), any(), any(), eq("updated_at"), eq("desc"));
     }
@@ -205,10 +197,8 @@ class SkillMarketServiceTest {
 
         assertEquals("recommended", p.getSort());
         assertTrue(p.isRecommended());
-        // 推荐的候选池固定走 downloads + updated_at 两路
         verify(client).list(anyInt(), anyInt(), any(), any(), eq("downloads"), eq("desc"));
         verify(client).list(anyInt(), anyInt(), any(), any(), eq("updated_at"), eq("desc"));
-        // 关键断言: 用户传的那个上游不认的字段, 一次都没出现在任何请求里
         verify(client, never()).list(anyInt(), anyInt(), any(), any(), eq("created_at"), any());
     }
 
@@ -220,7 +210,6 @@ class SkillMarketServiceTest {
         long yesterday = now - 24L * 3600 * 1000;
 
         SkillHubClient client = mock(SkillHubClient.class);
-        // 候选池第一路(按下载量): 老而量大的 old-huge 排在第一
         when(client.list(anyInt(), anyInt(), any(), any(), eq("downloads"), any())).thenReturn(json("""
                 {"data":{"total":2,"skills":[
                   {"slug":"old-huge","downloads":1000000,"stars":0,"installs":0,"updated_at":%d,
@@ -229,7 +218,6 @@ class SkillMarketServiceTest {
                    "namespace":{"canonicalName":"@b/new-hot"}}
                 ]}}
                 """.formatted(fiveYearsAgo, yesterday)));
-        // 第二路(按最近更新)给空: 让池子就是上面两条, 断言才确定
         when(client.list(anyInt(), anyInt(), any(), any(), eq("updated_at"), any()))
                 .thenReturn(json("{\"data\":{\"total\":0,\"skills\":[]}}"));
         SkillMarketService svc = service(client);
@@ -239,11 +227,9 @@ class SkillMarketServiceTest {
         assertEquals("recommended", p.getSort());
         assertTrue(p.isRecommended());
         assertEquals(2, p.getTotal(), "推荐模式下 total 应是候选池大小, 而不是全库总数");
-        // 老技能下载量高 100 万倍, 但零收藏零安装且 5 年没更新 → 应排在活跃的新技能之后
         assertEquals("new-hot", p.getItems().get(0).getSlug());
         assertEquals("old-huge", p.getItems().get(1).getSlug());
 
-        // 池内分页: 第 2 页(每页 1 条)拿到的应是池内第 2 名, total 仍是池子大小
         SkillMarketDtos.MarketPage p2 = svc.list(1, 1, null, null, "recommended", "u1");
         assertEquals(1, p2.getItems().size());
         assertEquals("old-huge", p2.getItems().get(0).getSlug());
@@ -293,21 +279,14 @@ class SkillMarketServiceTest {
         List<SkillMarketDtos.MarketSkillView> items =
                 service(client).list(0, 12, null, null, "downloads", "u1").getItems();
 
-        assertEquals("https://clawhub.ai/ns/browser-use", items.get(0).getSourceUrl(),
-                "有上游页时优先给上游页 —— 它最接近技能的原始出处");
-        assertEquals("https://skillhub.cn/skills/indiv-ebandao/dev-expert", items.get(1).getSourceUrl(),
-                "没有上游页时用 handle/slug 拼技能页; 三个候选 URL 里只有这个 /skills/ 形式可用"
-                        + "(api. 子域 405, 缺 /skills/ 段是 SPA 的 page not found)");
+        assertEquals("https://clawhub.ai/ns/browser-use", items.get(0).getSourceUrl());
+        assertEquals("https://skillhub.cn/skills/indiv-ebandao/dev-expert", items.get(1).getSourceUrl());
     }
 
     @Test
     @DisplayName("来源页: 详情的 namespace 只挂在 root 上, 也必须能拿到(社区/企业源就靠它)")
     void detailResolvesSourceUrlWhenNamespaceIsOnlyOnRoot() {
         SkillHubClient client = mock(SkillHubClient.class);
-        // 忠实还原实测结构: namespace 在 root 上, skill 节点里没有; 且社区源没有 upstream_url。
-        // 这条之所以要单独钉住: 详情路径是 toView(skillNode, root, userId), 若只从当前节点找
-        // namespace, 那么"没有 upstream_url 的七成技能(社区/企业源)"在详情页就拿不到来源页,
-        // 而有 upstream_url 的三成正常 —— 表现为"有的有、有的没有", 最难被发现的一类分支。
         when(client.detail(any(), any())).thenReturn(json("""
                 {"slug":"dev-expert",
                  "namespace":{"canonicalName":"@indiv-ebandao/dev-expert","handle":"indiv-ebandao"},
@@ -318,11 +297,10 @@ class SkillMarketServiceTest {
         SkillMarketDtos.MarketSkillDetail d = service(client).detail("dev-expert", "indiv-ebandao", "u1");
 
         assertEquals("indiv-ebandao", d.getNamespace(), "handle 必须能从 root 的 namespace 取到");
-        assertEquals("https://skillhub.cn/skills/indiv-ebandao/dev-expert", d.getSourceUrl(),
-                "没有 upstream_url 的社区源技能也要能拼出来源页 —— 它们占市场的七成");
+        assertEquals("https://skillhub.cn/skills/indiv-ebandao/dev-expert", d.getSourceUrl());
     }
 
-    // ===== 4. 安全结论 =====
+    // ===== 4. 安全结论（恢复 HEAD 测试） =====
 
     @Test
     @DisplayName("安全结论: 取最需要提醒的那个结论, benign 不能盖掉 queued")
@@ -345,7 +323,6 @@ class SkillMarketServiceTest {
 
         SkillMarketDtos.MarketSkillDetail d = service(client).detail("browser-use", "ns", "u1");
 
-        // queued(severity 2) 必须压过 benign(severity 1)
         assertEquals("queued", d.getSecurityStatus());
         assertEquals("排队中", d.getSecurityStatusText());
         assertEquals(2, d.getSecurityReports().size());
@@ -371,10 +348,10 @@ class SkillMarketServiceTest {
         assertEquals("存在风险", d.getSecurityStatusText());
     }
 
-    // ===== 5. 引入 =====
+    // ===== 5. 引入与整包路径 =====
 
     @Test
-    @DisplayName("引入: 图标地址随技能包一并带入(只带 URL, 不下载图片字节)")
+    @DisplayName("引入: 图标地址与血缘随骨架包带入(下载不可用降级骨架)")
     void installCarriesIconUrlIntoPackage() {
         SkillHubClient client = mock(SkillHubClient.class);
         when(client.detail(any(), any())).thenReturn(json("""
@@ -385,18 +362,16 @@ class SkillMarketServiceTest {
                           "upstream_url":"https://clawhub.ai/x/browser-use"}}
                 """));
         when(client.versions(any(), any())).thenReturn(json("{\"versions\":[]}"));
-
-        SkillRepository repo = mock(SkillRepository.class);
-        when(repo.findByUserIdAndName(any(), any())).thenReturn(Optional.empty());
-
+        // client.downloadZip 未 stub → 返回 null → 整包路径按空包降级骨架
+        SkillPackageService pkgSvc = mock(SkillPackageService.class);
         SkillDtos.ImportResult imported = new SkillDtos.ImportResult();
         imported.setId("skill_1");
         imported.setName("browser-use");
         imported.setAction("created");
-        SkillPackageService pkgSvc = mock(SkillPackageService.class);
         when(pkgSvc.importPackage(any(), any(), anyBoolean())).thenReturn(imported);
 
-        SkillMarketService svc = new SkillMarketService(enabledProps(), client, repo, pkgSvc);
+        SkillHubProperties p = enabledProps();
+        SkillMarketService svc = newService(p, client, emptyLocalSkillService(), pkgSvc);
         SkillMarketDtos.InstallRequest req = new SkillMarketDtos.InstallRequest();
         req.setSlug("browser-use");
         req.setNamespace("ns");
@@ -407,42 +382,31 @@ class SkillMarketServiceTest {
         verify(pkgSvc).importPackage(cap.capture(), eq("u1"), eq(false));
         SkillDtos.SkillPackage pkg = cap.getValue().getSkill();
         assertEquals("https://cdn.example.com/icon.png", pkg.getIconUrl());
-        // 来源页必须单独存下来: "正文待补全"时用户要去这里取正文, 不能只藏在正文里
         assertEquals("https://clawhub.ai/x/browser-use", pkg.getSourceUrl());
-        // 血缘必须带上命名空间: 同名技能可以来自不同发布者(实测 dev-expert 就有两个命名空间),
-        // 只记 slug 会分不清到底是从哪一个引入的
         assertEquals("skillhub:@ns/browser-use", pkg.getSourceRef());
         assertEquals("browser-use", pkg.getName());
-        // 不声明"需要执行能力": 上游没有这个字段, 判断不了。
-        // 若无条件置 true, 该标记会退化成"来自市场"的同义词, 真正需要它的技能就失去提示价值了
         assertFalse(Boolean.TRUE.equals(pkg.getHasExecutable()));
-        // 骨架正文不可用 → 必须停用入库, 否则它会进入模型可见的技能目录
         assertFalse(result.isEnabled());
+        assertTrue(result.isInstructionsPending());
     }
 
     @Test
     @DisplayName("引入: 血缘优先用 canonicalName, 缺失时回退 @handle/slug, 都没有则不写")
     void sourceRefFallsBackToHandleAndSlug() {
-        // 1) 有 canonicalName(自带命名空间) → 直接用, 这是主流情况
         assertEquals("skillhub:@ns/browser-use", installPackOf("""
                 {"slug":"browser-use","canonicalName":"@ns/browser-use",
-                 "namespace":{"handle":"ns"},
+                 "namespace":{"handle":"ns","canonicalName":"@ns/browser-use"},
                  "skill":{"slug":"browser-use","displayName":"B","source":"community"}}
                 """).getSourceRef());
-
-        // 2) 上游没给 canonicalName → 用 handle + slug 自己拼, 仍然可回溯
         assertEquals("skillhub:@ns/browser-use", installPackOf("""
                 {"slug":"browser-use","namespace":{"handle":"ns"},
                  "skill":{"slug":"browser-use","displayName":"B","source":"community"}}
                 """).getSourceRef());
-
-        // 3) 连标识都拼不出来 → 留空。宁可没有血缘, 也不写一个编出来的标识
         assertNull(installPackOf("""
                 {"slug":"browser-use","skill":{"slug":"browser-use","displayName":"B"}}
                 """).getSourceRef());
     }
 
-    /** 跑一次引入, 返回实际交给技能包导入的那份包 */
     private static SkillDtos.SkillPackage installPackOf(String detailJson) {
         SkillHubClient client = mock(SkillHubClient.class);
         when(client.detail(any(), any())).thenReturn(json(detailJson));
@@ -458,11 +422,127 @@ class SkillMarketServiceTest {
         SkillMarketDtos.InstallRequest req = new SkillMarketDtos.InstallRequest();
         req.setSlug("browser-use");
         req.setNamespace("ns");
-        new SkillMarketService(enabledProps(), client, mock(SkillRepository.class), pkgSvc)
-                .install(req, "u1");
+        newService(enabledProps(), client, emptyLocalSkillService(), pkgSvc).install(req, "u1");
 
         ArgumentCaptor<SkillDtos.ImportRequest> cap = ArgumentCaptor.forClass(SkillDtos.ImportRequest.class);
         verify(pkgSvc).importPackage(cap.capture(), eq("u1"), eq(false));
         return cap.getValue().getSkill();
+    }
+
+    @Test
+    @DisplayName("isInstalled 按归一化本地标识查扫描列表")
+    void isInstalledChecksLocalSkillList() {
+        SkillDtos.SkillItem item = new SkillDtos.SkillItem(
+                "demo-skill", "Demo", "desc", "USER", List.of(), List.of(), true, false);
+        when(skillService.list(false)).thenReturn(new SkillDtos.SkillList(List.of(item), List.of()));
+        assertTrue(service.isInstalled("demo-skill"));
+        assertFalse(service.isInstalled("other-skill"));
+        assertFalse(service.isInstalled("  "));
+    }
+
+    private void stubDetail(String securityStatus) throws Exception {
+        String security = securityStatus == null ? "" : ",\"securityReports\":{\"keen\":{\"status\":\""
+                + securityStatus + "\",\"statusText\":\"结论\"}}";
+        JsonNode detail = json("{\"slug\":\"demo-skill\",\"name\":\"Demo\","
+                + "\"description_zh\":\"演示技能\",\"version\":\"1.0.0\""
+                + ",\"namespace\":{\"handle\":\"ns\",\"canonicalName\":\"@ns/demo-skill\"}" + security + "}");
+        when(client.detail("demo-skill", "ns")).thenReturn(detail);
+        when(client.versions("demo-skill", "ns")).thenReturn(json("{\"versions\":[]}"));
+    }
+
+    private static byte[] tinyZip(String innerName) throws Exception {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        try (ZipOutputStream zos = new ZipOutputStream(bos, StandardCharsets.UTF_8)) {
+            zos.putNextEntry(new ZipEntry("SKILL.md"));
+            zos.write(("---\nname: " + innerName + "\ndescription: d\n---\n\n正文\n").getBytes(StandardCharsets.UTF_8));
+            zos.closeEntry();
+        }
+        return bos.toByteArray();
+    }
+
+    private static SkillDtos.ImportResult importResult(String name) {
+        SkillDtos.ImportResult r = new SkillDtos.ImportResult();
+        r.setId(name);
+        r.setName(name);
+        r.setAction("created");
+        r.setWarnings(List.of());
+        return r;
+    }
+
+    private static SkillMarketDtos.InstallRequest req() {
+        SkillMarketDtos.InstallRequest r = new SkillMarketDtos.InstallRequest();
+        r.setSlug("demo-skill");
+        r.setNamespace("ns");
+        return r;
+    }
+
+    private void stubImportedView(String name, boolean enabled) {
+        SkillDtos.SkillView view = new SkillDtos.SkillView();
+        view.setName(name);
+        view.setEnabled(enabled);
+        when(skillService.get(eq(name), eq("u1"), eq(false))).thenReturn(view);
+    }
+
+    @Test
+    @DisplayName("下载成功：整包落盘并按归一化名保存，写入来源血缘，benign 时启用")
+    void installWholePackage() throws Exception {
+        stubDetail("benign");
+        when(client.downloadZip("demo-skill", "ns", "1.0.0")).thenReturn(tinyZip("inner-other-name"));
+        when(skillService.importExtracted(any(), eq(false), eq("u1"))).thenReturn(importResult("demo-skill"));
+        stubImportedView("demo-skill", true);
+
+        SkillMarketDtos.InstallResult result = service.install(req(), "u1");
+
+        assertFalse(result.isInstructionsPending());
+        assertTrue(result.isEnabled());
+        assertTrue(result.getWarnings().stream().noneMatch(w -> w.contains("降级")));
+        verify(skillService).importExtracted(any(), eq(false), eq("u1"));
+        verify(skillService).markOrigin("demo-skill", "skillhub:@ns/demo-skill");
+        verify(packageService, never()).importPackage(any(), anyString(), anyBoolean());
+    }
+
+    @Test
+    @DisplayName("下载失败：降级为元数据骨架，自动停用，warnings 明示原因")
+    void fallbackToSkeletonOnDownloadFailure() throws Exception {
+        stubDetail("benign");
+        when(client.downloadZip(anyString(), anyString(), anyString()))
+                .thenThrow(new BusinessException(502, "技能包下载失败 (HTTP 405)", "SKILL_HUB_DOWNLOAD"));
+        when(packageService.importPackage(any(), eq("u1"), eq(false))).thenReturn(importResult("demo-skill"));
+
+        SkillMarketDtos.InstallResult result = service.install(req(), "u1");
+
+        assertTrue(result.isInstructionsPending());
+        assertFalse(result.isEnabled());
+        assertTrue(result.getWarnings().stream().anyMatch(w -> w.contains("降级为元数据骨架")), result.getWarnings().toString());
+        verify(skillService, never()).importExtracted(any(), anyBoolean(), anyString());
+    }
+
+    @Test
+    @DisplayName("安全结论非 benign：整包导入后自动停用并告警")
+    void disableWholePackageWhenSecurityNotBenign() throws Exception {
+        stubDetail("queued");
+        when(client.downloadZip("demo-skill", "ns", "1.0.0")).thenReturn(tinyZip("demo-skill"));
+        when(skillService.importExtracted(any(), eq(false), eq("u1"))).thenReturn(importResult("demo-skill"));
+        stubImportedView("demo-skill", false);
+
+        SkillMarketDtos.InstallResult result = service.install(req(), "u1");
+
+        assertFalse(result.isInstructionsPending());
+        assertFalse(result.isEnabled());
+        verify(skillService).setEnabled("demo-skill", false, "u1", false);
+        assertTrue(result.getWarnings().stream().anyMatch(w -> w.contains("已以停用状态导入")), result.getWarnings().toString());
+    }
+
+    @Test
+    @DisplayName("同名冲突(409)：直接抛出，不降级成骨架绕开冲突")
+    void conflictPropagates() throws Exception {
+        stubDetail("benign");
+        when(client.downloadZip("demo-skill", "ns", "1.0.0")).thenReturn(tinyZip("demo-skill"));
+        when(skillService.importExtracted(any(), eq(false), eq("u1")))
+                .thenThrow(new BusinessException(409, "已存在同名技能: demo-skill", "SKILL_EXISTS"));
+
+        BusinessException e = assertThrows(BusinessException.class, () -> service.install(req(), "u1"));
+        assertEquals(409, e.getCode());
+        verify(packageService, never()).importPackage(any(), anyString(), anyBoolean());
     }
 }

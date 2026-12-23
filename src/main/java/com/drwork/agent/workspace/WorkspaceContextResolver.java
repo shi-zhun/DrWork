@@ -30,18 +30,32 @@ public class WorkspaceContextResolver {
 
     /** 当前上下文对应的工作区; 未绑定时抛带引导语的业务异常 */
     public WorkspaceEntity current() {
+        WorkspaceEntity workspace = currentOrNull();
+        if (workspace == null) {
+            throw new BusinessException(400, NOT_BOUND);
+        }
+        return workspace;
+    }
+
+    /**
+     * 当前上下文对应的工作区; 未绑定空间时返回 {@code null}（其余查询/归属错误照常抛出）。
+     * <p>
+     * 供"有空间就按空间执行、没空间走别的路径"的工具使用（如 {@code skill_run}）:
+     * 用 {@link #current()} 再 catch 异常来表达"没有空间"会把正常状态当异常处理，且会吞掉真正的错误。
+     */
+    public WorkspaceEntity currentOrNull() {
         String workspaceId = WorkspaceContextHolder.workspaceId();
         String ownerId = WorkspaceContextHolder.ownerId();
         if (workspaceId == null) {
             String sessionId = WorkspaceContextHolder.sessionId();
             if (sessionId == null) {
-                throw new BusinessException(400, NOT_BOUND);
+                return null;
             }
             SessionEntity session = sessionRepository.findById(sessionId)
                     .orElseThrow(() -> new BusinessException(404, "会话不存在: " + sessionId));
             workspaceId = session.getWorkspaceId();
             if (workspaceId == null || workspaceId.isBlank()) {
-                throw new BusinessException(400, NOT_BOUND);
+                return null;
             }
             // 归属按"会话的主人"判, 不按"当前请求者"判: 会话与工作区的绑定关系已经过 Controller 校验,
             // 这里要回答的是"这个会话能不能用这个工作区"。用请求者判会让 admin 操作别人的会话时

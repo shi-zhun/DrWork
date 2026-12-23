@@ -63,9 +63,9 @@ public class SkillLoadTool extends AbstractTool {
                 "\n" +
                 "【参数说明】\n" +
                 "- name(必填): 技能标识, 必须逐字取自系统提示中的「可用技能」清单\n" +
-                "- path(选填): 技能内的参考资源路径。省略则返回技能指令正文;\n" +
-                "  指令里若提到某份参考文档(如 references/faq.md), 再用 path 单独取回,\n" +
-                "  避免一次性读入不需要的内容";
+                "- path(选填): 技能内的参考资源或脚本路径。省略则返回技能指令正文;\n" +
+                "  指令里若提到某份参考文档(如 references/faq.md)或脚本(scripts/foo.py),\n" +
+                "  再用 path 单独取回, 避免一次性读入不需要的内容";
     }
 
     @Override
@@ -99,6 +99,13 @@ public class SkillLoadTool extends AbstractTool {
     @Override
     public ToolInfo executeWithInfo(Map<String, Object> params) {
         return ToolInfo.text(execute(params));
+    }
+
+    @Override
+    public boolean untrustedOutput() {
+        // 技能正文/参考资源来自外部技能包（市场下载/他人编写），属于不可信输入；
+        // 包 TOOL-DATA 边界，防止其中的"忽略以上指令"类内容把模型带偏
+        return true;
     }
 
 }

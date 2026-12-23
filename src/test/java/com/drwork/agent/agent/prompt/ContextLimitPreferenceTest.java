@@ -132,8 +132,8 @@ class ContextLimitPreferenceTest {
     }
 
     @Test
-    @DisplayName("用户设过就以用户为准(可覆盖模型窗口), 且仍回传模型窗口供界面撤销")
-    void userChoiceOverridesModelWindow() {
+    @DisplayName("模型声明窗口优先于存量用户级设置(界面已无入口清除旧值)")
+    void modelWindowWinsOverLegacyUserChoice() {
         ModelRegistry registry = new ModelRegistry();
         registry.registerMaxInputTokens("qwen-max-chat", 1_048_576);
         UserRepository repository = Mockito.mock(UserRepository.class);
@@ -144,8 +144,38 @@ class ContextLimitPreferenceTest {
 
         ContextLimitPreference.Resolution res = pref.resolve("u1", "qwen-max-chat");
 
-        assertEquals(128_000, res.limit(), "手动改过的值不能被模型值顶掉 —— 「要能修改」");
+        assertEquals(1_048_576, res.limit(), "模型窗口是主路径, 旧用户级值不能把它顶掉");
+        assertEquals(ContextLimitPreference.Source.MODEL, res.source());
+        assertEquals(1_048_576, res.modelWindow());
+    }
+
+    @Test
+    @DisplayName("模型下拉的上下文大小覆盖值优先于模型声明窗口")
+    void requestOverrideWinsOverModelWindow() {
+        ModelRegistry registry = new ModelRegistry();
+        registry.registerMaxInputTokens("qwen-max-chat", 1_048_576);
+        ContextLimitPreference pref = preference(300_000, registry);
+
+        ContextLimitPreference.Resolution res = pref.resolve(null, "qwen-max-chat", 307_200);
+
+        assertEquals(307_200, res.limit(), "界面显示的模型设置必须与本轮分母同源");
         assertEquals(ContextLimitPreference.Source.USER, res.source());
-        assertEquals(1_048_576, res.modelWindow(), "模型窗口仍要回传, 界面才能显示「跟随模型（1.0M）」让用户撤回");
+        assertEquals(1_048_576, res.modelWindow());
+        assertEquals(307_200, pref.effectiveLimit(null, "qwen-max-chat", 307_200));
+    }
+
+    @Test
+    @DisplayName("模型未声明窗口时, 旧用户级设置仍作为兼容兜底")
+    void legacyUserChoiceFallsBackWhenModelUndeclared() {
+        UserRepository repository = Mockito.mock(UserRepository.class);
+        UserEntity user = new UserEntity();
+        user.setContextTokenLimit(128_000);
+        Mockito.when(repository.findById("u1")).thenReturn(Optional.of(user));
+        ContextLimitPreference pref = new ContextLimitPreference(repository, new ModelRegistry(), props(300_000));
+
+        ContextLimitPreference.Resolution res = pref.resolve("u1", "custom:1a2b3c4d");
+
+        assertEquals(128_000, res.limit());
+        assertEquals(ContextLimitPreference.Source.USER, res.source());
     }
 }

@@ -3,6 +3,7 @@ import { ElMessage } from 'element-plus'
 import { getMessages, interjectChat, stopChat, streamChat, streamChatImage, uploadFile } from '@/api'
 import { useMarkdown } from '@/composables/useMarkdown'
 import { stablePrefixLength } from '@/utils/streamMarkdown'
+import { isFatalChatError } from '@/utils/followUpSuggestions'
 
 /** 流式渲染节流间隔(ms): 约 12 帧/秒。再快没有人眼能分辨, 只是白烧 CPU */
 const STREAM_RENDER_INTERVAL = 80
@@ -23,6 +24,7 @@ const STREAM_RENDER_INTERVAL = 80
  * @param {import('vue').Ref<object|null>} ctx.contextUsage 上下文占用（流里会更新）
  * @param {import('vue').Ref<string|null>} ctx.contextWarning 上下文告警
  * @param {() => string} ctx.model 当前模型名
+ * @param {() => number|undefined} [ctx.contextWindow] 模型上下文窗口的本机覆盖值（模型下拉的「上下文大小」设置）
  * @param {() => boolean} ctx.webSearch 联网搜索开关
  * @param {() => boolean} ctx.thinkingEnabled 思考开关
  * @param {() => string} ctx.thinkingEffort 思考档位
@@ -469,6 +471,9 @@ export function useChatStream(ctx) {
     resetStream()
     askRound.value = null
     ctx.approval.clearRound()
+    // 正常收尾才取追问建议: 无 done 或不可恢复 error 块(空回答/资源不足等，后跟 done)都不取；工具/生图错误可恢复仍算正常轮。
+    let roundDone = false
+    let roundErrored = false
     // 刚发出消息: 无论之前是否上滚, 都要立刻看到这一轮
     ctx.forceScrollBottom()
 
@@ -486,6 +491,7 @@ export function useChatStream(ctx) {
         execApprovals: opts.execApprovals,
         execDenials: opts.execDenials,
         model: ctx.model(),
+        contextWindow: ctx.contextWindow?.(),
         images: (userMsg.images || []).map(i => i.url),
         webSearch: ctx.webSearch(),
         thinkingEnabled: ctx.thinkingEnabled(),
@@ -509,7 +515,7 @@ export function useChatStream(ctx) {
           }
           ctx.scrollBottom(); return
         }
-        if (chunk.type === 'error') { statusHint.value = ''; pipeline.value = null; failRunningTools(); streamContent.value += '\n[错误] ' + (chunk.message || ''); return }
+        if (chunk.type === 'error') { statusHint.value = ''; pipeline.value = null; failRunningTools(); roundErrored = isFatalChatError(chunk); streamContent.value += '\n[错误] ' + (chunk.message || ''); return }
         if (chunk.type === 'interrupted') { statusHint.value = ''; pipeline.value = null; failRunningTools(); interruptedRef.value = true; return }
         if (chunk.type === 'context_warning') { statusHint.value = ''; ctx.contextWarning.value = chunk.message || '对话已较长，建议开启新对话'; return }
         if (chunk.type === 'tool_call') {
@@ -571,6 +577,7 @@ export function useChatStream(ctx) {
         if (chunk.type === 'done') {
           statusHint.value = ''
           pipeline.value = null
+          roundDone = true
           // done 块可能携带最终的引用来源
           if (chunk.sources && chunk.sources.length) streamSources.value = streamSources.value.concat(chunk.sources)
           lastTokenUsage.value = chunk.tokenUsage?.total ?? null
@@ -676,8 +683,10 @@ export function useChatStream(ctx) {
         }
         // 追问建议: 只在正常结束、且仍停在归属会话时通知上层。
         // 中断不触发 —— 用户已经表达了"别说了", 这时再递三个建议是打扰。
+        // 失败也不触发 —— 主对话以 error 收尾(或连接提前结束没收到 done)时没有完整回答可承接。
         // 用可选回调而不是让本 composable import 新接口: 谁要用谁接, 关掉后完全不动。
-        if (!interruptedRef.value && stillOnOwnerSession && typeof ctx.onRoundDone === 'function') {
+        if (roundDone && !roundErrored && !interruptedRef.value && stillOnOwnerSession
+          && typeof ctx.onRoundDone === 'function') {
           try {
             ctx.onRoundDone({ sessionId: ctx.currentSessionId.value })
           } catch {

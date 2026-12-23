@@ -4,7 +4,9 @@ import com.drwork.agent.config.ToolsProperties;
 import com.drwork.agent.model.langchain4j.JsonSchemaConverter;
 import com.drwork.agent.tool.ask.AskUserTool;
 import com.drwork.agent.tool.result.ToolResultReadTool;
+import com.drwork.agent.tool.skill.SkillInstallTool;
 import com.drwork.agent.tool.skill.SkillLoadTool;
+import com.drwork.agent.tool.skill.SkillRunTool;
 import com.drwork.agent.workspace.WorkspaceAccess;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.langchain4j.agent.tool.ToolSpecification;
@@ -47,6 +49,15 @@ public class ToolRegistry {
      *   <li>{@code skill_load}: 技能目录由平台注入 system prompt(与 Agent 白名单无关)。
      *       若加载工具被白名单挡住, 就会出现"模型看得见技能清单、却没有任何办法读取"
      *       的自相矛盾状态。</li>
+     *   <li>{@code skill_run}(V4.1): 与 {@code skill_load} 同属技能机制 —— 技能自带脚本若无法
+     *       执行, 带脚本的技能包就不可用。安全边界不在白名单, 而在 OS 隔离执行通道本身:
+     *       绑定空间时在挂载空间根的隔离容器里执行(受空间授权档位/执行开关/命令审批/守卫/审计约束);
+     *       未绑定空间时走 opensandbox 一次性容器({@code agent-tools.sandbox.enabled} 开关、
+     *       {@code CodeGuard} 静态审查、禁网/非 root/配额/超时/并发闸); 容器不可用直接失败, 绝不退回宿主。
+     *       支持 scripts/ 下任意后缀, 执行时按 {@code agent.skill.script-interpreters} 查解释器。</li>
+     *   <li>{@code skill_install}(V4.1): 对话里安装技能的受控入口 —— 模型只能经它搜索/安装市场技能，
+     *       不能自己用 shell 写技能目录；只接受当前会话最近一次搜索返回的技能名，安装走
+     *       {@code SkillMarketService.install} 的整包下载/落盘链路，脚本仍只在隔离容器执行。</li>
      *   <li>{@code tool_result_read}: 超长工具结果落盘后, 唯一的取回途径。它是 V3.0 就存在的
      *       潜在缺陷 —— Agent 白名单里只要没列它, "落盘 + 分页读取"这条链路对该 Agent 就是断的。</li>
      *   <li>{@code ask_user}: 它是「对话机制」而不是「某个 Agent 的业务能力」。被白名单挡掉的后果
@@ -70,8 +81,8 @@ public class ToolRegistry {
      * 都要记得带上它们, 属于把机制正确性寄托在配置纪律上。
      */
     private static final Set<String> PLATFORM_TOOLS =
-            Set.of(SkillLoadTool.NAME, ToolResultReadTool.NAME, AskUserTool.NAME, TaskTool.NAME,
-                    com.drwork.agent.tool.widget.ShowWidgetTool.NAME);
+            Set.of(SkillLoadTool.NAME, SkillRunTool.NAME, SkillInstallTool.NAME, ToolResultReadTool.NAME,
+                    AskUserTool.NAME, TaskTool.NAME, com.drwork.agent.tool.widget.ShowWidgetTool.NAME);
 
     /** 平台机制工具的只读视图(供启动期自检复用, 避免第二份真值源) */
     public static Set<String> platformToolNames() {

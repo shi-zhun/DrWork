@@ -56,8 +56,13 @@ export const deleteMessages = (id, fromSeq) =>
  * 走会话接口而不是对话接口: 占用是"某个会话的历史累积", 没有会话就没有可展示的值。
  * 返回 available=false 表示该会话还没对话过(界面显示空态, 不要画成 0%)。
  */
-export const getContextUsage = (sessionId) =>
-  unwrap(api.get(`/api/sessions/${sessionId}/context-usage`))
+export const getContextUsage = (sessionId, model, contextWindow) =>
+  unwrap(api.get(`/api/sessions/${sessionId}/context-usage`, {
+    params: {
+      ...(model ? { model } : {}),
+      ...(Number(contextWindow) > 0 ? { contextWindow: Number(contextWindow) } : {})
+    }
+  }))
 
 /**
  * 总上下文设置(生效值 / 来源 / 模型窗口 / 用户设置值 / 部署默认 / 允许范围)。

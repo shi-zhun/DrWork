@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { normalizeSuggestions } from './followUpSuggestions.js'
+import { normalizeSuggestions, isFatalChatError } from './followUpSuggestions.js'
 
 test('去掉空串与首尾空白', () => {
   assert.deepEqual(normalizeSuggestions(['  认证失败怎么排查？ ', '', '   ']), ['认证失败怎么排查？'])
@@ -20,4 +20,13 @@ test('默认最多 3 条, 可覆盖', () => {
   const list = ['一', '二', '三', '四', '五']
   assert.equal(normalizeSuggestions(list).length, 3)
   assert.equal(normalizeSuggestions(list, 2).length, 2)
+})
+
+test('isFatalChatError: 工具/生图错误可恢复不算本轮失败，其余错误码均判失败', () => {
+  assert.equal(isFatalChatError({ type: 'error', code: 'TOOL_ERROR' }), false)
+  assert.equal(isFatalChatError({ type: 'error', code: 'IMAGE_GEN_ERROR' }), false)
+  for (const code of ['MODEL_ERROR', 'INTERNAL_ERROR', 'EMPTY_ANSWER', 'RESOURCE_LIMIT', 'INSUFFICIENT_BALANCE', 'RATE_LIMIT', '401', undefined]) {
+    assert.equal(isFatalChatError({ type: 'error', code }), true, `code=${code} 应判为不可恢复`)
+  }
+  assert.equal(isFatalChatError(null), true)
 })

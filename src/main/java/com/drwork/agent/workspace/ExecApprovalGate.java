@@ -113,19 +113,40 @@ public final class ExecApprovalGate {
      */
     public static Map<String, Object> payload(String command, String hash,
                                               String workspaceRoot, int timeoutSeconds) {
+        return payload(command, hash, workspaceRoot, timeoutSeconds, null);
+    }
+
+    /**
+     * 带补充说明的待确认载荷（如技能脚本执行: skill/script/args/scriptPreview）。
+     * <p>补充字段只用于审批卡片展示，不影响凭证哈希（哈希仍只绑定命令 + 目录）；已有字段不被覆盖。
+     */
+    public static Map<String, Object> payload(String command, String hash,
+                                              String workspaceRoot, int timeoutSeconds,
+                                              Map<String, Object> extra) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("command", command == null ? "" : command.strip());
         payload.put("hash", hash);
         payload.put("cwd", workspaceRoot == null ? "" : workspaceRoot);
         payload.put("timeoutSeconds", timeoutSeconds);
+        if (extra != null) {
+            extra.forEach((k, v) -> {
+                if (k != null && v != null) payload.putIfAbsent(k, v);
+            });
+        }
         return payload;
     }
 
     /** 工具结果: 待用户确认。前半行是给编排层解析的 JSON, 后面的文字是给模型看的 */
     public static String neededResult(String command, String hash, String workspaceRoot, int timeoutSeconds) {
+        return neededResult(command, hash, workspaceRoot, timeoutSeconds, null);
+    }
+
+    /** 带补充展示字段的待确认结果（extra 只进卡片 JSON，不影响凭证哈希与文案） */
+    public static String neededResult(String command, String hash, String workspaceRoot,
+                                      int timeoutSeconds, Map<String, Object> extra) {
         String json;
         try {
-            json = MAPPER.writeValueAsString(payload(command, hash, workspaceRoot, timeoutSeconds));
+            json = MAPPER.writeValueAsString(payload(command, hash, workspaceRoot, timeoutSeconds, extra));
         } catch (Exception e) {
             json = "{}";
         }

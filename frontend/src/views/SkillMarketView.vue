@@ -233,7 +233,7 @@
           :closable="false"
           show-icon
           title="引入后会得到什么"
-          description="市场公开接口不发放技能正文，因此引入产出的是「元数据骨架 + 待补全正文」，并以停用状态入库。你需要到来源页复制正文补全后再启用。"
+          description="优先下载上游整包（SKILL.md + references/assets/scripts）；若上游未开放下载或包无法解析，会降级为「元数据骨架 + 待补全正文」并自动停用，告警里会说明原因。"
           style="margin-top:12px"
         />
         <div v-if="detail.sourceUrl" class="src-link">
@@ -252,8 +252,9 @@
     <el-dialog v-model="installVisible" title="引入技能" width="560px">
       <div class="ins-target">{{ installTarget?.name || installTarget?.slug }}</div>
       <p class="ins-desc">
-        将把该技能的<b>元数据</b>（名称/简介/版本/作者/分类/标签）引入到你的技能列表。
-        由于市场接口不提供正文，引入后正文为待补全骨架，且<b>自动停用</b>。
+        将优先下载该技能的<b>整包</b>（含 SKILL.md、references/assets/scripts）并落到你的技能列表；
+        若上游下载不可用或包无法解析，会降级为<b>元数据骨架</b>（自动停用、正文待补全）。
+        来源站安全结论非 benign 或暂无结论时整包也会自动停用。
       </p>
       <el-form label-width="90px">
         <el-form-item label="本地标识">
@@ -263,7 +264,7 @@
         <el-form-item label="同名覆盖">
           <el-switch v-model="installOverwrite" />
           <span class="hint inline">
-            会用骨架正文覆盖你已补全的正文，非必要不要开启
+            会替换已有技能目录（含你补全过的正文），非必要不要开启
           </span>
         </el-form-item>
       </el-form>
@@ -446,18 +447,23 @@ async function submitInstall() {
     })
     installVisible.value = false
     detailVisible.value = false
-    ElMessage.success(`${r.action === 'overwritten' ? '已覆盖' : '已引入'}：${r.name}（已停用，正文待补全）`)
+    const isSkeleton = !!r.instructionsPending
+    const statusText = isSkeleton ? '已停用，正文待补全' : (r.enabled ? '已启用' : '已停用，请确认后启用')
+    ElMessage.success(`${r.action === 'overwritten' ? '已覆盖' : '已引入'}：${r.name}（${statusText}）`)
 
-    // 告警必须被读到: 里面含"安全结论""正文待补全""依赖缺失"等决策信息
+    // 告警必须被读到: 里面含"安全结论""降级骨架""依赖缺失"等决策信息
     const warnings = r.warnings || []
-    const body = warnings.length ? warnings.map((w) => `· ${w}`).join('\n') : '已引入到你的技能列表。'
+    const body = warnings.length
+      ? warnings.map((w) => `· ${w}`).join('\n')
+      : (isSkeleton ? '已引入元数据骨架。' : '已整包安装到你的技能列表。')
     try {
       await ElMessageBox.confirm(
-        `${body}\n\n现在去技能管理补全正文吗？`,
-        '引入完成（正文待补全）',
-        { confirmButtonText: '去补全', cancelButtonText: '稍后', type: 'success', customClass: 'warn-box' }
+        `${body}\n\n${isSkeleton ? '现在去技能管理补全正文吗？' : '现在去技能管理查看吗？'}`,
+        isSkeleton ? '引入完成（正文待补全）' : '引入完成（整包已安装）',
+        { confirmButtonText: isSkeleton ? '去补全' : '去技能管理', cancelButtonText: '稍后', type: 'success', customClass: 'warn-box' }
       )
-      emit('go-manage')
+      // 骨架引入把本地技能名带给管理页，切过去后直接打开补全弹窗
+      emit('go-manage', isSkeleton ? r.name : undefined)
     } catch {
       // 用户选择稍后处理
     }

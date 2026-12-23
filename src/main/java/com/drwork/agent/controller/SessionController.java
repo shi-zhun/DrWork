@@ -320,17 +320,23 @@ public class SessionController {
     @PreAuthorize("@ownershipGuard.requireRead(#id, 'SESSION', principal)")
     @GetMapping("/{id}/context-usage")
     public Mono<Result<ContextUsage>> contextUsage(
-            @Parameter(description = "会话 ID", required = true) @PathVariable String id) {
+            @Parameter(description = "会话 ID", required = true) @PathVariable String id,
+            @Parameter(description = "当前选中的模型; 不传则回落到会话创建时记录的模型")
+            @RequestParam(required = false) String model,
+            @Parameter(description = "模型下拉「上下文大小」的本机覆盖值; 不传则按模型声明窗口")
+            @RequestParam(required = false) Integer contextWindow) {
         // 读用户设置 + 会话快照都是阻塞 IO(两次查库), 必须离开 reactor 线程(项目硬约束)
         return ownershipGuard.currentContext()
                 .flatMap(ctx -> Mono.fromCallable(() -> {
-                    // 分母按"这个会话用的模型"解析(模型声明 > 用户设置 > 部署默认):
-                    // 快照是历史占用, 但换模型后窗口随之变, 百分比必须按当前模型的窗口重算。
-                    // 口径取 sessions.model(会话创建时写入, 中途换模型不会改写它) —— 换过模型又还没
-                    // 产生新一轮时, 这里的窗口可能是旧的; 下一轮对话的 SSE 快照一定按本轮模型重算并落库。
+                    // 分母按"当前选中的模型 + 模型上下文设置"解析(模型本机覆盖 > 模型声明 > 部署默认):
+                    // 快照是历史占用, 换模型/改模型上下文大小后窗口随之变, 百分比必须按当前口径重算。
+                    // session.model 只在创建时写入, 中途换模型不会改写它; 因此前端会传当前 model,
+                    // 没传时才用会话记录的模型兜底(兼容旧调用方)。
                     com.drwork.agent.dto.SessionDTO session = sessionManager.getSession(id);
+                    String modelName = (model != null && !model.isBlank())
+                            ? model : (session != null ? session.getModel() : null);
                     int limit = contextLimitPreference.effectiveLimit(
-                            ctx.userId(), session != null ? session.getModel() : null);
+                            ctx.userId(), modelName, contextWindow);
                     return Result.success(
                             contextUsageService.fromJson(sessionManager.findContextUsage(id), limit));
                 }).subscribeOn(Schedulers.boundedElastic()));

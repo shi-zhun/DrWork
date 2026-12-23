@@ -393,9 +393,7 @@
         :picked-kbs="pickedKbs"
         :picked-skills="pickedSkills"
         :context-usage="contextUsage"
-        :context-limit-view="contextLimitView"
         :session-total-tokens="sessionTotalTokens"
-        :context-limit-saving="contextLimitSaving"
         @send="onSendClick"
         @stop="stop()"
         @send-image="sendImage"
@@ -408,7 +406,6 @@
         @picker-open="onPickerOpen"
         @remove-kb="removeKb"
         @remove-skill="removeSkill"
-        @update-limit="onUpdateContextLimit"
       />
     </div>
 
@@ -639,10 +636,9 @@ const { todos, loadTodos, resetTodos } = useTodoList(isAgent, currentSessionId)
 const contextWarning = ref(null)
 
 // ===== 上下文占用 / 容量 (V3.4) =====
-// 占用快照与分母解析都在 useContextUsage: 它自己 watch 模型换窗口, 本组件只消费
+// 占用快照与分母解析都在 useContextUsage: 它自己 watch 模型/上下文大小变化, 本组件只消费
 const {
-  contextUsage, contextLimitView, contextLimitSaving,
-  loadContextUsage, loadContextLimit, onUpdateContextLimit
+  contextUsage, loadContextUsage, loadContextLimit, contextWindowOverride
 } = useContextUsage(currentSessionId, () => props.currentModel)
 /**
  * 本会话累计消耗: 每轮助手消息落库的 tokenUsage 之和。
@@ -1402,6 +1398,7 @@ const {
   contextUsage,
   contextWarning,
   model: () => props.currentModel,
+  contextWindow: () => contextWindowOverride(),
   webSearch: () => props.webSearch,
   thinkingEnabled: () => props.thinkingEnabled,
   thinkingEffort: () => thinkingEffort.value,

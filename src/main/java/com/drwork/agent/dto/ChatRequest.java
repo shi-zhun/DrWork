@@ -28,6 +28,17 @@ public class ChatRequest {
     private String model;
 
     /**
+     * 本轮模型上下文窗口覆盖值(可选, 来自模型下拉的「上下文大小」本机设置)。
+     * <p>
+     * 模型窗口是模型层级属性: 前端可在模型详情里把某个模型调小(只保存在本机 localStorage),
+     * 这里把实际生效值随请求带给后端, 用于统一解析上下文压缩阈值、告警与占用快照的分母 ——
+     * 否则会出现"模型下拉显示 300K、后端仍按 1M 压缩/告警"的两套口径。
+     * 不传(null) = 使用模型声明的 max-input-tokens, 再回落到部署默认。
+     */
+    @Schema(description = "模型上下文窗口覆盖值（可选，来自模型下拉的「上下文大小」设置）")
+    private Integer contextWindow;
+
+    /**
      * 模型是否由调用方"锁定"(服务端内部字段, 不参与 JSON 传输)。
      * <p>
      * 默认 {@code null/false}: 指定了 Agent 时, Agent 配置的模型覆盖请求模型(前端选模型 + 选专家
@@ -233,6 +244,7 @@ public class ChatRequest {
         copy.sessionId = sessionId;
         copy.message = message;
         copy.model = model;
+        copy.contextWindow = contextWindow;
         copy.modelLocked = modelLocked;
         copy.images = images;
         copy.temperature = temperature;

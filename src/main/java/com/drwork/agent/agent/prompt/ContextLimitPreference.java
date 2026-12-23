@@ -24,13 +24,13 @@ import java.util.TreeSet;
  * 不告警, 大窗口模型又天天告警。对照 CodeBuddy 的口径: 上下文长度写在 models.json 每个模型条目的
  * {@code maxInputTokens} 上, 没有用户级/会话级的长度设置项。
  *
- * <p><b>优先级</b>: ① 用户显式设过 → 以他为准(可以覆盖模型窗口 —— 有人就是想在小窗口模型上
- * 标一个更紧的预算, 或在大窗口模型上故意按小值来估); ② 没设过 → 模型声明的
- * {@code max-input-tokens}; ③ 模型也没声明(自定义模型常见) → 部署默认
- * ({@code agent.memory.context-token-limit})。
+ * <p><b>优先级</b>: ① 本机模型设置里的上下文窗口覆盖值(随对话请求的 {@code contextWindow}
+ * 传入) → 以它为准; ② 模型声明的 {@code max-input-tokens}; ③ 模型也没声明(自定义模型常见)
+ * → 部署默认({@code agent.memory.context-token-limit})。
  *
- * <p><b>但用户设置永远"可撤销"</b>: 界面首项是「跟随模型（窗口值）」, 选回去就清掉个人设置、
- * 重新跟着模型走 —— 否则用户一旦手改过, 换了模型还停在旧数字上, 又回到"用户得自己记住窗口"的老问题。
+ * <p><b>为什么旧的用户级设置退出主路径</b>: 模型下拉的「上下文大小」才是用户看到的设置项,
+ * 若后端仍优先读 users.context_token_limit(且界面已无入口清除), 会导致"模型选 300K、
+ * 圆环/压缩按旧个人值算"的错位。旧的用户级值仅保留为模型未声明窗口时的兼容兜底。
  *
  * <p><b>范围校验放在这里而不是各处调用点</b>: 上限是分母, 取 0 会让百分比变成 Infinity/NaN,
  * 取 1 则任何会话都是 100%。这类值一旦进库, 后面每个读它的地方都得各自防一遍。
@@ -149,23 +149,38 @@ public class ContextLimitPreference {
     }
 
     /**
-     * 解析本轮生效的上限(模型 → 用户 → 部署默认), 占用百分比与"接近上限"告警都以它为准。
+     * 解析本轮生效的上限(模型设置覆盖 → 模型声明 → 部署默认; 存量用户设置仅在模型未声明时兜底),
+     * 占用百分比与"接近上限"告警都以它为准。
      *
      * @param modelName 本轮实际使用的模型逻辑主键(model; 自定义为 custom:&lt;uuid&gt;); 为 null/空时跳过模型层
      * <p>认证关闭({@code userId == null})时没有用户行可读, 落到部署默认值:
      * 这与记忆开关不同, 上下文占用是纯展示口径, 没有"同意"含义, 没必要因此失效。
      */
     public Resolution resolve(String userId, String modelName) {
+        return resolve(userId, modelName, null);
+    }
+
+    /**
+     * 解析本轮生效上限, 支持传入模型设置的上下文窗口覆盖值。
+     *
+     * @param override 模型下拉「上下文大小」的本机覆盖值; null/非法 = 使用模型声明窗口
+     */
+    public Resolution resolve(String userId, String modelName, Integer override) {
         Integer window = modelRegistry.maxInputTokensOf(modelName);
-        Integer choice = userChoice(userId);
-        if (choice != null) {
-            // 用户显式设过就以他为准(可覆盖模型窗口); window 仍回传, 界面才能显示"模型默认是多少、
-            // 点哪一项恢复"。这里不做 min() 钳制: 这个数只是百分比的分母, 填大了不会让请求超窗,
-            // 填小了也不会截断对话 —— 钳制反而制造"显示 1M、实际按 128K 算"的不一致。
-            return new Resolution(choice, Source.USER, window, choice);
+        if (override != null && override >= MIN_LIMIT && override <= MAX_LIMIT) {
+            // 模型级设置优先: 这是界面上实际展示并校准过的值, 后端必须与它同源;
+            // window 仍回传, 界面/接口才能显示「模型默认是多少」。不做向上 min() 钳制,
+            // 避免把用户调小的预算又放大回模型窗口。
+            return new Resolution(override, Source.USER, window, override);
         }
         if (window != null && window > 0) {
             return new Resolution(window, Source.MODEL, window, null);
+        }
+        Integer choice = userChoice(userId);
+        if (choice != null) {
+            // 兼容存量用户级设置: 仅当模型没有声明窗口/没有本机覆盖时兜底,
+            // 不再覆盖模型声明值(模型设置才是主路径)。
+            return new Resolution(choice, Source.USER, null, choice);
         }
         return new Resolution(deploymentDefault(), Source.DEPLOYMENT, null, null);
     }
@@ -177,6 +192,11 @@ public class ContextLimitPreference {
      */
     public int effectiveLimit(String userId, String modelName) {
         return resolve(userId, modelName).limit();
+    }
+
+    /** 本轮实际生效上限(带模型上下文窗口覆盖值) */
+    public int effectiveLimit(String userId, String modelName, Integer override) {
+        return resolve(userId, modelName, override).limit();
     }
 
     /**

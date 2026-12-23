@@ -11,6 +11,9 @@
 
 const NEEDED_MARKER = '[[EXEC-APPROVAL-NEEDED]]'
 
+/** 会产出命令审批结果的工具：命令执行工具与技能脚本执行工具（V4.1） */
+const APPROVAL_TOOL_NAMES = new Set(['workspace_exec', 'skill_run'])
+
 function parsePayload(text) {
   if (typeof text !== 'string' || !text.startsWith(NEEDED_MARKER)) return null
   const rest = text.slice(NEEDED_MARKER.length)
@@ -27,7 +30,7 @@ function parsePayload(text) {
  * 从一条消息里取出待审批的命令。
  *
  * @param {object} msg 后端返回/本地拼装的消息（含 toolInvocations）
- * @returns {Array<{command:string, hash:string, cwd:string, timeoutSeconds:number}>}
+ * @returns {Array<{command:string, hash:string, cwd:string, timeoutSeconds:number, skill?:string, script?:string, args?:string[], scriptPreview?:string}>}
  */
 export function pendingApprovalsOf(msg) {
   const list = msg?.toolInvocations
@@ -35,7 +38,7 @@ export function pendingApprovalsOf(msg) {
   const out = []
   for (const item of list) {
     // 工具名以真实调用为准; 老数据里可能只有 result
-    if (item?.name && item.name !== 'workspace_exec') continue
+    if (item?.name && !APPROVAL_TOOL_NAMES.has(item.name)) continue
     const payload = parsePayload(item?.result)
     if (payload) out.push(payload)
   }

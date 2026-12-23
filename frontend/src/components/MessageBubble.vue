@@ -8,7 +8,7 @@
     <div class="msg-content">
       <div v-if="msg.role !== 'user'" class="msg-head">
         <span class="msg-role">Dr</span>
-        <span v-if="msgTime" class="msg-time">{{ msgTime }}</span>
+        <span v-if="msgTime" class="msg-time">{{ msgTime }}<span v-if="msgDateTime" class="msg-hover-time">{{ msgDateTime }}</span></span>
         <span v-if="!hideBody && (msg.durationMs != null || msg.tokenUsage != null)" class="msg-meta">
           <span v-if="msg.durationMs != null" title="本轮耗时（含工具调用，不含准备阶段）">{{ (msg.durationMs / 1000).toFixed(1) }}s</span>
           <span v-if="msg.tokenUsage != null">{{ formatTokens(msg.tokenUsage) }} token</span>
@@ -88,7 +88,10 @@
           等待期间补充
         </div>
 
-        <div v-if="displayContent && !hideBody" ref="bubbleEl" class="msg-bubble" v-html="bubbleHtml" @click="onBubbleClick"></div>
+        <div v-if="displayContent && !hideBody" class="msg-bubble-wrap">
+          <div ref="bubbleEl" class="msg-bubble" v-html="bubbleHtml" @click="onBubbleClick"></div>
+          <span v-if="msg.role === 'user' && msgDateTime" class="msg-hover-time msg-hover-time-side">{{ msgDateTime }}</span>
+        </div>
 
         <!-- V4.0 批 5 可视化组件: 一律走 sandbox iframe 渲染(见 WidgetFrame 的注释),
              绝不把模型输出的 HTML 交给本页面的 v-html -->
@@ -144,6 +147,7 @@ import { buildTraceSegments } from '@/utils/toolTrace'
 import { widgetsFromInvocations } from '@/utils/widget'
 import { isInterjection, stripInterjectMarker } from '@/utils/interject'
 import { hideBrokenFavicon, topFavicons } from '@/utils/sources'
+import { fmtDateTime } from '@/utils/format'
 import { useMarkdown } from '@/composables/useMarkdown'
 import { useCodeBlock } from '@/composables/useCodeBlock'
 import { renderMermaidBlocks, handleMermaidClick } from '@/composables/useMermaid'
@@ -278,6 +282,14 @@ const msgTime = computed(() => {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 })
 
+/** 悬浮展示的完整日期时间（HH:mm 之外的日期在悬停时补全；解析失败不显示） */
+const msgDateTime = computed(() => {
+  const raw = props.msg?.createdAt
+  if (!raw) return ''
+  const text = fmtDateTime(raw)
+  return text === '-' ? '' : text
+})
+
 /**
  * 本条消息里要渲染的可视化组件(V4.0 批 5)。
  * <p>流式刚落库的那条带 {@code widgets}(后端 widget 块); 刷新后从工具调用参数重建 ——
@@ -385,7 +397,7 @@ function onBubbleClick(e) {
 /* 角色行：Dr + 时间 + 耗时/token 同排（UI Demo），正文下面只留操作区 */
 .msg-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
 .msg-head .msg-role { margin-bottom: 0; }
-.msg-time { color: var(--dcdr-text-3); font-size: var(--dcdr-fs-2xs); font-variant-numeric: tabular-nums; }
+.msg-time { position: relative; color: var(--dcdr-text-3); font-size: var(--dcdr-fs-2xs); font-variant-numeric: tabular-nums; }
 .msg-head .msg-meta { margin-top: 0; margin-left: auto; gap: 10px; font-size: var(--dcdr-fs-2xs); }
 
 /* 用户消息靠右: 气泡贴右边缘、换成强调色浅底, 不带头像与角色名 ——
@@ -395,7 +407,16 @@ function onBubbleClick(e) {
 /* 让子元素各自收缩到内容宽度并靠右; 不加这句的话 .msg-content 是 flex:1 的满宽块,
    气泡会被拉满整行, "靠右"就看不出来了 */
 .msg-user .msg-content { display: flex; flex-direction: column; align-items: flex-end; }
-.msg-user .msg-bubble { max-width: 100%; background: var(--dcdr-accent-wash); border-color: var(--dcdr-accent-line); }
+.msg-user .msg-bubble { max-width: 100%; padding: 8px 14px; line-height: var(--dcdr-lh-snug); background: var(--dcdr-accent-wash); border-color: var(--dcdr-accent-line); }
+/* 气泡首尾块去掉默认外边距: 单行短消息(如"继续")原先被 <p> 的 8px 上下边距撑成近乎正方形 */
+.msg-user .msg-bubble :deep(> :first-child) { margin-top: 0; }
+.msg-user .msg-bubble :deep(> :last-child) { margin-bottom: 0; }
+.msg-bubble-wrap { position: relative; max-width: 100%; }
+/* 悬浮时间: 悬停消息时在气泡旁 / 角色行时间旁浮现完整日期时间, 不占布局、不挡正文 */
+.msg-hover-time { position: absolute; top: 50%; display: inline-flex; align-items: center; padding: 2px 10px; border-radius: var(--dcdr-radius-pill); background: var(--dcdr-surface-2); border: 1px solid var(--dcdr-border); color: var(--dcdr-text-2); font-size: var(--dcdr-fs-2xs); line-height: var(--dcdr-lh-tight); font-variant-numeric: tabular-nums; letter-spacing: var(--dcdr-ls-snug); white-space: nowrap; box-shadow: var(--dcdr-shadow-xs); pointer-events: none; opacity: 0; transform: translateY(-50%); transition: opacity var(--dcdr-dur) var(--dcdr-ease), transform var(--dcdr-dur) var(--dcdr-ease); }
+.msg-time .msg-hover-time { left: calc(100% + 8px); transform: translateY(-50%) translateX(-6px); }
+.msg-hover-time-side { right: calc(100% + 10px); transform: translateY(-50%) translateX(6px); }
+.msg-item:hover .msg-hover-time { opacity: 1; transform: translateY(-50%); }
 .msg-user .msg-images, .msg-user .msg-videos { justify-content: flex-end; }
 .msg-user .msg-meta { justify-content: flex-end; }
 .msg-user .msg-actions { justify-content: flex-end; }

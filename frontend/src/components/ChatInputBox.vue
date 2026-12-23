@@ -110,11 +110,11 @@
           <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16.4 8.2L9.2 15.4C8 16.6 6.1 16.6 4.9 15.4C3.7 14.2 3.7 12.3 4.9 11.1L12.1 3.9C13.7 2.3 16.3 2.3 17.9 3.9C19.5 5.5 19.5 8.1 17.9 9.7L10.7 16.9C9.7 17.9 8.1 17.9 7.1 16.9C6.1 15.9 6.1 14.3 7.1 13.3L13.7 6.7"/></svg>
         </label>
       </div>
-        <!-- 上下文占用圆环(V3.4): 常驻显示本轮已用 / 总上下文, 点击展开五段明细并调整分母。
+        <!-- 上下文占用圆环(V3.4): 常驻显示本轮已用 / 总上下文, 点击展开五段明细。
+             分母的设置入口只在模型下拉的「上下文大小」里, 圆环内不再重复放一套设置。
              margin-left:auto 挂在它身上, 把右侧这一组(圆环 / 模型 / 发送)整体推到右边 -->
-        <ContextUsageRing :usage="contextUsage" :limit-view="contextLimitView"
-                          :session-total="sessionTotalTokens" :saving="contextLimitSaving"
-                          @update-limit="$emit('update-limit', $event)" />
+        <ContextUsageRing :usage="contextUsage"
+                          :session-total="sessionTotalTokens" />
         <!-- 模型选择器(原在顶栏): 放在右下角这一组里, 紧挨停止/发送 ——
              切模型和"发这一条"是同一件事的两半。它不放进左下的 .input-actions:
              那组是 36x36 图标按钮且允许换行, 带文字的控件塞进去会跟着一起折行。 -->
@@ -202,15 +202,13 @@ const props = defineProps({
   pickedSkills: { type: Array, default: () => [] },
   /* ---- 底栏信息 ---- */
   contextUsage: { type: Object, default: null },
-  contextLimitView: { type: [Object, Number], default: null },
-  sessionTotalTokens: { type: Number, default: 0 },
-  contextLimitSaving: { type: Boolean, default: false }
+  sessionTotalTokens: { type: Number, default: 0 }
 })
 
 defineEmits([
   'send', 'stop', 'send-image', 'remove-file', 'files-selected',
   'approve-plan', 'workspace-bound', 'workspace-created', 'changed', 'picker-open',
-  'remove-kb', 'remove-skill', 'update-limit'
+  'remove-kb', 'remove-skill'
 ])
 
 const inputEl = ref(null)

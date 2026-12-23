@@ -4,20 +4,19 @@
       <template #subtitle>
         <p class="sub">
           按需加载的领域知识包：平时只把「简介」放进上下文，模型判断需要时才加载正文。
-          技能是纯文本、不含任何可执行内容，需要执行能力请通过依赖工具引用。
+          技能可携带 references/assets/scripts，脚本只在隔离容器中执行（绝不在宿主直接运行）。
         </p>
       </template>
       <template #actions>
         <el-button @click="$emit('go-market')">技能市场</el-button>
-        <el-button @click="openImportDialog">导入技能包</el-button>
-        <el-button type="primary" @click="openCreateDialog">新建技能</el-button>
+        <el-button type="primary" @click="openImportDialog">导入技能包</el-button>
       </template>
     </PageHeader>
 
     <div class="toolbar">
       <el-input v-model="keyword" placeholder="搜索标识 / 名称 / 简介" clearable style="width:260px" />
       <el-select v-model="categoryFilter" placeholder="全部分类" clearable style="width:170px">
-        <el-option v-for="c in usedCategories" :key="c.key" :label="c.label" :value="c.key" />
+        <el-option v-for="c in CATEGORIES" :key="c.key" :label="c.label" :value="c.key" />
       </el-select>
       <el-select v-model="statusFilter" style="width:130px">
         <el-option label="全部状态" value="all" />
@@ -34,6 +33,16 @@
       <span class="count">共 {{ filtered.length }} / {{ skills.length }} 个技能</span>
       <el-button text @click="load">刷新</el-button>
     </div>
+
+    <el-alert
+      v-if="scanErrors.length"
+      class="scan-alert"
+      type="warning"
+      show-icon
+      :title="`${scanErrors.length} 个技能文件解析失败，未进入列表`"
+      :description="scanErrorText"
+      @close="scanErrors = []"
+    />
 
     <SkeletonState v-if="loading && !filtered.length" variant="table" :rows="6" :columns="5" />
     <el-table v-else :data="pagedSkills" class="skill-table">
@@ -81,11 +90,10 @@
       <el-table-column label="来源" width="170">
         <template #default="{ row }">
           <div class="sk-origin">
-            <el-tag size="small" :type="originOf(row).type" effect="plain">{{ originOf(row).label }}</el-tag>
-            <!-- 血缘标识直接摊开显示: 补全正文、核对内容时, 这是回到"原技能"的唯一线索 ——
-                 它存在独立字段里, 所以正文被替换掉也不会丢 -->
-            <div v-if="originOf(row).ref" class="sk-origin-ref" :title="originOf(row).ref">
-              {{ originOf(row).ref }}
+            <el-tag size="small" :type="skillOriginOf(row).type" effect="plain">{{ skillOriginOf(row).label }}</el-tag>
+            <!-- 血缘标识直接摊开显示: 补全正文、核对内容时, 这是回到"原技能"的唯一线索 -->
+            <div v-if="skillOriginOf(row).ref" class="sk-origin-ref" :title="skillOriginOf(row).ref">
+              {{ skillOriginOf(row).ref }}
             </div>
             <!-- 补全正文用的地址: 直接从列表点走, 不必先打开技能读正文才发现有链接 -->
             <a
@@ -108,17 +116,18 @@
         </template>
       </el-table-column>
 
-      <el-table-column label="依赖" width="130">
+      <el-table-column label="依赖" width="140">
         <template #default="{ row }">
           <el-tooltip
-            v-if="row.missingTools?.length"
+            v-if="Array.isArray(row.missingTools) && row.missingTools.length"
             :content="`未注册: ${row.missingTools.join(', ')}`"
             placement="top"
           >
-            <el-tag size="small" type="warning">缺 {{ row.missingTools.length }} 个</el-tag>
+            <el-tag size="small" type="warning">缺 {{ row.missingTools.length }} 个依赖</el-tag>
           </el-tooltip>
-          <span v-else-if="row.requiredTools?.length" class="muted">{{ row.requiredTools.length }} 个已就绪</span>
-          <span v-else class="muted">—</span>
+          <span v-else-if="Array.isArray(row.missingTools)" class="muted">已就绪</span>
+          <!-- 兼容旧数据无 missingTools: 只报数量，不妄下「已就绪」结论 -->
+          <span v-else class="muted">{{ row.requiredTools?.length || 0 }} 个依赖</span>
         </template>
       </el-table-column>
 
@@ -138,18 +147,15 @@
         </template>
       </el-table-column>
 
-      <el-table-column label="操作" width="272" fixed="right">
+      <el-table-column label="操作" width="260" fixed="right">
         <template #default="{ row }">
-          <!-- 待补全时用「补全正文」替掉「编辑」: 同一件事, 但前者说清了现在该做什么 -->
-          <el-button
-            v-if="row.instructionsPending"
-            size="small"
-            type="primary"
-            :disabled="!row.editable"
-            @click="openEdit(row)"
-          >补全正文</el-button>
           <el-button size="small" @click="openDetail(row)">查看</el-button>
-          <el-button v-if="!row.instructionsPending" size="small" :disabled="!row.editable" @click="openEdit(row)">编辑</el-button>
+          <el-button
+            v-if="row.editable"
+            size="small"
+            :type="row.instructionsPending ? 'primary' : 'default'"
+            @click="openEdit(row)"
+          >{{ row.instructionsPending ? '去补全' : '编辑' }}</el-button>
           <el-button size="small" @click="doExport(row)">导出</el-button>
           <el-button
             size="small"
@@ -165,7 +171,7 @@
         <EmptyState v-else-if="skills.length" size="sm" icon="search"
                     title="没有匹配的技能" hint="换个关键字，或把分类 / 状态筛选清空" />
         <EmptyState v-else size="sm" icon="list" title="还没有技能"
-                    hint="点右上角「新建技能」，或去「技能市场」逛一圈" />
+                    hint="点右上角「导入技能包」，或去「技能市场」逛一圈" />
       </template>
     </el-table>
 
@@ -176,147 +182,25 @@
                      v-model:current-page="skillPage" />
     </div>
 
-    <!-- ===== 新建 / 编辑 ===== -->
-    <el-dialog v-model="formVisible" :title="form.id ? '编辑技能' : '新建技能'" width="820px" top="6vh" @closed="resetForm">
-      <!-- 待补全时的指引: 光说"请补全"没用, 要说清"做什么 + 去哪拿" -->
-      <el-alert
-        v-if="form.instructionsPending"
-        type="warning"
-        :closable="false"
-        show-icon
-        class="pending-guide"
-        title="这段正文是引入时生成的占位骨架，技能要等它补全后才会生效"
-      >
-        <ol class="pg-steps">
-          <li>打开下面的<b>来源页</b>，复制其中的技能正文（通常是 SKILL.md 全文）</li>
-          <li>粘贴替换掉「技能正文」里的<b>整段内容</b> —— 把那句 ⚠️ 说明也一起换掉</li>
-          <li>保存</li>
-          <li>回到技能列表，把该技能<b>启用</b>（引入时是停用状态）</li>
-        </ol>
-        <div class="pg-src">
-          <template v-if="form.sourceUrl">
-            来源页：<a v-if="safeHttpUrl(form.sourceUrl)" :href="safeHttpUrl(form.sourceUrl)" target="_blank" rel="noopener">{{ form.sourceUrl }}</a>
-          </template>
-          <template v-else>
-            该技能没有记录来源页地址 —— 请到当初获取它的地方复制正文，或先在下面「来源页」里补上地址。
-          </template>
-        </div>
-      </el-alert>
-      <el-form label-width="96px" label-position="right">
-        <el-form-item label="技能标识" required>
-          <el-input v-model="form.name" placeholder="kebab-case，如 excel-helper（模型按此名加载）" maxlength="64" />
-          <div class="hint">小写字母/数字/连字符，3~64 位。改名后已有对话中引用旧名的调用会失效。</div>
-        </el-form-item>
-        <el-form-item label="展示名">
-          <el-input v-model="form.displayName" placeholder="卡片标题，留空则同标识" maxlength="255" />
-        </el-form-item>
-        <el-form-item label="图标">
-          <el-input
-            v-model="form.iconUrl"
-            placeholder="https://… 或 / 开头的站内路径（留空则用首字母占位）"
-            maxlength="512"
-          />
-          <div class="hint">
-            只保存地址、不保存图片本身；因此外链失效时界面会自动回落到首字母占位。
-            为保持技能包是纯文本，不接受 base64 内联图片。
-          </div>
-        </el-form-item>
-        <el-form-item label="来源页">
-          <el-input
-            v-model="form.sourceUrl"
-            placeholder="https://…（正文的来源地址，补全或核对内容时用）"
-            maxlength="512"
-          />
-          <div class="hint">市场引入的技能会自动带上；手工建的可以留空。</div>
-        </el-form-item>
-        <!-- 血缘只读展示: 补全正文时能对上"我是在补哪个技能", 而不必回头翻市场 -->
-        <el-form-item v-if="form.sourceRef" label="来源标识">
-          <el-input :model-value="originRefText(form.sourceRef)" readonly />
-          <div class="hint">
-            引入时记下的血缘（只读，不参与保存）：补全正文不会把它冲掉，
-            日后要回原技能核对内容就看这里。
-          </div>
-        </el-form-item>
-        <el-form-item label="简介">
-          <el-input
-            v-model="form.description"
-            type="textarea"
-            :rows="3"
-            placeholder="唯一常驻上下文的内容：写清「什么时候该用它」，而不是泛泛而谈"
-          />
-        </el-form-item>
-        <div class="form-row">
-          <el-form-item label="版本">
-            <el-input v-model="form.version" placeholder="如 1.0.0" maxlength="32" />
-          </el-form-item>
-          <el-form-item label="作者">
-            <el-input v-model="form.author" placeholder="可留空" maxlength="128" />
-          </el-form-item>
-          <el-form-item label="分类">
-            <el-select v-model="form.categoryId" filterable allow-create default-first-option clearable placeholder="可选择或自建">
-              <el-option v-for="c in CATEGORIES" :key="c.key" :label="c.label" :value="c.key" />
-            </el-select>
-          </el-form-item>
-        </div>
-        <el-form-item label="标签">
-          <el-select v-model="form.tags" multiple filterable allow-create default-first-option placeholder="输入后回车添加" style="width:100%" />
-        </el-form-item>
-
-        <el-form-item label="技能正文" required>
-          <el-input
-            v-model="form.instructions"
-            type="textarea"
-            :rows="12"
-            class="mono"
-            placeholder="技能的核心：模型加载这个技能时看到的全部指令。写清步骤、判据、输出格式与边界。"
-          />
-          <div class="hint">{{ form.instructions.length }} 字符（上限 100000）</div>
-        </el-form-item>
-
-        <el-form-item label="参考资源">
-          <div class="res-editor">
-            <div v-for="(r, i) in form.resources" :key="i" class="res-row">
-              <el-input v-model="r.path" placeholder="相对路径，如 reference/api.md" class="res-path" />
-              <el-input v-model="r.content" type="textarea" :rows="3" placeholder="文本内容（仅支持 md / txt / json / csv / yaml / yml / toml）" />
-              <el-button text type="danger" @click="form.resources.splice(i, 1)">移除</el-button>
-            </div>
-            <el-button size="small" @click="form.resources.push({ path: '', content: '' })">+ 添加参考资源</el-button>
-            <div class="hint">参考资源按路径按需加载（模型要看某一条时才取回），所以大文档放这里而不是正文里。</div>
-          </div>
-        </el-form-item>
-
-        <el-form-item label="依赖工具">
-          <el-select v-model="form.requiredTools" multiple filterable allow-create default-first-option placeholder="输入工具名后回车（引用已注册工具，不捆绑）" style="width:100%" />
-          <div class="hint">只声明依赖，能力由工具本身提供。缺失只告警、不阻断保存。</div>
-        </el-form-item>
-
-        <div class="form-row switches">
-          <el-form-item label="需执行能力">
-            <el-switch v-model="form.hasExecutable" />
-            <span class="inline-hint">仅提示：该技能的工作流需要跑代码，请确保沙箱等工具已启用</span>
-          </el-form-item>
-          <el-form-item label="公开">
-            <el-switch v-model="form.isPublic" />
-            <span class="inline-hint">公开后其他用户也能加载</span>
-          </el-form-item>
-        </div>
-      </el-form>
-
-      <template #footer>
-        <el-button @click="formVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="submitForm">保存</el-button>
-      </template>
-    </el-dialog>
-
     <!-- ===== 详情 ===== -->
-    <el-dialog v-model="detailVisible" :title="detail?.displayName || detail?.name || '技能详情'" width="760px" top="8vh">
-      <div v-if="detail" v-loading="detailLoading">
-        <div class="d-meta">
-          <el-tag size="small" effect="plain">{{ detail.name }}</el-tag>
-          <el-tag v-if="detail.categoryId" size="small">{{ categoryLabel(detail.categoryId) }}</el-tag>
-          <el-tag v-if="detail.version" size="small" type="info">v{{ detail.version }}</el-tag>
-          <el-tag :type="detail.enabled ? 'success' : 'info'" size="small">{{ detail.enabled ? '已启用' : '已停用' }}</el-tag>
-          <el-tag v-if="detail.author" size="small" effect="plain">{{ detail.author }}</el-tag>
+    <el-dialog
+      v-model="detailVisible"
+      :title="detail?.displayName || detail?.name || '技能详情'"
+      width="min(940px, 94vw)"
+      top="6vh"
+      class="skill-detail-dialog"
+      @close="detailSeq++"
+    >
+      <div v-if="detail" v-loading="detailLoading" class="d-body">
+        <div class="d-head">
+          <div class="d-meta">
+            <el-tag size="small" effect="plain">{{ detail.name }}</el-tag>
+            <el-tag v-if="detail.categoryId" size="small">{{ categoryLabel(detail.categoryId) }}</el-tag>
+            <el-tag v-if="detail.version" size="small" type="info">v{{ detail.version }}</el-tag>
+            <el-tag :type="detail.enabled ? 'success' : 'info'" size="small">{{ detail.enabled ? '已启用' : '已停用' }}</el-tag>
+            <el-tag v-if="detail.author" size="small" effect="plain">{{ detail.author }}</el-tag>
+          </div>
+          <p class="d-desc">{{ detail.description || '（无简介）' }}</p>
         </div>
 
         <el-alert
@@ -326,7 +210,6 @@
           show-icon
           :title="`依赖工具未注册：${detail.missingTools.join(', ')}`"
           description="相关能力暂不可用；其余知识部分仍可正常使用。"
-          style="margin-bottom:12px"
         />
         <el-alert
           v-if="detail.hasExecutable"
@@ -334,32 +217,56 @@
           :closable="false"
           show-icon
           title="该技能声明需要可执行能力"
-          description="技能本身不含代码，请通过引用沙箱等已注册工具来提供执行能力。"
-          style="margin-bottom:12px"
+          description="技能脚本只在隔离容器中执行，不会在宿主直接运行；请确认所需运行环境已配置。"
         />
 
-        <p class="d-desc">{{ detail.description || '（无简介）' }}</p>
-
-        <el-tabs v-model="detailTab">
+        <el-tabs v-model="detailTab" class="d-tabs">
           <el-tab-pane label="技能正文" name="instruction">
-            <pre class="d-pre">{{ detail.instructions }}</pre>
+            <div class="d-panel">
+              <div class="d-panel-bar">
+                <span class="d-panel-title">SKILL.md</span>
+                <el-button text size="small" :disabled="!detail.instructions"
+                           @click="copyContent(detail.instructions, '技能正文')">复制</el-button>
+              </div>
+              <div class="d-scroll d-md" v-html="instructionsHtml"></div>
+            </div>
           </el-tab-pane>
           <el-tab-pane :label="`参考资源 (${detail.resourcePaths?.length || 0})`" name="resources">
             <EmptyState v-if="!detail.resourcePaths?.length" size="sm" icon="file"
                         title="这个技能没有参考资源"
                         hint="参考资源是 SKILL.md 之外的补充材料，作者可以不放" />
-            <template v-else>
-              <el-radio-group v-model="activeResource" size="small" class="res-tabs">
-                <el-radio-button v-for="p in detail.resourcePaths" :key="p" :value="p">{{ p }}</el-radio-button>
-              </el-radio-group>
-              <pre class="d-pre">{{ detail.resources?.[activeResource] || '' }}</pre>
-            </template>
+            <div v-else class="res-layout">
+              <div class="res-list" role="listbox" aria-label="参考资源列表">
+                <button
+                  v-for="p in detail.resourcePaths"
+                  :key="p"
+                  type="button"
+                  class="res-item"
+                  :class="{ active: activeResource === p }"
+                  role="option"
+                  :aria-selected="activeResource === p"
+                  :title="p"
+                  @click="activeResource = p"
+                >
+                  <span class="res-dir">{{ resPathParts(p).dir || '根目录' }}</span>
+                  <span class="res-file">{{ resPathParts(p).file }}</span>
+                </button>
+              </div>
+              <div class="d-panel res-panel">
+                <div class="d-panel-bar">
+                  <span class="d-panel-title" :title="activeResource">{{ activeResource || '—' }}</span>
+                  <el-button text size="small" :disabled="!detail.resources?.[activeResource]"
+                             @click="copyContent(detail.resources?.[activeResource] || '', '资源内容')">复制</el-button>
+                </div>
+                <div v-if="activeResourceIsMarkdown" class="d-scroll d-md" v-html="activeResourceHtml"></div>
+                <pre v-else class="d-scroll d-pre">{{ detail.resources?.[activeResource] || '' }}</pre>
+              </div>
+            </div>
           </el-tab-pane>
         </el-tabs>
       </div>
       <template #footer>
-        <el-button @click="detailVisible = false">关闭</el-button>
-        <el-button v-if="detail?.editable" type="primary" @click="detailVisible = false; openEdit(detail)">编辑</el-button>
+        <el-button @click="closeDetail">关闭</el-button>
       </template>
     </el-dialog>
 
@@ -369,34 +276,36 @@
         type="info"
         :closable="false"
         show-icon
-        title="技能包是单个 JSON（指令 + 参考文本），不是 zip"
+        title="技能包是整包 ZIP（SKILL.md + references/assets/scripts + 附属文件）"
         description="可用「导出」产出的格式；同名技能默认拒绝导入，勾选覆盖才会替换。"
         style="margin-bottom:12px"
       />
-      <el-input
-        v-model="importText"
-        type="textarea"
-        :rows="12"
-        class="mono"
-        placeholder='粘贴技能包 JSON，例如 {"schema":"dcdr-skill/v1","name":"my-skill","instructions":"..."}'
+      <input
+        ref="importFileInput"
+        type="file"
+        accept=".zip,application/zip"
+        class="import-file"
+        @change="onImportFileChange"
       />
       <div class="import-foot">
-        <el-checkbox v-model="importOverwrite">同名时覆盖（会替换已有正文，慎用）</el-checkbox>
-        <el-button text @click="importText = ''">清空</el-button>
+        <el-checkbox v-model="importOverwrite">同名时覆盖（会替换已有技能目录，慎用）</el-checkbox>
+        <el-button text @click="clearImportFile">清空</el-button>
       </div>
       <template #footer>
         <el-button @click="importVisible = false">取消</el-button>
         <el-button type="primary" :loading="importing" @click="submitImport">导入</el-button>
       </template>
     </el-dialog>
+
+    <SkillEditDialog v-model="editVisible" :skill="editRow" @saved="onEditSaved" />
   </div>
 </template>
 
 <script setup>
-import { computed, ref, onMounted } from 'vue'
+import { computed, ref, watch, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
-  getSkills, getSkill, createSkill, updateSkill, deleteSkill, setSkillEnabled,
+  listSkills, getSkill, deleteSkill, setSkillEnabled,
   importSkillPackage, exportSkillPackage, extractMessage
 } from '@/api'
 import PageHeader from '@/components/PageHeader.vue'
@@ -404,11 +313,16 @@ import ErrorState from '@/components/ErrorState.vue'
 import SkeletonState from '@/components/SkeletonState.vue'
 import { useLoadError } from '@/composables/useLoadError'
 import EmptyState from '@/components/EmptyState.vue'
+import SkillEditDialog from '@/components/SkillEditDialog.vue'
 import { useListQuery } from '@/composables/useListQuery'
+import { useMarkdown } from '@/composables/useMarkdown'
+import { copyText } from '@/composables/useCodeBlock'
 import { fmtDateTime } from '@/utils/format'
 import { safeHttpUrl } from '@/utils/url'
+import { skillOriginOf, formatSkillErrors } from '@/utils/skillItem'
 
-defineEmits(['go-market'])
+const props = defineProps({ editSkill: { type: String, default: '' } })
+const emit = defineEmits(['go-market', 'update:editSkill'])
 
 /**
  * 分类取值直接沿用技能市场的 13 个一级分类。
@@ -437,10 +351,11 @@ const keyword = ref('')
 const categoryFilter = ref('')
 const statusFilter = ref('all')
 const originFilter = ref('all')
-
-const formVisible = ref(false)
-const saving = ref(false)
-const form = ref(emptyForm())
+const scanErrors = ref([])
+const scanErrorText = computed(() => formatSkillErrors(scanErrors.value))
+const editVisible = ref(false)
+const editRow = ref(null)
+let detailSeq = 0
 
 const detailVisible = ref(false)
 const detailLoading = ref(false)
@@ -448,15 +363,31 @@ const detail = ref(null)
 const detailTab = ref('instruction')
 const activeResource = ref('')
 
+const { renderMarkdown } = useMarkdown()
+const instructionsHtml = computed(() => renderMarkdown(detail.value?.instructions || ''))
+const activeResourceIsMarkdown = computed(() => /\.(md|markdown)$/i.test(activeResource.value || ''))
+const activeResourceHtml = computed(() => activeResourceIsMarkdown.value
+  ? renderMarkdown(detail.value?.resources?.[activeResource.value] || '')
+  : '')
+
+function resPathParts(path) {
+  const p = String(path || '')
+  const idx = p.lastIndexOf('/')
+  return idx < 0 ? { dir: '', file: p } : { dir: p.slice(0, idx + 1), file: p.slice(idx + 1) }
+}
+
+async function copyContent(text, label) {
+  if (!text) return ElMessage.warning('没有可复制的内容')
+  const ok = await copyText(text)
+  if (ok) ElMessage.success(`${label}已复制`)
+  else ElMessage.error('复制失败')
+}
+
 const importVisible = ref(false)
 const importing = ref(false)
-const importText = ref('')
+const importFile = ref(null)
+const importFileInput = ref(null)
 const importOverwrite = ref(false)
-
-const usedCategories = computed(() => {
-  const keys = new Set(skills.value.map((s) => s.categoryId).filter(Boolean))
-  return CATEGORIES.filter((c) => keys.has(c.key))
-})
 
 const filtered = computed(() => {
   const kw = keyword.value.trim().toLowerCase()
@@ -464,10 +395,7 @@ const filtered = computed(() => {
     if (categoryFilter.value && s.categoryId !== categoryFilter.value) return false
     if (statusFilter.value === 'enabled' && !s.enabled) return false
     if (statusFilter.value === 'disabled' && s.enabled) return false
-    if (originFilter.value === 'market' && !s.sourceRef) return false
-    if (originFilter.value === 'builtin' && s.source !== 'builtin') return false
-    // 本地 = 既非内置、也没有引入血缘
-    if (originFilter.value === 'local' && (s.sourceRef || s.source === 'builtin')) return false
+    if (originFilter.value !== 'all' && skillOriginOf(s).key !== originFilter.value) return false
     if (!kw) return true
     return [s.name, s.displayName, s.description].some((v) => (v || '').toLowerCase().includes(kw))
   })
@@ -481,47 +409,17 @@ const {
   total: skillTotal
 } = useListQuery(filtered, { pageSize: 20 })
 
-/** 血缘标识去掉来源前缀 —— 'skillhub:@ns/slug' → '@ns/slug'（前缀只是内部命名空间，展示没必要带） */
-function originRefText(ref) {
-  return String(ref || '').replace(/^skillhub:/, '')
-}
-
-/**
- * 来源展示。三类互斥：内置 > 市场引入 > 本地。
- * <p>
- * 判据是 {@code sourceRef}（血缘）而不是 {@code source}：后者表达的是<b>权限归属</b>
- * （内置不可删），市场引入的技能 {@code source} 仍是 local —— 它确实就是用户自己的一条技能。
- */
-function originOf(row) {
-  if (row.source === 'builtin') return { label: '内置', type: 'info', ref: '' }
-  const ref = originRefText(row.sourceRef)
-  if (!ref) return { label: '本地', type: '', ref: '' }
-  return { label: '市场引入', type: 'warning', ref }
-}
-
-function emptyForm() {
-  return {
-    id: '', name: '', displayName: '', iconUrl: '', sourceUrl: '', description: '', version: '', author: '',
-    categoryId: '', tags: [], instructions: '', resources: [], requiredTools: [],
-    hasExecutable: false, isPublic: false,
-    // 只读展示用: 由后端按正文内容判定, 不参与提交(用户换了正文它自动变 false)
-    instructionsPending: false,
-    // 只读展示用: 血缘由导入链路写入, 刻意不放进提交载荷 ——
-    // 它若混进保存请求, 用户补全正文的那次普通编辑就会把来源清掉
-    sourceRef: ''
-  }
-}
-
 function categoryLabel(key) {
   const c = CATEGORIES.find((x) => x.key === key)
   return c ? c.label : key
 }
 
-
 async function load() {
   loading.value = true
   try {
-    skills.value = await getSkills()
+    const res = await listSkills()
+    skills.value = res.items
+    scanErrors.value = res.errors
     loadOk()
   } catch (e) {
     loadFail(e, '加载技能列表失败', skills.value.length > 0)
@@ -530,119 +428,55 @@ async function load() {
   }
 }
 
-function resetForm() {
-  form.value = emptyForm()
-}
-
-function openCreateDialog() {
-  resetForm()
-  formVisible.value = true
-}
-
-async function openEdit(row) {
-  try {
-    const d = await getSkill(row.id)
-    form.value = {
-      id: d.id,
-      name: d.name || '',
-      displayName: d.displayName || '',
-      iconUrl: d.iconUrl || '',
-      sourceUrl: d.sourceUrl || '',
-      instructionsPending: !!d.instructionsPending,
-      sourceRef: d.sourceRef || '',
-      description: d.description || '',
-      version: d.version || '',
-      author: d.author || '',
-      categoryId: d.categoryId || '',
-      tags: d.tags || [],
-      instructions: d.instructions || '',
-      resources: Object.entries(d.resources || {}).map(([path, content]) => ({ path, content })),
-      requiredTools: d.requiredTools || [],
-      hasExecutable: !!d.hasExecutable,
-      isPublic: !!d.isPublic
-    }
-    formVisible.value = true
-  } catch (e) {
-    ElMessage.error(extractMessage(e) || '加载技能详情失败')
-  }
-}
-
 async function openDetail(row) {
+  const seq = ++detailSeq
   detailVisible.value = true
   detailLoading.value = true
   detail.value = null
   detailTab.value = 'instruction'
   try {
     const d = await getSkill(row.id)
+    if (seq !== detailSeq) return
     detail.value = d
     activeResource.value = (d.resourcePaths || [])[0] || ''
   } catch (e) {
+    if (seq !== detailSeq) return
     ElMessage.error(extractMessage(e) || '加载技能详情失败')
     detailVisible.value = false
   } finally {
-    detailLoading.value = false
+    if (seq === detailSeq) detailLoading.value = false
   }
 }
 
-function buildResources() {
-  const out = {}
-  const seen = new Set()
-  for (const r of form.value.resources) {
-    const path = (r.path || '').trim()
-    if (!path) continue
-    if (seen.has(path)) throw new Error(`参考资源路径重复: ${path}`)
-    seen.add(path)
-    out[path] = r.content || ''
-  }
-  return out
+function closeDetail() {
+  detailSeq++
+  detailVisible.value = false
 }
 
-async function submitForm() {
-  const f = form.value
-  if (!f.name.trim()) return ElMessage.warning('请填写技能标识')
-  // 与后端 NAME_PATTERN 对齐: 提前拦下来能给更友好的提示, 而不是等接口报 400
-  if (!/^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$/.test(f.name.trim())) {
-    return ElMessage.warning('技能标识需为 kebab-case：小写字母/数字/连字符，3~64 位')
-  }
-  if (!f.instructions.trim()) return ElMessage.warning('技能正文不能为空 —— 它是技能的核心')
+function openEdit(row) {
+  editRow.value = row
+  editVisible.value = true
+}
 
-  let resources
-  try {
-    resources = buildResources()
-  } catch (e) {
-    return ElMessage.warning(e.message)
-  }
+function onEditSaved(saved) {
+  ElMessage.success(`已保存：${saved?.displayName || saved?.name || '技能'}`)
+  load()
+}
 
-  saving.value = true
-  try {
-    // 刻意不提交 sourceRef/instructionsPending: 前者是系统记录的血缘(由导入链路写),
-    // 后者由正文派生。把它们放进保存请求, 会让"补全正文"这次编辑顺手改动它们
-    const payload = {
-      name: f.name.trim(),
-      displayName: f.displayName.trim(),
-      iconUrl: f.iconUrl.trim(),
-      sourceUrl: f.sourceUrl.trim(),
-      description: f.description,
-      version: f.version.trim(),
-      author: f.author.trim(),
-      categoryId: f.categoryId || '',
-      tags: f.tags,
-      instructions: f.instructions,
-      resources,
-      requiredTools: f.requiredTools,
-      hasExecutable: f.hasExecutable,
-      isPublic: f.isPublic
-    }
-    if (f.id) await updateSkill(f.id, payload)
-    else await createSkill(payload)
-    ElMessage.success('保存成功')
-    formVisible.value = false
-    load()
-  } catch (e) {
-    ElMessage.error(extractMessage(e) || '保存失败')
-  } finally {
-    saving.value = false
+/** 从市场「去补全」跳入（父容器 prop 或 URL ?edit=）时自动打开对应补全弹窗，消费后清掉防重复弹 */
+function consumeEditTarget() {
+  const url = new URL(window.location.href)
+  const q = url.searchParams.get('edit')
+  const name = props.editSkill || q || ''
+  if (q) {
+    url.searchParams.delete('edit')
+    window.history.replaceState({}, '', url)
   }
+  if (!name) return
+  emit('update:editSkill', '')
+  const row = skills.value.find((s) => s.name === name || s.id === name)
+  if (!row || !row.editable) return ElMessage.warning(`技能「${name}」不存在或不可编辑`)
+  openEdit(row)
 }
 
 async function toggleEnabled(row, enabled) {
@@ -676,43 +510,42 @@ async function doDelete(row) {
 
 async function doExport(row) {
   try {
-    const pkg = await exportSkillPackage(row.id)
-    const blob = new Blob([JSON.stringify(pkg, null, 2)], { type: 'application/json' })
+    const { blob, filename } = await exportSkillPackage(row.id)
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `${pkg.name || row.name}.skill.json`
+    a.download = filename || `${row.name}.zip`
     a.click()
-    // 立即释放: 不释放会一直占着这份 blob 的内存直到页面卸载
-    URL.revokeObjectURL(url)
+    // 延迟释放: 立即 revoke 可能在下载尚未开始时断流；延迟兼顾释放内存与下载可用
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
   } catch (e) {
     ElMessage.error(extractMessage(e) || '导出失败')
   }
 }
 
 function openImportDialog() {
-  importText.value = ''
+  importFile.value = null
+  if (importFileInput.value) importFileInput.value.value = ''
   importOverwrite.value = false
   importVisible.value = true
 }
 
-async function submitImport() {
-  const raw = importText.value.trim()
-  if (!raw) return ElMessage.warning('请粘贴技能包 JSON')
+function onImportFileChange(e) {
+  importFile.value = e.target?.files?.[0] || null
+}
 
-  let parsed
-  try {
-    parsed = JSON.parse(raw)
-  } catch {
-    return ElMessage.warning('不是合法的 JSON')
-  }
-  // 兼容两种粘贴形态: 技能包本体, 或 {"skill": {...}, "overwrite": true} 的外层包装
-  const skill = parsed && parsed.skill ? parsed.skill : parsed
-  if (!skill || typeof skill !== 'object') return ElMessage.warning('技能包格式不正确')
+function clearImportFile() {
+  importFile.value = null
+  if (importFileInput.value) importFileInput.value.value = ''
+}
+
+async function submitImport() {
+  if (!importFile.value) return ElMessage.warning('请选择技能包 .zip 文件')
+  if (!importFile.value.name.toLowerCase().endsWith('.zip')) return ElMessage.warning('技能包必须是 .zip 文件')
 
   importing.value = true
   try {
-    const r = await importSkillPackage(skill, importOverwrite.value)
+    const r = await importSkillPackage(importFile.value, importOverwrite.value)
     const extra = r.warnings?.length ? `（${r.warnings.length} 条提示，见下方）` : ''
     ElMessage.success(`${r.action === 'overwritten' ? '已覆盖' : '已导入'}：${r.name}${extra}`)
     // 告警用弹窗而不是 toast: "依赖工具缺失""以停用状态导入"这类信息必须被读到
@@ -730,13 +563,19 @@ async function submitImport() {
   }
 }
 
-onMounted(load)
+watch(() => props.editSkill, (v) => { if (v) consumeEditTarget() })
+onMounted(async () => {
+  await load()
+  consumeEditTarget()
+})
 </script>
 
 <style scoped>
 .skill-view { flex: 1; overflow-y: auto; padding: var(--dcdr-space-7) var(--dcdr-space-8); background: var(--dcdr-bg-subtle); }
 .sub { margin: 0; color: var(--dcdr-text-3); font-size: var(--dcdr-fs-sm); line-height: 1.6; max-width: 720px; }
 
+.import-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; }
+.import-file { display: block; width: 100%; color: var(--dcdr-text-2); }
 .toolbar { display: flex; align-items: center; gap: var(--dcdr-space-3); margin-bottom: var(--dcdr-space-5); flex-wrap: wrap; }
 .pager { display: flex; justify-content: flex-end; padding-top: 12px; }
 .toolbar .count { color: var(--dcdr-text-3); font-size: var(--dcdr-fs-sm); margin-left: auto; }
@@ -770,28 +609,75 @@ onMounted(load)
   white-space: nowrap;
 }
 
-/* 待补全指引 */
-.pending-guide { margin-bottom: 14px; }
-.pg-steps { margin: 0 0 8px; padding-left: 18px; line-height: 1.8; }
-.pg-src { word-break: break-all; }
-.pg-src a { color: var(--dcdr-accent); }
 .sk-desc { color: var(--dcdr-text-2); font-size: var(--dcdr-fs-sm); line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .muted { color: var(--dcdr-text-3); font-size: var(--dcdr-fs-sm); }
 
-.hint { color: var(--dcdr-text-3); font-size: var(--dcdr-fs-xs); line-height: 1.6; margin-top: 4px; }
-.inline-hint { color: var(--dcdr-text-3); font-size: var(--dcdr-fs-xs); margin-left: 10px; }
-.form-row { display: flex; gap: 12px; }
-.form-row > .el-form-item { flex: 1; }
-.form-row.switches { align-items: center; }
-.mono :deep(textarea) { font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-xs); }
+.d-body { display: flex; flex-direction: column; gap: var(--dcdr-space-4); }
+.d-head {
+  padding: var(--dcdr-space-4);
+  border: 1px solid var(--dcdr-border);
+  border-radius: var(--dcdr-radius-inner);
+  background: var(--dcdr-surface-2);
+}
+.d-meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: var(--dcdr-space-2); }
+.d-desc { margin: 0; color: var(--dcdr-text-2); font-size: var(--dcdr-fs-sm); line-height: var(--dcdr-lh-normal); }
 
-.res-editor { width: 100%; }
-.res-row { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 8px; }
-.res-path { width: 220px; flex-shrink: 0; }
+.d-tabs :deep(.el-tabs__header) { margin-bottom: var(--dcdr-space-4); }
+.d-tabs :deep(.el-tabs__nav-wrap::after) { height: 1px; background: var(--dcdr-border); }
+.d-tabs :deep(.el-tabs__item) {
+  height: 36px;
+  line-height: 36px;
+  font-size: var(--dcdr-fs-sm);
+  color: var(--dcdr-text-3);
+}
+.d-tabs :deep(.el-tabs__item:hover) { color: var(--dcdr-text-1); }
+.d-tabs :deep(.el-tabs__item.is-active) { color: var(--dcdr-text-1); font-weight: var(--dcdr-fw-medium); }
+.d-tabs :deep(.el-tabs__active-bar) { height: 2px; border-radius: 2px; background: var(--dcdr-accent); }
 
-.d-meta { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
-.d-desc { color: var(--dcdr-text-2); font-size: var(--dcdr-fs-sm); line-height: 1.7; margin: 0 0 12px; }
-.d-pre { background: var(--dcdr-bg-subtle); border-radius: 6px; padding: 12px; font-size: var(--dcdr-fs-xs); line-height: 1.7; white-space: pre-wrap; word-break: break-word; max-height: 420px; overflow-y: auto; margin: 0; }
-.res-tabs { margin-bottom: 10px; display: flex; flex-wrap: wrap; gap: 6px; }
-.import-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; }
+.scan-alert { margin-bottom: var(--dcdr-space-4); }
+.d-panel { display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-inner); background: var(--dcdr-bg-subtle); }
+.d-panel-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--dcdr-space-3); padding: 6px 10px 6px 14px; background: var(--dcdr-surface-2); border-bottom: 1px solid var(--dcdr-border); }
+.d-panel-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); }
+.d-scroll { max-height: 52vh; min-height: 280px; overflow-y: auto; }
+.d-pre { margin: 0; padding: var(--dcdr-space-5) var(--dcdr-space-6); font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-xs); line-height: 1.7; white-space: pre-wrap; word-break: break-word; color: var(--dcdr-text-1); background: transparent; }
+
+/* 参考资源：左侧文件列表 + 右侧内容面板（资源多时不再把标签挤成多行） */
+.res-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--dcdr-space-4); align-items: stretch; }
+.res-list { display: flex; flex-direction: column; gap: 2px; max-height: 52vh; overflow-y: auto; padding: var(--dcdr-space-1); border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-inner); background: var(--dcdr-surface-2); }
+.res-item { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; padding: 7px 10px; border: 0; border-radius: 7px; background: transparent; color: var(--dcdr-text-2); text-align: left; cursor: pointer; font-family: inherit; transition: background-color 0.15s var(--dcdr-ease), color 0.15s var(--dcdr-ease); }
+.res-item:hover { background: var(--dcdr-hover); color: var(--dcdr-text-1); }
+.res-item.active { background: var(--dcdr-active); box-shadow: inset 2px 0 0 var(--dcdr-accent); }
+.res-dir, .res-file { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--dcdr-font-mono); }
+.res-dir { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
+.res-file { font-size: var(--dcdr-fs-xs); }
+.res-item.active .res-file { color: var(--dcdr-accent-soft); font-weight: var(--dcdr-fw-medium); }
+
+/* 正文 Markdown 排版：沿用对话正文的阅读行高，但按弹窗阅读区收窄层级 */
+.d-md { padding: var(--dcdr-space-6) var(--dcdr-space-7); color: var(--dcdr-text-1); font-size: var(--dcdr-fs-sm); line-height: var(--dcdr-lh-normal); word-break: break-word; }
+.d-md :deep(h1) { margin: 0 0 var(--dcdr-space-4); padding-bottom: var(--dcdr-space-2); border-bottom: 1px solid var(--dcdr-border); font-size: var(--dcdr-fs-xl); line-height: var(--dcdr-lh-tight); font-weight: var(--dcdr-fw-semibold); }
+.d-md :deep(h2) { margin: var(--dcdr-space-7) 0 var(--dcdr-space-2); font-size: var(--dcdr-fs-lg); line-height: var(--dcdr-lh-tight); font-weight: var(--dcdr-fw-semibold); }
+.d-md :deep(h3) { margin: var(--dcdr-space-6) 0 6px; font-size: var(--dcdr-fs-md); line-height: var(--dcdr-lh-tight); font-weight: var(--dcdr-fw-semibold); }
+.d-md :deep(h4) { margin: var(--dcdr-space-5) 0 4px; font-size: var(--dcdr-fs-sm); font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-text-2); }
+.d-md :deep(p) { margin: var(--dcdr-space-2) 0; }
+.d-md :deep(ul), .d-md :deep(ol) { margin: var(--dcdr-space-2) 0; padding-left: 22px; }
+.d-md :deep(li) { margin: 4px 0; }
+.d-md :deep(li > p) { margin: 2px 0; }
+.d-md :deep(a) { color: var(--dcdr-accent-soft); text-decoration: none; }
+.d-md :deep(a:hover) { color: var(--dcdr-accent); text-decoration: underline; }
+.d-md :deep(code) { padding: 2px 6px; border-radius: 5px; background: var(--dcdr-surface-2); color: var(--dcdr-text-1); font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-xs); }
+.d-md :deep(pre) { margin: var(--dcdr-space-3) 0; padding: var(--dcdr-space-5) var(--dcdr-space-6); overflow-x: auto; border: 1px solid var(--dcdr-code-border); border-radius: 8px; background: var(--dcdr-code-bg); color: var(--dcdr-code-fg); }
+.d-md :deep(pre code) { padding: 0; background: transparent; color: inherit; font-size: var(--dcdr-fs-xs); }
+.d-md :deep(blockquote) { margin: var(--dcdr-space-3) 0; padding: var(--dcdr-space-2) var(--dcdr-space-4); border-left: 3px solid var(--dcdr-accent-line); border-radius: 0 6px 6px 0; background: var(--dcdr-accent-wash); color: var(--dcdr-text-2); }
+.d-md :deep(.table-wrap) { overflow-x: auto; margin: var(--dcdr-space-3) 0; }
+.d-md :deep(table) { width: max-content; min-width: 100%; border-collapse: collapse; font-size: var(--dcdr-fs-xs); }
+.d-md :deep(th), .d-md :deep(td) { padding: 6px 10px; border: 1px solid var(--dcdr-border); text-align: left; }
+.d-md :deep(th) { background: var(--dcdr-surface-2); color: var(--dcdr-text-2); font-weight: var(--dcdr-fw-medium); }
+.d-md :deep(hr) { margin: var(--dcdr-space-6) 0; border: 0; border-top: 1px solid var(--dcdr-border); }
+.d-md :deep(img) { max-width: 100%; border-radius: 8px; }
+
+@media (max-width: 720px) {
+  .res-layout { grid-template-columns: 1fr; }
+  .res-list { max-height: 180px; }
+  .d-scroll { max-height: 46vh; min-height: 220px; }
+}
 </style>

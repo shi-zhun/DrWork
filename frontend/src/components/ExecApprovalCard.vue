@@ -23,6 +23,14 @@
           <span class="ea-cwd" :title="it.cwd">{{ it.cwd }}</span>
           <span v-if="it.timeoutSeconds" class="ea-timeout">超时 {{ it.timeoutSeconds }}s</span>
         </div>
+        <!-- 技能脚本执行: 命令只是临时 runner 路径, 把技能/脚本/参数/脚本摘要摊开, 避免盲批 -->
+        <div v-if="it.skill" class="ea-skill">
+          <div class="ea-skill-title">
+            技能脚本：<b>{{ it.skill }}</b> · <span class="mono">{{ it.script }}</span>
+          </div>
+          <div v-if="it.args && it.args.length" class="ea-skill-args mono">参数：{{ it.args.join(' ') }}</div>
+          <pre v-if="it.scriptPreview" class="ea-skill-preview">{{ it.scriptPreview }}</pre>
+        </div>
       </div>
     </div>
 
@@ -115,6 +123,14 @@ async function copy(text) {
 .ea-meta { margin-top: 5px; display: flex; gap: 10px; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
 .ea-cwd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 460px; }
 .ea-timeout { flex: none; }
+.ea-skill { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--dcdr-border); }
+.ea-skill-title { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-2); }
+.ea-skill-args { margin-top: 4px; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); word-break: break-all; max-height: 96px; overflow-y: auto; }
+.ea-skill-preview {
+  margin: 6px 0 0; padding: 8px; border-radius: 4px; background: var(--dcdr-bg-subtle);
+  font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); line-height: 1.6;
+  color: var(--dcdr-text-2); white-space: pre-wrap; word-break: break-word; max-height: 180px; overflow-y: auto;
+}
 
 .ea-foot { display: flex; align-items: center; gap: 8px; }
 .ea-hint { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }

@@ -180,6 +180,21 @@ export const useModelStore = defineStore('model', {
       return this.contextWindows[name] || 0
     },
     /**
+     * 某个模型当前生效的上下文窗口(模型下拉徽标、对话占用圆环、请求后端共用同一口径)。
+     * <p>优先级: 本机覆盖值 > 模型声明的 maxInputTokens; 存量覆盖值若大于模型新窗口则按新窗口封顶。
+     * @param {string} name 模型逻辑主键
+     * @returns {number} 生效窗口 token; 0 = 模型未声明且无覆盖(由后端回落到部署默认)
+     */
+    effectiveContextWindow(name) {
+      if (!name) return 0
+      const m = (this.models || []).find((x) => x.key === name)
+      const win = Number(m?.maxInputTokens)
+      const hasWindow = Number.isFinite(win) && win > 0
+      const override = this.contextWindowOf(name)
+      if (override > 0) return hasWindow ? Math.min(override, win) : override
+      return hasWindow ? win : 0
+    },
+    /**
      * 设置/清除某个模型的本机上下文窗口。
      * <p>传 null/非法值 = 清除覆盖、回到模型声明的窗口。
      * <p>只写 localStorage: 需求明确这两项不入库，所以不调 /api/chat/context-limit。

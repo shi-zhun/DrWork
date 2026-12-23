@@ -1,17 +1,25 @@
-import { api, unwrap } from './http'
+import { api, unwrap, asBlobFile } from './http'
+import { normalizeSkillRow } from '../utils/skillItem.js'
 
-// ===== V3.1 技能管理 (/api/skills) =====
-// 技能 = 按需加载的领域知识包(指令 + 参考文本), 纯文本、不含可执行内容。
+// ===== V4.1 技能管理 (/api/skills) =====
+// 技能 = 磁盘上的 SKILL.md 目录包（可带 references/assets/scripts）；脚本只在隔离容器执行。
 
-// 可见技能列表(自己的 + 公开的; admin 为全部)
-export const getSkills = () => unwrap(api.get('/api/skills'))
+// 技能目录完整响应: { items: 归一化数组, errors: SkillError{source,path,message}[] }，供管理页提示解析失败文件
+export const listSkills = async (forceReload = false) => {
+  const res = await unwrap(api.get('/api/skills', { params: { forceReload } }))
+  const items = (Array.isArray(res) ? res : (res?.items || [])).map(normalizeSkillRow)
+  return { items, errors: Array.isArray(res?.errors) ? res.errors : [] }
+}
 
-// 技能详情(含指令正文与参考资源内容)
-export const getSkill = (id) => unwrap(api.get(`/api/skills/${id}`))
+// 技能数组(对话页/专家页按列表消费; 兼容后端 SkillItem 的 disabled → enabled)
+export const getSkills = async (forceReload = false) => (await listSkills(forceReload)).items
 
-export const createSkill = (data) => unwrap(api.post('/api/skills', data))
+// 技能详情(含指令正文与参考资源内容); 文件口径下 name 即标识
+export const getSkill = (name) => unwrap(api.get(`/api/skills/${encodeURIComponent(name)}`))
 
-export const updateSkill = (id, data) => unwrap(api.put(`/api/skills/${id}`, data))
+// 更新技能: resources 省略(null)时后端保留磁盘旧资源; 保存成功自动清除骨架待补全标记
+export const updateSkill = (name, payload) =>
+  unwrap(api.put(`/api/skills/${encodeURIComponent(name)}`, payload))
 
 export const deleteSkill = (id) => unwrap(api.delete(`/api/skills/${id}`))
 
@@ -19,12 +27,20 @@ export const deleteSkill = (id) => unwrap(api.delete(`/api/skills/${id}`))
 export const setSkillEnabled = (id, enabled) =>
   unwrap(api.post(`/api/skills/${id}/enabled`, null, { params: { enabled } }))
 
-// 导入技能包(同名默认拒绝; overwrite=true 才覆盖)
-export const importSkillPackage = (skill, overwrite = false) =>
-  unwrap(api.post('/api/skills/import', { skill, overwrite }))
+// 导入整包技能(上传 .zip; 同名默认拒绝, overwrite=true 才覆盖)
+export const importSkillPackage = (file, overwrite = false) => {
+  const fd = new FormData()
+  fd.append('file', file)
+  return unwrap(api.post('/api/skills/import', fd, {
+    params: { overwrite },
+    headers: { 'Content-Type': 'multipart/form-data' }
+  }))
+}
 
-// 导出技能包(可直接分享/入库的 JSON)
-export const exportSkillPackage = (id) => unwrap(api.get(`/api/skills/${id}/export`))
+// 导出整包技能(zip: SKILL.md + references/assets/scripts + 附属文件)
+export const exportSkillPackage = (id) =>
+  api.get(`/api/skills/${id}/export`, { responseType: 'blob' })
+    .then((r) => asBlobFile(r, `${id}.zip`))
 
 // ===== V3.1 技能市场 (/api/skill-market) =====
 // 外部依赖(SkillHub), 默认关闭。status 不受开关限制, 用于区分"未启用"与"上游异常"。

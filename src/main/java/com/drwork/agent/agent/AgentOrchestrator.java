@@ -456,7 +456,7 @@ public class AgentOrchestrator {
             List<Message> contextForEstimate,
             boolean nearLimit,
             int estTokens,
-            int contextLimit,      // 本轮生效的总上下文上限(模型声明优先 → 用户设置 → 部署默认), 百分比与告警共用同一个分母
+            int contextLimit,      // 本轮生效的总上下文上限(模型设置/声明 → 部署默认), 百分比、压缩与告警共用同一个分母
             List<String> agentAllowedTools,
             String historyNotice,   // 上下文视图的调整说明(压缩/截断); 为空表示本轮未裁剪
             List<Map<String, Object>> forcedKbSources,  // 强制检索(RAG 显式模式)命中的引用来源, 供 done 块下发前端
@@ -958,7 +958,7 @@ public class AgentOrchestrator {
                                 // 原样重发; B 形态到此为止, 用户的允许由恢复接口直接执行。
                                 // 判定提前到落库之前: 待确认时这一轮已经结束, 插话不能再往里并(并了也没人答)
                                 final boolean halting = execApprovalRequests.mode().isResume()
-                                        && !ExecApprovalGate.pendingOf(resultsById).isEmpty();
+                                        && execApprovalRequests.hasPersistedHalt(resultsById);
                                 Flux<ChatChunk> next = nextTool.concatWith(Mono.fromCallable(() -> {
                                     List<Message> roundMsgs = new ArrayList<>();
                                     roundMsgs.add(assistMsg);
@@ -3492,7 +3492,8 @@ public class AgentOrchestrator {
         //    上限要在策略之前解析: 是否压缩、压缩到多少, 都取决于"这个模型有多大的窗口" ——
         //    窗口按模型声明解析(max-input-tokens), 模型没声明才回落到用户设置/部署默认。
         //    这里用 request.getModel(): Agent 定义已在本方法开头合并进去, 路由不会把显式指定的模型换掉。
-        int contextLimit = contextLimitPreference.effectiveLimit(userId, request.getModel());
+        int contextLimit = contextLimitPreference.effectiveLimit(
+                userId, request.getModel(), request.getContextWindow());
         List<Message> fullHistory = memory.load(sessId);
         // V4.0 批 2: 先把上一轮「待确认」的命令结果落定(已批准 / 已拒绝), 再组装上下文视图。
         // 不落定的话模型这一轮仍会看到"等你确认"的旧结果, 而用户以为自己已经答过了;
@@ -4515,7 +4516,7 @@ public class AgentOrchestrator {
         try {
             List<String> manualSkillNames = request == null ? null : request.getSkillNames();
             for (SystemPromptProperties.PromptFragment f
-                    : skillCatalogProvider.skillPrompts(userId, manualSkillNames)) {
+                    : skillCatalogProvider.skillPrompts(userId, sessionId, manualSkillNames)) {
                 injectIfAbsent(sink, f);
             }
         } catch (Exception e) {

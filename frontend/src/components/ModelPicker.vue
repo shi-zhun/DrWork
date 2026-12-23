@@ -115,8 +115,9 @@ const currentIcon = computed(() => modelIcons.value[resolveModelBrand(props.mode
  * 没声明（或自定义模型）一律不显示 —— 标一个猜出来的数字，用户会当成真值去规划长文档。
  */
 function effectiveCtx(m) {
-  const override = modelStore.contextWindowOf(m?.key)
-  if (override > 0) return override
+  // 与对话占用圆环、后端请求共用 store 里的同一个口径(本机覆盖 > 模型声明, 且不超过模型窗口)
+  const fromStore = modelStore.effectiveContextWindow(m?.key)
+  if (fromStore > 0) return fromStore
   const n = Number(m?.maxInputTokens)
   return Number.isFinite(n) && n > 0 ? n : 0
 }

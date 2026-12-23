@@ -14,11 +14,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * 这是一个<b>指向外部服务</b>的能力, 是否允许出网应由部署方显式决定, 而不是默认就往外连。
  * 关闭时所有市场接口直接返回明确提示, 不发起任何网络请求。
  * <p>
- * <b>导入的技能没有正文</b>: SkillHub 的公开接口只发放"发现层"(元数据),
- * 技能包正文走客户端私有通道({@code backend:skillhub-download-url} / {@code backend:skillhub-install}),
- * 实测 {@code /api/v1/skills/{slug}/download} 对 GET/POST 均返回 405, 详情与版本响应里
- * 也不含任何包地址。所以这里刻意<b>不假装能一键装好</b>: 导入产出的是"元数据骨架 +
- * 待补全占位正文", 并自动停用(详见 {@link SkillMarketService#install})。
+ * <b>整包下载</b>: 公开发现接口只给元数据, 但 {@code api.skillhub.cn/api/v1/download}
+ * 会 302 到对象存储的整包 zip（WorkBuddy 客户端同款通道）。市场引入优先下载整包并走
+ * {@code SkillPackageService.importZip}; 下载不可用/未启用时降级为元数据骨架, 不假装整包安装。
  */
 @Data
 @ConfigurationProperties(prefix = "agent.skill.hub")
@@ -29,6 +27,32 @@ public class SkillHubProperties {
 
     /** SkillHub 服务地址 */
     private String baseUrl = "https://lightmake.site";
+
+    /**
+     * 是否启用整包下载（默认开启；失败/未开放时市场引入会降级为元数据骨架并告警）。
+     */
+    private boolean downloadEnabled = true;
+
+    /**
+     * 整包下载服务地址。与发现层的 {@link #baseUrl} 分开：实测发现层在 lightmake.site，
+     * 而 {@code /api/v1/download} 在 api.skillhub.cn（302 到对象存储 zip）。
+     */
+    private String downloadBaseUrl = "https://api.skillhub.cn";
+
+    /**
+     * 可选 {@code X-API-Key}；需要鉴权的技能从这里注入，空 = 不带。
+     * <p>只从环境变量/配置注入，禁止把真实 key 写进仓库或日志。
+     */
+    private String downloadApiKey = "";
+
+    /** 整包下载超时（秒）：比发现层 10s 略长，zip 可能上百 KB */
+    private int downloadTimeoutSeconds = 30;
+
+    /** 单次整包下载字节上限（与技能整包导入上限同量级，防异常大包） */
+    private long maxDownloadBytes = 20L * 1024 * 1024;
+
+    /** 下载重定向最大次数（302 → 对象存储） */
+    private int maxRedirects = 5;
 
     /**
      * 出站响应超时(秒)。
