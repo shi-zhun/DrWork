@@ -427,3 +427,10 @@ COMMENT ON COLUMN generations.end_image_url IS '视频尾帧参考图路径(首�
 --       全新部署时本段随 07_ 脚本自动执行, 删掉空表无副作用。
 -- =============================================================================
 DROP TABLE IF EXISTS skill_definitions;
+
+-- =============================================================================
+-- V4.1 Token 消耗明细: 每条回答的输入/输出/缓存/思考拆分 + 逐次模型调用明细
+-- 存 JSON(结构见 TokenDetail); 老消息为 NULL, 界面降级为只显示总计。
+-- =============================================================================
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS token_detail_json TEXT;
+COMMENT ON COLUMN messages.token_detail_json IS '本轮回答的 Token 消耗明细(JSON: input/output/cache/reasoning + calls)';

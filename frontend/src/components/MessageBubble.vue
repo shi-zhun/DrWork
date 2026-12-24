@@ -113,14 +113,10 @@
           生成失败，内容可能不完整
         </div>
 
-        <!-- 每条回答自己的 token 消耗: 落在回答正文下方（不是输入框底栏），逐条各自统计 -->
-        <div v-if="answerTokens != null" class="msg-token" title="这条回答的模型 token 消耗">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M13 3.5L5.5 13h5.2L10 20.5 18.5 11h-5.4L13 3.5z" />
-          </svg>
-          本次消耗 <b>{{ formatTokens(answerTokens) }}</b> tokens
-        </div>
+        <!-- 每条回答自己的 token 消耗: 点击展开「Token 消耗明细」弹层(输入/输出/缓存/思考 + 调用明细) -->
+        <TokenDetailPopover v-if="answerTokens != null"
+                            :token-usage="msg.tokenDetail?.total ?? answerTokens"
+                            :detail="msg.tokenDetail || null" />
 
         <!-- 操作区与反馈区(第 4 批拆到 MessageActions: 反馈面板的交互不再牵动正文渲染) -->
         <MessageActions
@@ -151,6 +147,7 @@ import ThinkingTrace from '@/components/ThinkingTrace.vue'
 import WidgetFrame from '@/components/WidgetFrame.vue'
 import MessageSources from '@/components/MessageSources.vue'
 import MessageActions from '@/components/MessageActions.vue'
+import TokenDetailPopover from '@/components/TokenDetailPopover.vue'
 import { buildTraceSegments } from '@/utils/toolTrace'
 import { widgetsFromInvocations } from '@/utils/widget'
 import { isInterjection, stripInterjectMarker } from '@/utils/interject'
@@ -240,15 +237,6 @@ const { renderBubbleHtml } = useMarkdown()
 const { handleCodeClick } = useCodeBlock((payload) => emit('preview-code', payload))
 
 const hasSources = computed(() => props.msg?.sources && props.msg.sources.length > 0)
-
-/**
- * token 数展示: >= 1000 用 K(保留一位小数), 否则原值。
- * <p>与上下文弹层同一口径 —— 同一屏里"3.2K"和"3200"并排会看起来像两个量级。
- */
-function formatTokens(value) {
-  const n = Number(value) || 0
-  return n >= 1000 ? `${(n / 1000).toFixed(1)}K` : String(n)
-}
 
 /**
  * 历史消息兼容: 旧版本后端会把非图片工具的执行结果原样拼到回答末尾 ——
@@ -532,16 +520,7 @@ function onBubbleClick(e) {
 .cursor { animation: blink 1s infinite; color: var(--dcdr-accent); font-weight: var(--dcdr-fw-bold); }
 @keyframes blink { 50% { opacity: 0; } }
 
-/* 每条回答的 token 消耗: 轻量标签, 与回答正文左对齐, 在操作按钮上方 */
-.msg-token {
-  display: inline-flex; align-items: center; gap: 4px;
-  margin-top: 8px; padding: 2px 8px; border-radius: 8px;
-  background: var(--dcdr-bg-subtle); border: 1px solid var(--dcdr-border);
-  font-size: var(--dcdr-fs-2xs); line-height: 1.5; color: var(--dcdr-text-3);
-  font-variant-numeric: tabular-nums;
-}
-.msg-token svg { width: 11px; height: 11px; flex: none; color: var(--dcdr-text-3); }
-.msg-token b { font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-text-2); }
+/* .msg-token 已迁入 components/TokenDetailPopover.vue(本次消耗入口 + 明细弹层) */
 
 /* .msg-actions / .btn* 在 styles/bubble.css（与 MessageActions 共用），本组件不再重复定义 */
 

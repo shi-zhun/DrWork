@@ -394,6 +394,7 @@ public abstract class OpenAiCompatibleChatProvider implements ChatModelProvider 
                                             + "cacheRead={}, cacheCreation={}",
                                     prompt, completion, total, cache[0], cache[1]);
                             ChatChunk usageChunk = ChatChunk.usage(prompt, completion, total, cache[0], cache[1]);
+                            usageChunk.getTokenUsage().setReasoningTokens(parseReasoningTokens(usageNode, completion));
                             JsonNode finishNode = root.path("choices").path(0).path("finish_reason");
                             if (!finishNode.isMissingNode() && !finishNode.isNull()) {
                                 String fr = finishNode.asText();
@@ -531,5 +532,17 @@ public abstract class OpenAiCompatibleChatProvider implements ChatModelProvider 
         int prompt = usageNode.path("prompt_tokens").asInt(0);
         if (prompt > 0 && read > prompt) read = prompt;
         return new int[]{Math.max(read, 0), Math.max(creation, 0)};
+    }
+
+    /**
+     * 读取输出中的思考过程 token 数。OpenAI 标准字段在 {@code completion_tokens_details.reasoning_tokens}；
+     * 未上报按 0 处理（不臆造）。夹到输出总量以内，避免网关口径不一致造成「思考 > 输出」。
+     */
+    static int parseReasoningTokens(JsonNode usageNode, int completion) {
+        if (usageNode == null || usageNode.isMissingNode() || usageNode.isNull()) return 0;
+        int r = usageNode.path("completion_tokens_details").path("reasoning_tokens").asInt(0);
+        if (r <= 0) r = usageNode.path("output_tokens_details").path("reasoning_tokens").asInt(0);
+        if (r < 0) r = 0;
+        return completion > 0 ? Math.min(r, completion) : r;
     }
 }

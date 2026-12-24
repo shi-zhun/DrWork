@@ -319,6 +319,7 @@ public class LangChain4jChatProvider implements ChatModelProvider {
                 u.setCompletion(nz(usage.outputTokenCount()));
                 u.setTotal(nz(usage.totalTokenCount()));
                 u.setCacheReadTokens(cacheReadTokens(usage));
+                u.setReasoningTokens(reasoningTokens(usage));
                 response.setTokenUsage(u);
             }
             return response;
@@ -414,6 +415,7 @@ public class LangChain4jChatProvider implements ChatModelProvider {
                         ChatChunk usageChunk = ChatChunk.usage(
                                 nz(usage.inputTokenCount()), nz(usage.outputTokenCount()), nz(usage.totalTokenCount()),
                                 cacheReadTokens(usage), 0);
+                        usageChunk.getTokenUsage().setReasoningTokens(reasoningTokens(usage));
                         String fr = mapFinishReason(completeResponse.metadata().finishReason());
                         if (fr != null) {
                             usageChunk.setFinishReason(fr);
@@ -949,5 +951,16 @@ public class LangChain4jChatProvider implements ChatModelProvider {
         int input = nz(usage.inputTokenCount());
         // 缓存读不会超过输入总量: 夹一下, 避免个别网关口径不一致导致命中率 >100%
         return input > 0 ? Math.min(cached, input) : Math.max(cached, 0);
+    }
+
+    /**
+     * 读取输出中的思考过程 token 数（OpenAI 兼容字段 {@code completion_tokens_details.reasoning_tokens}，
+     * 框架落在 {@link OpenAiTokenUsage#outputTokensDetails()}）。非 OpenAI 系或未上报按 0 处理。
+     */
+    private static int reasoningTokens(TokenUsage usage) {
+        if (!(usage instanceof OpenAiTokenUsage openAi)) return 0;
+        OpenAiTokenUsage.OutputTokensDetails details = openAi.outputTokensDetails();
+        if (details == null || details.reasoningTokens() == null) return 0;
+        return Math.max(0, Math.min(details.reasoningTokens(), nz(usage.outputTokenCount())));
     }
 }

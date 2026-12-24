@@ -118,6 +118,24 @@ public class InMemoryChatMemory implements ChatMemory {
         return toJsonToolCalls(trace);
     }
 
+    private static com.drwork.agent.dto.TokenDetail parseTokenDetail(String json) {
+        if (json == null || json.isBlank()) return null;
+        try {
+            return MAPPER.readValue(json, com.drwork.agent.dto.TokenDetail.class);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String toJsonTokenDetail(com.drwork.agent.dto.TokenDetail detail) {
+        if (detail == null) return null;
+        try {
+            return MAPPER.writeValueAsString(detail);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     @Override
     public List<Message> load(String sessionId) {
         List<MessageEntity> entities = messageRepository.findBySessionIdOrderBySeqAsc(sessionId);
@@ -125,6 +143,7 @@ public class InMemoryChatMemory implements ChatMemory {
         for (MessageEntity e : entities) {
             Message m = new Message(e.getRole(), e.getContent(), e.getModel(), e.getReasoningContent());
             m.setTokenUsage(e.getTokenUsage());
+            m.setTokenDetail(parseTokenDetail(e.getTokenDetailJson()));
             m.setDurationMs(e.getDurationMs());
             m.setError(e.getError());
             m.setInterrupted(e.getInterrupted());
@@ -168,6 +187,7 @@ public class InMemoryChatMemory implements ChatMemory {
         entity.setCreatedAt(LocalDateTime.now());
         entity.setReasoningContent(message.getReasoningContent());
         entity.setTokenUsage(message.getTokenUsage());
+        entity.setTokenDetailJson(toJsonTokenDetail(message.getTokenDetail()));
         entity.setDurationMs(message.getDurationMs());
         entity.setError(message.getError());
         entity.setInterrupted(message.getInterrupted());

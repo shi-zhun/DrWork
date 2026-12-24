@@ -33,6 +33,7 @@ import com.drwork.agent.dto.ContextUsage;
 import com.drwork.agent.common.exception.BusinessException;
 import com.drwork.agent.dto.ChatResponse;
 import com.drwork.agent.dto.SessionDTO;
+import com.drwork.agent.dto.TokenDetail;
 import com.drwork.agent.agent.image.ChatImageService;
 import com.drwork.agent.dto.ChatImageRequest;
 import com.drwork.agent.model.provider.ChatModelProvider;
@@ -639,6 +640,8 @@ public class AgentOrchestrator {
                         final ActiveChatRegistry.ChatHandle[] handleHolder = new ActiveChatRegistry.ChatHandle[1];
                         // 捕获模型真实返回的 token 消耗与结束原因, 用于回填 done 块
                         final ChatResponse.TokenUsage[] usageHolder = new ChatResponse.TokenUsage[1];
+                        // 本轮回答内每次模型调用的明细(逐轮汇总成「Token 消耗明细」弹层, V4.1)
+                        final List<TokenDetail.Call> turnCalls = Collections.synchronizedList(new ArrayList<>());
                         final String[] finishReasonHolder = new String[1];
                         // 本轮已下发给前端的「模型侧错误」文案(余额不足 / 鉴权失败 / 上游 5xx 等), 首个为准。
                         // 收尾时据它判断: 错误原因已经说过了, 就不能再补一条"本轮没有返回任何内容"把原因盖掉
@@ -781,7 +784,7 @@ public class AgentOrchestrator {
                         usageHolder[0] = null;
                         Flux<ChatChunk> upstream = tracedRound(
                                 provider.stream(request, history, false).doOnNext(collector),
-                                t, "round-1", provider, usageHolder, request, history);
+                                t, "round-1", provider, usageHolder, request, history, turnCalls);
 
                         // 工具循环尾部: 若模型发起工具调用, 将本轮工具结果回填 history 后再发起下一轮生成;
                         // 否则收尾。每一轮回灌的是该轮自己的工具调用与结果(支持 agentic 多步),
@@ -870,7 +873,7 @@ public class AgentOrchestrator {
                                     sessionBudgetLimited[0], maxTokensPerSession, ctx.sessionTokensBefore(),
                                     roundsLimited[0], maxRounds,
                                     history, sentToolDefs, ctx.contextLimit(), askPending,
-                                    suppressAssistantSave[0], turnTrace, traceMarked, modelErrorHolder[0]));
+                                    suppressAssistantSave[0], turnTrace, traceMarked, modelErrorHolder[0], turnCalls));
 
                             if (askPending) {
                                 // 本批调用登记为「已发起、未执行」: 收尾会把 assistant 消息连 tool_calls 一起落库,
@@ -1031,7 +1034,8 @@ public class AgentOrchestrator {
                                             usageHolder[0] = null;
                                             Flux<ChatChunk> round = tracedRound(
                                                     provider.stream(request, history, false).doOnNext(collector),
-                                                    t, "round-" + (toolRound[0] + 1), provider, usageHolder, request, history);
+                                                    t, "round-" + (toolRound[0] + 1), provider, usageHolder, request, history,
+                                                    turnCalls);
                                             // 确认块先出: 用户的话是乐观渲染的, 没有这条他分不清
                                             // "它记下了"和"我打字时它刚好收尾了"
                                             return interject == null
@@ -1056,7 +1060,7 @@ public class AgentOrchestrator {
                                 if (interjectEnabled && roomForOneMore
                                         && handleHolder[0] != null && handleHolder[0].hasInterjection()) {
                                     return interjectionRound(sessId, handleHolder[0], history, provider,
-                                            request, collector, t, usageHolder, toolRound, tailRef, finish);
+                                            request, collector, t, usageHolder, toolRound, tailRef, finish, turnCalls);
                                 }
                                 return finish;
                             }
@@ -1076,7 +1080,8 @@ public class AgentOrchestrator {
                             usageHolder[0] = null;
                             return tracedRound(
                                     provider.stream(wrapUpReq, wrapUpHistory, false).doOnNext(collector),
-                                    t, "round-" + (toolRound[0] + 2) + "-wrapup", provider, usageHolder, wrapUpReq, wrapUpHistory)
+                                    t, "round-" + (toolRound[0] + 2) + "-wrapup", provider, usageHolder, wrapUpReq, wrapUpHistory,
+                                    turnCalls)
                                     .concatWith(finish);
                         });
                         tailRef.set(tailFlux);
@@ -1145,6 +1150,9 @@ public class AgentOrchestrator {
                             int estC = u.getCompletion();
                             int estT = u.getTotal();
                             long durationMs = (System.nanoTime() - startNanos) / 1_000_000;
+                            boolean intMeasured = usageHolder[0] != null && usageHolder[0].getTotal() > 0;
+                            TokenDetail intDetail = buildTokenDetail(turnCalls, u, estP, estC,
+                                    intMeasured, provider.getKey(), durationMs);
                             // 手动终止也要保留已生成的部分(即使不完整)
                             String intC = accumulated.toString();
                             String intR = reasoningAccumulated.toString();
@@ -1154,6 +1162,8 @@ public class AgentOrchestrator {
                                     partial.setInterrupted(true);
                                     // 中断消息同样记耗时: 用户点停止的那一刻, "已经跑了多久"正是复盘要看的信息
                                     partial.setDurationMs(durationMs);
+                                    partial.setTokenDetail(intDetail);
+                                    partial.setTokenUsage(intDetail.getTotal());
                                     // 中断时已发生的思考与工具同样按时间线落库, 刷新后不会退回"整段思考 + 工具堆末尾"
                                     markTraceTail(turnTrace, traceMarked, intR.length());
                                     if (!turnTrace.isEmpty()) {
@@ -1174,7 +1184,9 @@ public class AgentOrchestrator {
                                 // 中断路径的 usage 也带上缓存明细(真实 usage 优先时 u 里本就有)
                                 intDone.getTokenUsage().setCacheReadTokens(u.getCacheReadTokens());
                                 intDone.getTokenUsage().setCacheCreationTokens(u.getCacheCreationTokens());
+                                intDone.getTokenUsage().setReasoningTokens(u.getReasoningTokens());
                             }
+                            intDone.setTokenDetail(intDetail);
                             sink.next(intDone);
                             sink.complete();
                             activeChatRegistry.unregister(sessId);
@@ -1256,7 +1268,8 @@ public class AgentOrchestrator {
     private static Flux<ChatChunk> tracedRound(Flux<ChatChunk> round, com.drwork.agent.common.log.LlmCallTrace t,
                                                String purpose, ChatModelProvider provider,
                                                ChatResponse.TokenUsage[] usageHolder,
-                                               ChatRequest request, List<Message> contextHistory) {
+                                               ChatRequest request, List<Message> contextHistory,
+                                               List<TokenDetail.Call> calls) {
         final long[] start = {0L};
         // 请求参数明细快照(供调用链详情页展示该轮发给模型的参数, 含实际提交的 system prompt)
         java.util.Map<String, Object> params = new java.util.LinkedHashMap<>();
@@ -1299,25 +1312,62 @@ public class AgentOrchestrator {
                 // summary(触发落库)。若此处用 doFinally, 最后一轮的记录会晚于 summary,
                 // 该轮步骤直接丢失(实测: 单轮对话的日志里只剩 routing)。
                 // 三个 doOnXxx 都在信号向下游传播"之前"执行, 保证记录先于落库。
-                .doOnComplete(() -> recordRound(t, purpose, provider, usageHolder, start, false, params, roundOutput))
-                .doOnError(e -> recordRound(t, purpose, provider, usageHolder, start, false, params, roundOutput))
-                .doOnCancel(() -> recordRound(t, purpose, provider, usageHolder, start, true, params, roundOutput));
+                .doOnComplete(() -> recordRound(t, purpose, provider, usageHolder, start, false, params, roundOutput, calls))
+                .doOnError(e -> recordRound(t, purpose, provider, usageHolder, start, false, params, roundOutput, calls))
+                .doOnCancel(() -> recordRound(t, purpose, provider, usageHolder, start, true, params, roundOutput, calls));
     }
 
     /** 记录一轮 LLM 调用步骤(供 tracedRound 的三个终止回调复用; interrupted 仅取消时为 true) */
     private static void recordRound(com.drwork.agent.common.log.LlmCallTrace t, String purpose,
                                     ChatModelProvider provider, ChatResponse.TokenUsage[] usageHolder,
                                     long[] start, boolean interrupted, Map<String, Object> params,
-                                    StringBuilder roundOutput) {
+                                    StringBuilder roundOutput, List<TokenDetail.Call> calls) {
         ChatResponse.TokenUsage u = usageHolder[0];
+        long costMs = (System.nanoTime() - start[0]) / 1_000_000;
         // 本轮输出预览: 中断/出错时记的是"已产出的部分", 这正是排查最需要的现场
         com.drwork.agent.common.log.LlmCallTrace.putOutput(params, roundOutput);
         t.recordLlm(purpose, provider.getKey(),
                 u != null ? u.getPrompt() : null,
                 u != null ? u.getCompletion() : null,
-                (System.nanoTime() - start[0]) / 1_000_000,
+                costMs,
                 interrupted,
                 params);
+        if (calls != null && u != null) {
+            calls.add(tokenCall(purpose, provider.getKey(), u, costMs, interrupted, false));
+        }
+    }
+
+    /** 把一次模型调用的 usage 复制成明细条目(缓存/思考字段原样带出, 由 TokenDetail.of 统一夹紧) */
+    private static TokenDetail.Call tokenCall(String purpose, String model, ChatResponse.TokenUsage u,
+                                              long durationMs, boolean interrupted, boolean estimated) {
+        TokenDetail.Call c = new TokenDetail.Call();
+        c.setPurpose(purpose);
+        c.setModel(model);
+        c.setInput(u.getPrompt());
+        c.setOutput(u.getCompletion());
+        c.setCacheRead(u.getCacheReadTokens());
+        c.setCacheWrite(u.getCacheCreationTokens());
+        c.setReasoning(u.getReasoningTokens());
+        c.setDurationMs(durationMs);
+        c.setInterrupted(interrupted);
+        c.setEstimated(estimated);
+        return c;
+    }
+
+    /**
+     * 汇总本轮回答的 token 明细。
+     * <p>模型未上报 usage(或某轮缺失)时用收尾的兜底估算补一条, 保证弹层不空;
+     * 已实测时直接聚合逐轮明细, 不再用最后一轮覆盖前面的工具轮消耗。
+     */
+    private static TokenDetail buildTokenDetail(List<TokenDetail.Call> calls, ChatResponse.TokenUsage finalUsage,
+                                                int p, int c, boolean measured, String model, long durationMs) {
+        List<TokenDetail.Call> list = calls == null
+                ? new ArrayList<>() : Collections.synchronizedList(new ArrayList<>(calls));
+        if (!measured || list.isEmpty()) {
+            ChatResponse.TokenUsage usage = finalUsage != null ? finalUsage : new ChatResponse.TokenUsage(p, c, p + c);
+            list.add(tokenCall("round-last", model, usage, durationMs, false, !measured));
+        }
+        return TokenDetail.of(list);
     }
 
     /** 调用链打点: 包装一批工具执行流, 记录工具名(去重)、每个调用的参数与结果摘要、整批耗时 */
@@ -2133,7 +2183,7 @@ public class AgentOrchestrator {
                                               com.drwork.agent.common.log.LlmCallTrace t,
                                               ChatResponse.TokenUsage[] usageHolder, int[] toolRound,
                                               AtomicReference<Flux<ChatChunk>> tailRef,
-                                              Flux<ChatChunk> whenNothing) {
+                                              Flux<ChatChunk> whenNothing, List<TokenDetail.Call> turnCalls) {
         return Mono.fromCallable(() -> {
                     String text = handle.drainInterjections();
                     if (text != null) {
@@ -2162,7 +2212,7 @@ public class AgentOrchestrator {
                             .concatWith(tracedRound(
                                     provider.stream(request, history, false).doOnNext(collector),
                                     t, "round-" + (toolRound[0] + 1) + "-interject", provider, usageHolder,
-                                    request, history))
+                                    request, history, turnCalls))
                             // 接回主循环: 这一轮若又发起工具调用, 工具链照常继续
                             .concatWith(Flux.defer(() -> tailRef.get()));
                 });
@@ -3147,7 +3197,7 @@ public class AgentOrchestrator {
                                              boolean askUserPending,
                                              boolean suppressAssistantSave,
                                              List<Map<String, Object>> turnTrace, int[] traceMarked,
-                                            String modelErrorMessage) {
+                                             String modelErrorMessage, List<TokenDetail.Call> turnCalls) {
         // V4.0 批 3: 审批挂起轮只发 done / 记成本, 不再补一条 assistant 消息 ——
         // 本轮的 assistant(tool_calls) 已随工具往返落库, 再存一条正文会让同一次尝试出现两遍。
         // assistantSaved 仍要占位: 中断回调据此判断"已经收过尾", 否则用户点停止会补存一份残稿。
@@ -3171,6 +3221,8 @@ public class AgentOrchestrator {
         int t = u.getTotal();
         long durationMs = (System.nanoTime() - startNanos) / 1_000_000;
         String fr = finishReasonHolder[0];
+        // V4.1 Token 消耗明细: 汇总本轮回答内所有模型调用(含工具循环各轮), 同时随消息落库与 done 下发
+        TokenDetail tokenDetail = buildTokenDetail(turnCalls, u, p, c, measuredUsage, provider.getKey(), durationMs);
 
         // V3.0-beta F-34: 记录本次对话 token 用量 (成本统计/配额口径, 仅模型自身消耗;
         // 路由为平台探测成本, 不计入用户用量 —— 见 routing_logs.token 字段)。
@@ -3298,6 +3350,9 @@ public class AgentOrchestrator {
             if (collectedSources != null && !collectedSources.isEmpty()) {
                 assistantMessage.setSources(new ArrayList<>(collectedSources));
             }
+            assistantMessage.setTokenDetail(tokenDetail);
+            // 「本次消耗」口径改为本轮全部模型调用之和(此前只取最后一轮, 多轮工具任务偏低)
+            assistantMessage.setTokenUsage(tokenDetail.getTotal());
             Message toSave = assistantMessage;
             saveMono = Mono.fromCallable(() -> { memory.save(sessId, toSave); return null; })
                     .subscribeOn(Schedulers.boundedElastic())
@@ -3352,7 +3407,9 @@ public class AgentOrchestrator {
         if (doneChunk.getTokenUsage() != null) {
             doneChunk.getTokenUsage().setCacheReadTokens(u.getCacheReadTokens());
             doneChunk.getTokenUsage().setCacheCreationTokens(u.getCacheCreationTokens());
+            doneChunk.getTokenUsage().setReasoningTokens(u.getReasoningTokens());
         }
+        doneChunk.setTokenDetail(tokenDetail);
         if (sessionBudgetLimited) {
             // V4.0 批 2 单会话预算: 与 token 上限、轮次上限共用 contextWarning 通道, 但必须点名"整个会话",
             // 否则用户会以为"再发一条消息就能继续"，而预算仍然没变

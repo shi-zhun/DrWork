@@ -232,7 +232,7 @@ export function useChatStream(ctx) {
   }
 
   /** 本轮 token 用量与耗时: 随回答落到本地消息上 */
-  const lastTokenUsage = ref(null)
+  const lastTokenUsage = ref(null); const lastTokenDetail = ref(null)
   const lastDurationMs = ref(null)
 
   /** 等这一轮真正结束（插话没排上时用来退化成普通发送；超时返回，不无限等） */
@@ -291,7 +291,7 @@ export function useChatStream(ctx) {
         if (chunk.type === 'done') {
           statusHint.value = ''
           pipeline.value = null
-          lastTokenUsage.value = chunk.tokenUsage?.total ?? null
+          lastTokenUsage.value = chunk.tokenUsage?.total ?? null; lastTokenDetail.value = chunk.tokenDetail || null
           lastDurationMs.value = chunk.durationMs ?? null
           return
         }
@@ -425,7 +425,7 @@ export function useChatStream(ctx) {
     if (!text && !hasFiles && !overrideImages && !opts.questionAnswer) return
     if (!ctx.ensureChatModel()) return
     ctx.contextWarning.value = null
-    lastTokenUsage.value = null
+    lastTokenUsage.value = null; lastTokenDetail.value = null
     lastDurationMs.value = null
 
     if (!ctx.currentSessionId.value) await ctx.ensureSession()
@@ -585,7 +585,7 @@ export function useChatStream(ctx) {
           roundDone = true
           // done 块可能携带最终的引用来源
           if (chunk.sources && chunk.sources.length) streamSources.value = streamSources.value.concat(chunk.sources)
-          lastTokenUsage.value = chunk.tokenUsage?.total ?? null
+          lastTokenUsage.value = chunk.tokenUsage?.total ?? null; lastTokenDetail.value = chunk.tokenDetail || null
           lastDurationMs.value = chunk.durationMs ?? null
           return
         }
@@ -624,7 +624,7 @@ export function useChatStream(ctx) {
             pendingApprovals: ctx.approval.approvalRound.value ? ctx.approval.approvalRound.value.slice() : undefined,
             type: streamImages.value.length ? 'image' : 'text',
             interrupted: interruptedRef.value,
-            tokenUsage: lastTokenUsage.value,
+            tokenUsage: lastTokenDetail.value?.total ?? lastTokenUsage.value, tokenDetail: lastTokenDetail.value || undefined,
             durationMs: lastDurationMs.value
           })
         }
@@ -665,7 +665,7 @@ export function useChatStream(ctx) {
                 local.seq = remote.seq
                 // 一并回写 sessionId / feedback: 回答反馈以 (sessionId, seq) 定位, 缺一则无法提交
                 local.sessionId = remote.sessionId
-                local.feedback = remote.feedback || undefined
+                local.feedback = remote.feedback || undefined; if (remote.tokenDetail) local.tokenDetail = remote.tokenDetail
                 // 时间线(思考↔工具顺序): 流式 chunk 不带 trace, 本地这条消息一直缺它,
                 // buildTraceSegments 因而退回"整段思考 + 全部工具"的旧排法 —— 与刷新后看到的不一致。
                 // 后端随落库记好了 trace, 这里回写让"刚生成"和"刷新后"是同一条时间线。
@@ -711,7 +711,7 @@ export function useChatStream(ctx) {
     if (!text) { ElMessage.warning('请先在输入框填写图片描述'); return }
     if (streaming.value) return
     ctx.contextWarning.value = null
-    lastTokenUsage.value = null
+    lastTokenUsage.value = null; lastTokenDetail.value = null
     lastDurationMs.value = null
     if (!ctx.currentSessionId.value) await ctx.ensureSession()
 
@@ -773,7 +773,7 @@ export function useChatStream(ctx) {
         }
         if (chunk.type === 'done') {
           statusHint.value = ''
-          lastTokenUsage.value = chunk.tokenUsage?.total ?? null
+          lastTokenUsage.value = chunk.tokenUsage?.total ?? null; lastTokenDetail.value = chunk.tokenDetail || null
           lastDurationMs.value = chunk.durationMs ?? null
           return
         }
@@ -796,7 +796,7 @@ export function useChatStream(ctx) {
             toolInvocations: roundInvocations.length ? roundInvocations : undefined,
             type: streamImages.value.length ? 'image' : 'text',
             interrupted: interruptedRef.value,
-            tokenUsage: lastTokenUsage.value,
+            tokenUsage: lastTokenDetail.value?.total ?? lastTokenUsage.value, tokenDetail: lastTokenDetail.value || undefined,
             durationMs: lastDurationMs.value
           })
         }
@@ -820,7 +820,7 @@ export function useChatStream(ctx) {
                   ctx.messages.value[i].seq = m.seq
                   // 一并回写 sessionId / feedback: 回答反馈以 (sessionId, seq) 定位, 缺一则无法提交
                   ctx.messages.value[i].sessionId = m.sessionId
-                  ctx.messages.value[i].feedback = m.feedback || undefined
+                  ctx.messages.value[i].feedback = m.feedback || undefined; if (m.tokenDetail) ctx.messages.value[i].tokenDetail = m.tokenDetail
                   // 时间线(思考↔工具顺序): 流式 chunk 不带 trace, 本地这条消息一直缺它,
                   // buildTraceSegments 因而退回"整段思考 + 全部工具"的旧排法 —— 与刷新后看到的不一致。
                   // 后端随落库记好了 trace, 这里回写让"刚生成"和"刷新后"是同一条时间线。

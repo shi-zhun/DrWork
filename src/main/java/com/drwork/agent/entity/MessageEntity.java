@@ -104,6 +104,10 @@ public class MessageEntity {
     @Schema(description = "本次消息消耗的 token 数量")
     private Integer tokenUsage;
 
+    /** 本轮回答的 Token 消耗明细(JSON, V4.1): 输入/输出/缓存/思考 + 逐次模型调用 */
+    @Column(name = "token_detail_json", columnDefinition = "TEXT")
+    private String tokenDetailJson;
+
     @Schema(description = "本轮耗时(毫秒, assistant 消息)")
     @Column(name = "duration_ms")
     private Long durationMs;

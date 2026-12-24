@@ -27,6 +27,8 @@ public class Message {
     private String reasoningContent;
     /** token 消耗(assistant消息, 仅统计用, 可为空) */
     private Integer tokenUsage;
+    /** token 消耗明细(assistant消息, V4.1): 输入/输出/缓存/思考 + 逐次模型调用 */
+    private com.drwork.agent.dto.TokenDetail tokenDetail;
 
     /**
      * 本轮耗时(毫秒, assistant消息)。
@@ -106,6 +108,7 @@ public class Message {
         copy.type = type;
         copy.reasoningContent = reasoningContent;
         copy.tokenUsage = tokenUsage;
+        copy.tokenDetail = tokenDetail;
         copy.durationMs = durationMs;
         copy.error = error;
         copy.interrupted = interrupted;

@@ -104,6 +104,7 @@ public class TokenEstimator {
         ChatResponse.TokenUsage r = new ChatResponse.TokenUsage();
         r.setPrompt(estimate(context));
         r.setCompletion(estimate(content) + estimate(reasoning));
+        r.setReasoningTokens(estimate(reasoning));
         r.setTotal(r.getPrompt() + r.getCompletion());
         return r;
     }

@@ -94,6 +94,10 @@ public class ChatChunk {
     @Schema(description = "Token 消耗（type=done 时）")
     private ChatResponse.TokenUsage tokenUsage;
 
+    /** Token 消耗明细(type=done时, V4.1): 本次回答内逐次模型调用的汇总与明细 */
+    @Schema(description = "Token 消耗明细（type=done 时）")
+    private TokenDetail tokenDetail;
+
     /**
      * 上下文占用明细(type=context_usage 时, V3.4)。
      * <p>在<b>调用模型之前</b>下发: 这一块的数字就是本轮请求的 prompt 规模,

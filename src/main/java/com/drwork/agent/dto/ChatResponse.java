@@ -71,6 +71,13 @@ public class ChatResponse {
         @Schema(description = "写入前缀缓存的输入 token 数(仅部分供应商上报)", example = "0")
         private int cacheCreationTokens;
 
+        /**
+         * 输出中用于思考(推理)的 token 数。来源: OpenAI {@code completion_tokens_details.reasoning_tokens};
+         * 供应商未上报时为 0 —— 0 表示"未观测到", 不表示"一定没有思考"。
+         */
+        @Schema(description = "思考过程 token 数(未上报时为 0)", example = "655")
+        private int reasoningTokens;
+
         public TokenUsage() {}
 
         public TokenUsage(int prompt, int completion, int total) {

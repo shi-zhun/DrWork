@@ -82,6 +82,9 @@ public class MessageDTO {
     /** Token消耗 */
     @Schema(description = "Token 消耗")
     private Integer tokenUsage;
+    /** Token 消耗明细(输入/输出/缓存/思考 + 逐次模型调用; 老消息为空) */
+    @Schema(description = "Token 消耗明细(老消息为空)")
+    private TokenDetail tokenDetail;
     /** 本轮耗时(毫秒, assistant 消息) */
     @Schema(description = "本轮耗时(毫秒)")
     private Long durationMs;

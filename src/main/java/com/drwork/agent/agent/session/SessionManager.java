@@ -382,6 +382,7 @@ public class SessionManager {
                 dto.setFeedback(msg.getSeq() == null ? null : feedbacks.get(msg.getSeq()));
                 dto.setError(msg.getError());
                 dto.setTokenUsage(msg.getTokenUsage());
+                dto.setTokenDetail(msg.getTokenDetail());
                 dto.setDurationMs(msg.getDurationMs());
                 dto.setImages(msg.getImages());
                 dto.setSources(msg.getSources());
@@ -644,6 +645,15 @@ public class SessionManager {
         }
     }
 
+    private static com.drwork.agent.dto.TokenDetail parseTokenDetail(String json) {
+        if (json == null || json.isBlank()) return null;
+        try {
+            return MAPPER.readValue(json, com.drwork.agent.dto.TokenDetail.class);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     static MessageDTO toMessageDTO(MessageEntity m) {
         return toMessageDTO(m, null);
     }
@@ -671,6 +681,7 @@ public class SessionManager {
         dto.setModel(m.getModel());
         dto.setToolsUsed(m.getToolsUsed());
         dto.setTokenUsage(m.getTokenUsage());
+        dto.setTokenDetail(parseTokenDetail(m.getTokenDetailJson()));
         dto.setDurationMs(m.getDurationMs());
         dto.setSeq(m.getSeq());
         dto.setFeedback(feedback);
