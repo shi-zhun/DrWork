@@ -162,3 +162,11 @@
 - **根因**：`AgentOrchestrator` 每轮执行工具前调用 `ToolResultCompressor.allowanceForRound`，把历史工具结果 token 总量与 `window-token-budget: 45000` 比较，触顶后把本轮新结果的单条上限从 `max-length: 20000` 压到 `window-floor-length: 2000`。而默认 `microcompact.strategy=cache-first` 在缓存窗口内不清旧结果，旧结果一直占着预算，导致后面的新读取结果都被压到 2000 字符。与 WorkBuddy 对照：它靠 microcompact 清旧结果、超大结果落盘、auto-compact 摘要旧历史来控上下文，不会因为历史超预算就把当前新工具结果砍到 2k。
 - **修复**：对齐 WorkBuddy「清旧不砍新」——① `ToolResultCompressor.microcompact` 检测到回灌窗口工具结果 token 超过 `window-token-budget` 时，即使 cache-first 仍在缓存窗口内也强制清理旧的只读工具结果（最近一轮与 `keep-recent` 仍保留），释放窗口；② 删除 `allowanceForRound` 与 `window-floor-length`：本轮新结果只受单条 `max-length`/`max-token-budget` 约束，不再被历史预算压短，总量兜底交给既有的 `memory.compaction`（按窗口比例摘要，工具循环中段也会复核）；③ `compress` 去掉 maxCharsOverride 重载与 `executeTools` 的 `resultMaxChars` 参数。
 - **防复发**：`ToolResultGovernanceTest` 新增 14199 字符结果按 max-length 原样放行回归；`ToolResultCompressorMicrocompactTest` 新增「cache-first 在缓存窗口内遇窗口超预算仍强制清理」；`MicrocompactTest` 改为验证上下文压力下清理旧结果且保留最近一轮。
+
+### [会话侧栏] 选中会话的操作按钮看不清（2026-12-24）
+
+- **状态**：✅ 已修复（随本次提交）
+- **现象**：侧栏选中某条会话后，悬停时右侧「重命名 / 导出 / 删除」三个按钮与下方会话标题、预览文字重叠，图标一片模糊。
+- **根因**：`ChatSessionSidebar.vue` 的 `.session-actions` 是绝对定位浮层，用渐变底色盖住下面的文字；非选中项悬停时底色是不透明的 `--dcdr-bg-subtle`，而选中项 `.session-item.active .session-actions` 用的是半透明的 `--dcdr-accent-wash`（且叠在同样半透明的选中底上），底下的文字直接从按钮后方透出来；按钮图标本身又用 `--dcdr-text-3` 弱化色，进一步降低可辨识度。
+- **修复**：`theme.css` 深、浅两套主题各增一个不透明令牌 `--dcdr-accent-wash-solid`（按各自 `surface` 合成 `accent-wash`，附对比度注释），选中项浮层渐变改用该实色；三个操作按钮默认图标色提到 `--dcdr-text-2`。
+- **防复发**：`npm run lint`、`npm run test`（119 项）、`npm run build` 通过；改样式的对比度已写入令牌注释。

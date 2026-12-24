@@ -426,11 +426,11 @@ function exportSession(s, format) {
    否则浮层会盖住标题右半边，点标题切会话就会点不动（实测 Playwright 报 intercepts pointer events）。 */
 /* 浮层底色用渐隐而非实色块: 左缘从透明渐入, 盖住文字时不留一条硬切边(与 ReasoningBlock 预览行同一取舍) */
 .session-actions { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 2px; padding-left: 24px; border-radius: 8px; background: linear-gradient(90deg, transparent, var(--dcdr-bg-subtle) 24px); opacity: 0; pointer-events: none; transition: opacity 0.16s ease; }
-.session-item.active .session-actions { background: linear-gradient(90deg, transparent, var(--dcdr-accent-wash) 24px); }
+.session-item.active .session-actions { background: linear-gradient(90deg, transparent, var(--dcdr-accent-wash-solid) 24px); }
 .session-item:hover .session-actions { opacity: 1; }
 .session-item:hover .session-actions button,
 .session-item:hover .session-actions .export-dropdown { pointer-events: auto; }
-.rename-btn, .delete-btn, .export-btn { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border: none; background: transparent; cursor: pointer; color: var(--dcdr-text-3); padding: 0; border-radius: 6px; flex-shrink: 0; transition: 0.2s; transition-property: var(--dcdr-transition-props); }
+.rename-btn, .delete-btn, .export-btn { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border: none; background: transparent; cursor: pointer; color: var(--dcdr-text-2); padding: 0; border-radius: 6px; flex-shrink: 0; transition: 0.2s; transition-property: var(--dcdr-transition-props); }
 .rename-btn svg, .delete-btn svg, .export-btn svg { width: 13px; height: 13px; }
 .rename-btn:hover { color: var(--dcdr-accent); background: var(--dcdr-accent-wash); }
 .export-btn:hover { color: var(--dcdr-success); background: rgba(103,194,58,0.1); }

@@ -149,6 +149,10 @@
   --dcdr-accent-soft: #b1e2ff;
   --dcdr-accent-2: #9381ff;
   --dcdr-accent-wash: rgba(46, 167, 255, 0.16);
+  /* accent-wash 的实色版（按 surface #10141f 合成，公式同值）：浮层要压住下方文字时不能用
+     半透明，否则原标题会从按钮后面透出来（会话列表选中项的操作按钮难点即此）。
+     text-3 #8f98ab 在其上 5.16:1，text-2 #aeb4c2 在其上 7.2:1 */
+  --dcdr-accent-wash-solid: #152c43;
   --dcdr-accent-line: rgba(46, 167, 255, 0.42);
   --dcdr-accent-grad: linear-gradient(135deg, #2ea7ff 0%, #9381ff 100%);
 
@@ -238,6 +242,9 @@
   --dcdr-accent-soft: #0066cc;
   --dcdr-accent-2: #2997ff;
   --dcdr-accent-wash: rgba(0, 113, 227, 0.1);
+  /* accent-wash 的实色版（按 surface #ffffff 合成）：同样用于浮层遮住下方文字。
+     text-3 #6f6f76 在其上 4.36:1（图标属图形控件，≥3:1），text-2 #6e6e73 约 4.5:1 */
+  --dcdr-accent-wash-solid: #e6f1fc;
   --dcdr-accent-line: rgba(0, 113, 227, 0.35);
   --dcdr-accent-grad: linear-gradient(135deg, #2997ff 0%, #0071e3 100%);
 
