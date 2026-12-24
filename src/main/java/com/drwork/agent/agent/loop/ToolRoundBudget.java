@@ -5,10 +5,15 @@ import com.drwork.agent.agent.session.SessionMode;
 /**
  * 工具循环轮次预算(V4.0, 纯静态, 无状态)。
  *
- * <h2>为什么按会话用途分开</h2>
- * 对话里的工具调用是"查一下", 10 轮足够, 再往上加只会放大搜索类失控的成本;
- * 工作模式常见"改 8 个文件 + 跑构建 + 修 3 个错", 10 轮轻松到顶 —— 到顶收尾交付的是半成品,
- * 而半成品最危险的地方是它看起来像成品。
+ * <h2>默认值为什么是 500</h2>
+ * 2026-12 对齐 WorkBuddy Code CLI 的默认最大执行轮次(主/子 Agent 均为 500)。此前 chat 10 / agent 25
+ * 在"改多文件 + 跑构建 + 修错"这类任务上很快到顶, 到顶收尾交付的是半成品。
+ * 轮次上限提高后, 失控保护由其它闸门分工: {@link ToolCallLoopDetector} 连续同签名拦截、
+ * 每请求搜索上限、单任务 token 上限与单会话预算; 本类只负责"轮数到顶就收尾并明说未完成"。
+ *
+ * <h2>为什么仍按模式分开</h2>
+ * 两个默认值现在相同, 但保留分模式配置是为了部署方能单独收紧某一侧(如对话模式调小以控成本),
+ * 改配置即可, 不必动代码。
  *
  * <h2>为什么单独成类</h2>
  * 取值不只是"按模式选一个数", 还要处理配置写成 0 / 负数的情况 —— 直接比大小会让"上限=0"
@@ -17,11 +22,11 @@ import com.drwork.agent.agent.session.SessionMode;
  */
 public final class ToolRoundBudget {
 
-    /** 对话模式的默认轮次上限(与 V4.0 之前的全局常量一致) */
-    public static final int DEFAULT_CHAT = 10;
+    /** 对话模式默认轮次上限(对齐 WorkBuddy Code CLI 默认 500) */
+    public static final int DEFAULT_CHAT = 500;
 
-    /** 工作模式的默认轮次上限: 覆盖"改多文件 + 跑构建 + 修错"这类多步任务 */
-    public static final int DEFAULT_AGENT = 25;
+    /** 工作模式默认轮次上限(对齐 WorkBuddy Code CLI 默认 500) */
+    public static final int DEFAULT_AGENT = 500;
 
     private ToolRoundBudget() {
     }

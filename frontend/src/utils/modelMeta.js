@@ -52,6 +52,8 @@ const PROVIDER_LABEL = {
   openai: 'OpenAI',
   anthropic: 'Anthropic',
   gemini: 'Gemini',
+  // OpenCode Console / Go 网关标识（同网关可能接入多家厂商模型，按来源单独标出）
+  opencode: 'OpenCode',
   custom: '自定义模型',
   'openai-compatible': '自定义模型'
 }

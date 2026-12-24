@@ -27,20 +27,26 @@
     "files": {
       "type": "array",
       "items": { "type": "string" },
-      "description": "要交付的文件路径, 当前工作区内的相对路径(如 report.md), 不能是绝对路径, 不能包含 .."
+      "description": "要交付的文件路径, 当前工作区内的相对路径(如 report.md), 不能是绝对路径, 不能包含 .. (与 remove 二选一)"
+    },
+    "remove": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "要移除交付声明的路径数组(与 files 二选一); 只物理移除本会话声明行, 不删文件, 文件已删也能移除"
     },
     "explanation": {
       "type": "string",
       "maxLength": 512,
       "description": "可选的一句话说明这些文件是什么, 给用户看"
     }
-  },
-  "required": ["files"]
+  }
 }
 ```
 
 - 入参中**不存在** `sessionId` / `workspaceId` / `path`（单数）。多传的键被忽略（AC-23）。
-- `files` 元素先 `trim`；空字符串元素视为非法项。
+- `files` 与 `remove` 二选一，均非空时报错；`files` 元素先 `trim`；空字符串元素视为非法项。
+- 声明时机：交付文件写完确认即可声明，不要求等到整个任务结束；后续修改同路径可再次声明（upsert 更新字节数/说明/时间）。
+- 移除声明：`remove` 走 `ArtifactRegistryService.remove`，按 `sessionId + pathKey` 物理删行（与用户 `/artifacts/withdraw` 的 `reverted=true` 灰卡区分），未匹配路径放入返回文案的"没有声明记录"。
 
 ---
 

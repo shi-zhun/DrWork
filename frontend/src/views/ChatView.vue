@@ -1414,6 +1414,7 @@ const {
   ensureChatModel,
   approval: { approvalRound, approvalBusy, clearRound },
   refreshPanels: () => inputBoxRef.value?.refreshPanels(),
+  refreshArtifacts: () => inputBoxRef.value?.refreshArtifacts(),
   forceScrollBottom: () => forceScrollBottom(),
   scrollBottom: () => scrollBottom(),
   loadTodos,

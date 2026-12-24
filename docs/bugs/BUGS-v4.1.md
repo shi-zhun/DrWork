@@ -122,3 +122,43 @@
   模型窗口及未声明模型的兜底；前端 `npm run lint`、`npm run test`（111 项）、`npm run build` 通过，
   后端 `mvn -q -o compile -DskipTests` 通过（`SkillPackageServiceTest` 补齐 `assertFalse` 导入后
   `mvn test` 测试编译通过，全量 1339 项中仍有 4 项失败待跟进）。
+
+### [工作区工具] workspace_edit 0 命中只报泛化提示，实测全是模型多抄了 1 个前导空格（2026-12-24）
+
+- **状态**：✅ 已修复（随本次提交）
+- **现象**：`workspace_edit` 返回 `操作失败: 未找到要替换的内容。请先 workspace_read 确认实际文本(注意缩进与空白)。`，
+  模型往往要重读、重试多次才能改成功。
+- **根因**：查库中 9 条真实失败记录并逐字符对照当时的 `workspace_read` 原文，NBSP/零宽/全角空白等特殊符号
+  命中 0 条；9 条全部是 `old_string` 行首比实际多 1 个 ASCII 空格。`workspace_read` 的
+  `String.format("%6d→ %s", ...)` 在 `→` 后有固定分隔空格，与正文缩进连在一起，模型抄写时容易把分隔空格
+  也算进缩进。精确匹配是纯字面子串，一处缩进不一致就 0 命中，而原报错不指出差异位置。
+- **修复**：新增 package-private `WorkspaceEditDiagnostics`，0 命中时按“忽略每行首尾空白”再比对一次
+  （只诊断、不自动改文件）：唯一候选时给出相似行范围和每行前导/行尾空白差异
+  （如“第607行前导空白不一致：你传了 9 个空格，实际 8 个空格”，最多列 6 条）；多候选时给出候选数量与
+  前 5 个行号；内容本身不同或纯空白 `old_string` 仍返回原文案。
+- **防复发**：`WorkspaceEditDiagnosticsTest` 覆盖前导/行尾空白、Tab 与空格、多候选、内容不同、纯空白
+  防死循环、差异条数截断；`WorkspaceFileServiceTest` 补 `edit` 接线测试并断言诊断报错时文件不被修改。
+
+### [产物管理] 产物声明被拖到收尾才做，且声明后删除文件会残留缺失卡（2026-12-24）
+
+- **状态**：✅ 已修复（随本次提交）
+- **现象**：模型只在全部任务完成后才调用 `present_files`，中途长时间看不到产物卡；若声明后文件被删或不再交付，没有面向模型的撤回手段，列表里会残留 `exists=false` 的缺失卡。
+- **根因**：① `runtime-agent-mode.md` 第 9 条与 `ArtifactPresentTool` 描述都写死"最后一个工具调用必须是 present_files、声明后不要再改文件"，把声明绑死在收尾；② 前端 `useChatStream` 只在流结束时调用 `refreshPanels`，流中 `present_files` 的 `tool_result` 不刷新产物 store；③ 只有用户侧 REST `/artifacts/withdraw`（标 `reverted=true` 留灰卡），模型无法清理自己的声明。
+- **修复**：提示词改为"交付文件写完确认即声明，不必等任务结束；后续可继续修改/验证，同路径再声明更新；删除或不再交付用 `present_files` 的 `remove` 移除；收尾前核对补声明"（外置模板与 `RuntimePromptProvider` 兜底同步，顺带修掉兜底缺第 6 条与字面量 `\\n`）；`ArtifactRegistryService.remove` 按 `(sessionId, pathKey)` 物理删除声明行（不校验文件存在、非法路径整批拒绝、幂等）；`ArtifactPresentTool` 增加可选 `remove` 参数（与 `files` 二选一）；前端收到 `present_files` 的 `tool_result` 立即强制刷新产物 store。
+- **防复发**：`ArtifactRegistryServiceTest` 补移除声明（文件已删也能删、未匹配/重复/非法路径/不刷新时间）；`ArtifactPresentToolTest` 补 `remove` 分支、二选一与空参数校验；`RuntimePromptProviderTest` 锁定"不必等整个任务结束"与 `remove` 契约。
+
+### [产物预览] HTML 预览读不到同批生成的 JS/CSS/图片（2026-12-24）
+
+- **状态**：✅ 已修复（随本次提交）
+- **现象**：模型同批产出的 HTML 在产物面板里打开后样式/脚本全丢；下载或导出 zip 后本地打开正常。
+- **根因**：前端用 `<iframe srcdoc="text" sandbox>` 把 HTML 塞进主文档，`srcdoc` 没有可解析相对路径的 URL 基址；且 sandbox 不给 `allow-same-origin`（防读本站 token/DOM），相对路径请求根本无源可发。这是既有安全取舍，不是模型少写了文件。
+- **修复**：参考 WorkBuddy 桌面端的「本地静态服务 + 目录令牌」思路，新增工作区预览端点：`GET /api/workspaces/{id}/preview-token?path=` 走登录态与归属校验签发独立类型的短时 JWT（默认 30 分钟，只绑定 workspaceId，不能当 Access Token），返回 `/api/workspaces/{id}/preview/{token}/{path}`；`WorkspacePreviewService` 对每个资源做 `WorkspacePathResolver` READ 校验 + 扩展名白名单 + 单文件上限，流式返回正确 MIME 与预览专用 CSP；安全头过滤器对预览路径豁免全站 CSP/DENY，由控制器给 `X-Frame-Options: SAMEORIGIN`。前端 `ArtifactPreview` 与「新窗口打开」改加载该 URL，iframe 仍保持不带 `allow-same-origin` 的 `sandbox`（opaque origin），新增 `WorkspacePreviewController` / `WorkspacePreviewService` 及 `preview-token-ttl` 配置。
+- **防复发**：`WorkspacePreviewServiceTest` 覆盖签发/打开 HTML 与同目录 JS/CSS、扩展名白名单、跨工作区与普通 Access Token 拒绝、过期令牌、路径穿越、中文空格编码与超限 413；`WorkspacePreviewControllerTest` 覆盖 MIME/长度/CSP/正文流与 `%2e%2e` 解码拒绝。
+
+### [工具结果治理] `workspace_read` 读 14199 字符的代码被压成头尾 2000 字符（2026-12-24）
+
+- **状态**：✅ 已修复（随本次提交）
+- **现象**：模型读 `app.js`（14199 字符 / 685 行）时只看到头 1400 字符和尾 600 字符，中间函数体全部丢失，随后改代码只能靠猜或重复读。
+- **根因**：`AgentOrchestrator` 每轮执行工具前调用 `ToolResultCompressor.allowanceForRound`，把历史工具结果 token 总量与 `window-token-budget: 45000` 比较，触顶后把本轮新结果的单条上限从 `max-length: 20000` 压到 `window-floor-length: 2000`。而默认 `microcompact.strategy=cache-first` 在缓存窗口内不清旧结果，旧结果一直占着预算，导致后面的新读取结果都被压到 2000 字符。与 WorkBuddy 对照：它靠 microcompact 清旧结果、超大结果落盘、auto-compact 摘要旧历史来控上下文，不会因为历史超预算就把当前新工具结果砍到 2k。
+- **修复**：对齐 WorkBuddy「清旧不砍新」——① `ToolResultCompressor.microcompact` 检测到回灌窗口工具结果 token 超过 `window-token-budget` 时，即使 cache-first 仍在缓存窗口内也强制清理旧的只读工具结果（最近一轮与 `keep-recent` 仍保留），释放窗口；② 删除 `allowanceForRound` 与 `window-floor-length`：本轮新结果只受单条 `max-length`/`max-token-budget` 约束，不再被历史预算压短，总量兜底交给既有的 `memory.compaction`（按窗口比例摘要，工具循环中段也会复核）；③ `compress` 去掉 maxCharsOverride 重载与 `executeTools` 的 `resultMaxChars` 参数。
+- **防复发**：`ToolResultGovernanceTest` 新增 14199 字符结果按 max-length 原样放行回归；`ToolResultCompressorMicrocompactTest` 新增「cache-first 在缓存窗口内遇窗口超预算仍强制清理」；`MicrocompactTest` 改为验证上下文压力下清理旧结果且保留最近一轮。

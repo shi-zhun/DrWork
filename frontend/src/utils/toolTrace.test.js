@@ -112,6 +112,19 @@ test('没有范围时不留悬空的分隔符', () => {
   assert.equal(describeTool('workspace_search', JSON.stringify({ pattern: '内置模型|builtin' })).target, '内置模型|builtin')
 })
 
+test('present_files 交付与撤回两种动作分开显示', () => {
+  const delivered = describeTool('present_files', JSON.stringify({ files: ['report.md'] }))
+  assert.equal(delivered.label, '已交付')
+  assert.equal(delivered.target, 'report.md')
+
+  const removed = describeTool('present_files', JSON.stringify({ remove: ['temp.md'] }))
+  assert.equal(removed.label, '已移除')
+  assert.equal(removed.target, 'temp.md')
+
+  const removedWithEmptyFiles = describeTool('present_files', JSON.stringify({ files: [], remove: ['temp.md'] }))
+  assert.equal(removedWithEmptyFiles.label, '已移除')
+})
+
 test('未收录的工具退回原名，不报错也不编摘要', () => {
   const info = describeTool('some_tool', '{"x":1}')
   assert.equal(info.label, 'some_tool')

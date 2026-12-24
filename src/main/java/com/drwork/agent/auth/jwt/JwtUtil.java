@@ -71,6 +71,33 @@ public class JwtUtil {
         return issueToken(userId, username, role, "refresh", properties.getJwt().getRefreshTtl(), tokenVersion);
     }
 
+    /** 工作区 HTML 预览令牌类型; 与 access/refresh 隔离, 不能当 Bearer Token 调业务 API */
+    public static final String TYPE_WORKSPACE_PREVIEW = "workspace_preview";
+
+    /**
+     * 签发工作区 HTML 预览令牌。
+     * <p>
+     * 预览 iframe 的子资源请求带不上 Authorization 头, 所以把令牌放在 URL 路径里、由预览端点
+     * 自己验签。令牌只绑定 workspaceId + 短期过期, 不携带角色/权限 —— 即使泄漏也只能读取
+     * 该工作区内白名单扩展名的静态资源, 且受路径解析器与 deny 规则约束。
+     */
+    public String issueWorkspacePreviewToken(String workspaceId, Duration ttl) {
+        Instant now = Instant.now();
+        return Jwts.builder()
+                .issuer(properties.getJwt().getIssuer())
+                .subject(workspaceId)
+                .claim("type", TYPE_WORKSPACE_PREVIEW)
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(now.plus(ttl)))
+                .signWith(signingKey)
+                .compact();
+    }
+
+    /** 校验是否为工作区预览令牌 */
+    public boolean isWorkspacePreviewToken(Claims claims) {
+        return TYPE_WORKSPACE_PREVIEW.equals(claims.get("type", String.class));
+    }
+
     /**
      * 签发指定时长的 Access Token（游客体验用）。
      * <p>

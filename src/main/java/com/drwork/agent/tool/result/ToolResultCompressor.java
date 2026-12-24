@@ -95,24 +95,13 @@ public class ToolResultCompressor {
     }
 
     public Compressed compress(String toolName, String raw) {
-        return compress(toolName, raw, 0);
-    }
-
-    /**
-     * 压缩单条工具结果。
-     *
-     * @param maxCharsOverride 本轮单条字符上限(&gt;0 时生效, 取与配置值的较小者),
-     *                         由 {@link #allowanceForRound} 依据窗口预算给出; 0 表示用配置默认
-     */
-    public Compressed compress(String toolName, String raw, int maxCharsOverride) {
         if (raw == null || raw.isEmpty()) {
             return new Compressed("", 0, 0, 0, 0, false, false, false);
         }
         AgentProperties.ResultConfig cfg = cfg();
         int originalChars = raw.length();
         int originalTokens = tokenEstimator.estimate(raw);
-        int maxChars = maxCharsOverride > 0
-                ? Math.min(maxCharsOverride, cfg.getMaxLength()) : cfg.getMaxLength();
+        int maxChars = cfg.getMaxLength();
         int tokenBudget = cfg.getMaxTokenBudget();
         if (originalChars <= maxChars && (tokenBudget <= 0 || originalTokens <= tokenBudget)) {
             return new Compressed(raw, originalChars, originalChars, originalTokens, originalTokens,
@@ -158,27 +147,22 @@ public class ToolResultCompressor {
     }
 
     /**
-     * 依据「回灌窗口内工具结果的 token 总量」给出本轮单条结果的字符上限。
-     * <p>
-     * 为什么需要: 单条已限 6000 字符, 但工具循环最多 10 轮、窗口保留若干条消息,
-     * 若不做总量约束, 多轮工具结果的合计仍可能远超模型窗口(中文场景 1 字符 ≈ 1 token)。
-     * 策略取"两级降级"而不是按剩余预算比例分配 —— 后者要在 token 与字符两种量纲间换算,
-     * 近似会引入难解释的抖动; 触顶后统一收紧到 {@code window-floor-length} 更可预测。
-     *
-     * @return 0 表示不额外收紧(用配置的 max-length)
+     * 回灌窗口内工具结果的 token 是否已超过预算(对齐 WorkBuddy 的"上下文压力"信号)。
+     * <p>超预算时由 {@link #microcompact(String, List)} 清理旧的只读结果来释放窗口,
+     * <b>不再</b>把本轮新结果压到短上限 —— 旧结果占着窗口却让模型看不到新内容, 正是要消除的错配。
      */
-    public int allowanceForRound(List<Message> history) {
-        AgentProperties.ResultConfig cfg = cfg();
-        int budget = cfg.getWindowTokenBudget();
-        if (budget <= 0 || history == null || history.isEmpty()) return 0;
+    public int toolTokensInHistory(List<Message> history) {
+        if (history == null || history.isEmpty() || tokenEstimator == null) return 0;
         int used = 0;
         for (Message m : history) {
             if ("tool".equals(m.getRole())) used += tokenEstimator.estimate(m.getContent());
         }
-        if (used < budget) return 0;
-        log.warn("工具结果窗口预算已用尽({}/{} token), 本轮压缩上限收紧到 {} 字符",
-                used, budget, cfg.getWindowFloorLength());
-        return cfg.getWindowFloorLength();
+        return used;
+    }
+
+    private boolean overWindowBudget(List<Message> history) {
+        int budget = cfg().getWindowTokenBudget();
+        return budget > 0 && toolTokensInHistory(history) >= budget;
     }
 
     // ===== 内部 =====
@@ -209,6 +193,8 @@ public class ToolResultCompressor {
      * <p><b>cache-first(默认)</b>: 缓存窗口内<b>不清</b>, 靠已有的「落盘 + tool_result_read」保前缀 ——
      * 那条路径在结果产出时就把大结果换成"路径 + 前 N 行", 从不触碰历史, 因此不产生任何失效。
      * 只有会话空闲超过 {@code cache-ttl-seconds}(缓存已确定过期)、清理不再额外损失缓存时, 才真正清理。
+     * <b>例外</b>: 回灌窗口内工具结果已超 {@code window-token-budget} 时不看缓存 ——
+     * 对齐 WorkBuddy, 上下文压力下优先清理旧的只读结果释放窗口, 而不是把本轮新结果压短。
      *
      * <p><b>compact-first</b>: 保持旧行为, 每次调用都清。
      *
@@ -221,6 +207,14 @@ public class ToolResultCompressor {
             return 0;
         }
         if (isCompactFirst(cfg)) {
+            return microcompact(history);
+        }
+        // 上下文压力优先于前缀缓存: 否则旧结果霸占预算, 每轮新结果都会被压短,
+        // 模型越往后看到的信息越少(对齐 WorkBuddy 的 microcompact 口径: 清旧, 不砍新)
+        if (overWindowBudget(history)) {
+            log.info("回灌窗口工具结果超预算({}/{} token), 强制清理旧只读结果(忽略缓存窗口)",
+                    toolTokensInHistory(history), cfg().getWindowTokenBudget());
+            touch(sessionId);
             return microcompact(history);
         }
         // cache-first: 先判定缓存是否已过期(用"上一次调用"作为时间基准, 而不是"本轮开始")
@@ -261,13 +255,7 @@ public class ToolResultCompressor {
     }
 
     /**
-     * 清理较早的只读工具结果, 释放回灌窗口(compact-first 口径)。
-     *
-     * <p><b>为什么必须在每轮算额度之前调用</b>: {@link #allowanceForRound} 是按
-     * "历史工具结果的 token 总量"来决定本轮收紧到多少的。只清不算是白清, 只算不清是越用越紧 ——
-     * 两者顺序错了, 这个机制就等于没有。
-     *
-     * @return 实际清理的条数(0 表示没动)
+     * 清理较早的只读工具结果, 释放回灌窗口。
      */
     public int microcompact(List<Message> history) {
         AgentProperties.MicrocompactConfig cfg = cfg().getMicrocompact();

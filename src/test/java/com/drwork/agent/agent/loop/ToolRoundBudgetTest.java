@@ -15,10 +15,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class ToolRoundBudgetTest {
 
     @Test
-    @DisplayName("未配置: chat 10 / agent 25")
+    @DisplayName("未配置: chat / agent 均默认 500(对齐 WorkBuddy Code CLI 默认最大执行轮次)")
     void defaultsPerMode() {
-        assertEquals(10, ToolRoundBudget.resolve(SessionMode.CHAT, 0, 0));
-        assertEquals(25, ToolRoundBudget.resolve(SessionMode.AGENT, 0, 0));
+        assertEquals(500, ToolRoundBudget.resolve(SessionMode.CHAT, 0, 0));
+        assertEquals(500, ToolRoundBudget.resolve(SessionMode.AGENT, 0, 0));
     }
 
     @Test
@@ -31,13 +31,13 @@ class ToolRoundBudgetTest {
     @Test
     @DisplayName("负数与 0 一并回退: 否则'上限=0'会让模型完全不动手, 界面上只表现为变傻")
     void invalidFallsBack() {
-        assertEquals(10, ToolRoundBudget.resolve(SessionMode.CHAT, -3, 0));
-        assertEquals(25, ToolRoundBudget.resolve(SessionMode.AGENT, 0, -1));
+        assertEquals(500, ToolRoundBudget.resolve(SessionMode.CHAT, -3, 0));
+        assertEquals(500, ToolRoundBudget.resolve(SessionMode.AGENT, 0, -1));
     }
 
     @Test
     @DisplayName("模式缺失按对话处理(收紧要安全的那一侧)")
     void nullModeTreatedAsChat() {
-        assertEquals(10, ToolRoundBudget.resolve(null, 0, 0));
+        assertEquals(500, ToolRoundBudget.resolve(null, 0, 0));
     }
 }

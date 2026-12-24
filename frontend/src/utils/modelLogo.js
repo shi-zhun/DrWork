@@ -37,7 +37,9 @@ const BY_PROVIDER = {
   // 快手 → 可灵(视频模型)
   kuaishou: 'kling',
   // 通义万相属阿里通义系, 没有独立图标, 复用 qwen
-  wan: 'qwen'
+  wan: 'qwen',
+  // OpenCode Console / Go 网关: 它是供应商身份, 优先显示 OpenCode 图标而不是按型号回退到上游厂商
+  opencode: 'opencode'
 }
 
 /**

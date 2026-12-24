@@ -49,9 +49,11 @@ public class ArtifactPresentTool extends AbstractWorkspaceTool {
 
     @Override
     public String getDescription() {
-        return "任务完成后, 把本次真正要交付给用户的文件声明出来(会出现在产物卡里, 可预览/下载)。"
-                + "只声明这次新生成、用户要拿走的文件; 不要声明只是读过或改过的文件, "
-                + "也不要在没有产出时硬造文件。可一次声明多个。" + PATH_NOTE;
+        return "把本次要交付给用户的文件登记为产物(会出现在产物卡里, 可预览/下载), 或移除已登记的交付声明。"
+                + "每个交付文件写完确认要交付时即可调用, 不必等整个任务结束; 后续修改同一路径可再次调用更新。"
+                + "声明后又删除或不再交付的文件, 用 remove 移除声明(只移除声明, 不删文件)。"
+                + "只声明这次新生成、用户要拿走的文件; 不要声明只是读过或改过的过程文件, "
+                + "也不要在没有产出时硬造文件。files 与 remove 二选一, 可一次传多个。" + PATH_NOTE;
     }
 
     @Override
@@ -60,10 +62,13 @@ public class ArtifactPresentTool extends AbstractWorkspaceTool {
                 .addProperty("files", JsonArraySchema.builder()
                         .items(JsonStringSchema.builder()
                                 .description("工作区内的相对路径, 如 report.md").build())
-                        .description("要交付的文件路径数组; 一次最多 20 个, 超限整批拒绝").build())
+                        .description("要交付的文件路径数组(与 remove 二选一); 一次最多 20 个, 超限整批拒绝").build())
+                .addProperty("remove", JsonArraySchema.builder()
+                        .items(JsonStringSchema.builder()
+                                .description("要移除声明的文件相对路径").build())
+                        .description("要移除交付声明的路径数组(与 files 二选一); 只移除声明, 不删文件").build())
                 .addProperty("explanation", JsonStringSchema.builder()
                         .description("可选: 一句话说明这些文件是什么(最多 512 字)").build())
-                .required(List.of("files"))
                 .build();
     }
 
@@ -72,22 +77,33 @@ public class ArtifactPresentTool extends AbstractWorkspaceTool {
         return run(() -> {
             WorkspaceEntity workspace = contextResolver.current();
             String sessionId = contextResolver.currentSessionId();
+            List<String> files = resolvePathList(params, "files");
+            List<String> remove = resolvePathList(params, "remove");
+            if (!files.isEmpty() && !remove.isEmpty()) {
+                throw new BusinessException(400, "files 与 remove 只能二选一");
+            }
+            if (files.isEmpty() && remove.isEmpty()) {
+                throw new BusinessException(400, "请提供 files(要交付的文件)或 remove(要移除声明的路径)");
+            }
+            if (!remove.isEmpty()) {
+                return renderRemoved(registryService.remove(sessionId, remove));
+            }
             List<WorkspaceArtifactEntity> saved = registryService.present(
-                    workspace, sessionId, resolveFiles(params), getString(params, "explanation"));
+                    workspace, sessionId, files, getString(params, "explanation"));
             return render(saved);
         });
     }
 
     /** 只接受字符串数组; 单值也兼容(模型偶尔传 "a.md" 而不是 ["a.md"]) */
-    private static List<String> resolveFiles(Map<String, Object> params) {
-        Object raw = params.get("files");
+    private static List<String> resolvePathList(Map<String, Object> params, String key) {
+        Object raw = params.get(key);
         List<String> out = new ArrayList<>();
         if (raw instanceof List<?> list) {
             for (Object item : list) {
                 if (item == null) continue;
                 if (item instanceof Map<?, ?>) {
                     throw new BusinessException(400,
-                            "files 只接受字符串数组(如 [\"report.md\"]), 不接受对象数组");
+                            key + " 只接受字符串数组(如 [\"report.md\"]), 不接受对象数组");
                 }
                 String path = item.toString().strip();
                 if (!path.isEmpty()) out.add(path);
@@ -108,6 +124,24 @@ public class ArtifactPresentTool extends AbstractWorkspaceTool {
             sb.append("说明: ").append(explanation).append('\n');
         }
         sb.append(MARKER).append(saved.size()).append(']');
+        return sb.toString();
+    }
+
+    private static String renderRemoved(ArtifactRegistryService.RemoveResult result) {
+        StringBuilder sb = new StringBuilder("已移除 ")
+                .append(result.removed().size()).append(" 条交付声明");
+        if (result.removed().isEmpty()) {
+            sb.append('\n');
+        } else {
+            sb.append(":\n");
+            for (String path : result.removed()) {
+                sb.append("- ").append(path).append('\n');
+            }
+        }
+        if (!result.notFound().isEmpty()) {
+            sb.append("以下路径没有声明记录(可能从未声明或已移除): ")
+                    .append(String.join("、", result.notFound())).append('\n');
+        }
         return sb.toString();
     }
 

@@ -33,7 +33,10 @@ public class AuthProperties {
             // 上传文件匿名访问: 用 Ant 通配 /** 放行所有子路径(图片 URL 如 /api/files/uploads/2026/08/31/xxx.png)。
             // 需与 SecurityConfig.authorizeExchange 的 Ant pathMatchers 语义一致;
             // isPermitted 已支持把结尾 "/**" 还原为前缀做 startsWith, 两处匹配口径统一。
-            "/api/files/uploads/**"
+            "/api/files/uploads/**",
+            // 工作区 HTML 预览: iframe 子资源带不上 Bearer 头, 由预览令牌在端点内自行验签。
+            // 通配只覆盖 /api/workspaces/{id}/preview/{token}/** 这一段, 不放行其他工作区接口。
+            "/api/workspaces/*/preview/**"
     ));
 
     /** 登录失败锁定策略 */

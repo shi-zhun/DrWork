@@ -39,6 +39,7 @@ const STREAM_RENDER_INTERVAL = 80
  * @param {() => boolean} ctx.ensureChatModel 发送前的模型校验
  * @param {object} ctx.approval 审批状态：{ approvalRound, approvalBusy, clearRound }
  * @param {() => void} ctx.refreshPanels 刷新输入区的两个面板计数
+ * @param {() => void} ctx.refreshArtifacts 刷新产物清单（present_files 返回后即时调用）
  * @param {() => void} ctx.forceScrollBottom 强制滚到底
  * @param {() => void} ctx.scrollBottom 贴底才跟随滚动
  * @param {() => void} ctx.loadTodos 刷新任务清单
@@ -276,6 +277,8 @@ export function useChatStream(ctx) {
           statusHint.value = ''
           finishToolStep(chunk)
           if (chunk.tool === 'todo_write') ctx.loadTodos()
+          // 产物声明/移除即时生效: 不等整轮流结束, 用户马上能在产物卡看到变化
+          if (chunk.tool === 'present_files') ctx.refreshArtifacts?.()
           ctx.scrollBottom()
           return
         }
@@ -535,6 +538,8 @@ export function useChatStream(ctx) {
           finishToolStep(chunk)
           // 清单刚被模型改写: 立刻刷新进度条, 别等这一轮结束(用户正盯着"还剩几步")
           if (chunk.tool === 'todo_write') ctx.loadTodos()
+          // 产物声明/移除即时生效: 不等整轮流结束, 用户马上能在产物卡看到变化
+          if (chunk.tool === 'present_files') ctx.refreshArtifacts?.()
           if (chunk.tool === 'web_search') {
             pipeline.value = pipeline.value || { stage: 0, done: false }
             pipeline.value.stage = 3

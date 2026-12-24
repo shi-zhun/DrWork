@@ -59,6 +59,11 @@ class ArtifactRegistryServiceTest {
             store.put(key(entity.getSessionId(), entity.getPathKey()), entity);
             return entity;
         });
+        org.mockito.Mockito.doAnswer(inv -> {
+            WorkspaceArtifactEntity entity = inv.getArgument(0);
+            store.remove(key(entity.getSessionId(), entity.getPathKey()));
+            return null;
+        }).when(repository).delete(any());
         when(repository.findBySessionIdOrderByUpdatedAtDesc(anyString()))
                 .thenAnswer(inv -> store.values().stream()
                         .filter(e -> e.getSessionId().equals(inv.getArgument(0)))
@@ -261,6 +266,32 @@ class ArtifactRegistryServiceTest {
 
     private static String key(String sessionId, String pathKey) {
         return sessionId + "|" + pathKey;
+    }
+
+    @Test
+    @DisplayName("移除声明: 物理删行、文件已删也能移除、未匹配进 notFound、非法路径整批拒绝")
+    void removeDeletesRowsEvenWhenFileGone() throws IOException {
+        write("temp.md", "x");
+        write("keep.md", "y");
+        service.present(ws(), "s1", List.of("temp.md", "keep.md"), null);
+        Files.delete(root.resolve("temp.md"));
+        java.time.LocalDateTime declared = service.listSession("s1").get(0).getUpdatedAt();
+
+        ArtifactRegistryService.RemoveResult result =
+                service.remove("s1", List.of("./temp.md", "ghost.md"));
+
+        assertEquals(List.of("temp.md"), result.removed());
+        assertEquals(List.of("ghost.md"), result.notFound());
+        assertEquals(1, service.listSession("s1").size(), "只删命中的那条声明");
+        assertEquals("keep.md", service.listSession("s1").get(0).getPath());
+
+        ArtifactRegistryService.RemoveResult again = service.remove("s1", List.of("temp.md"));
+        assertTrue(again.removed().isEmpty(), "重复移除幂等");
+        assertEquals(List.of("temp.md"), again.notFound());
+        assertEquals(declared, service.listSession("s1").get(0).getUpdatedAt(), "移除不能刷新剩余条目的时间");
+
+        assertThrows(BusinessException.class, () -> service.remove("s1", List.of("../etc/passwd")));
+        assertEquals(1, service.listSession("s1").size(), "非法路径整批拒绝");
     }
 
     @Test

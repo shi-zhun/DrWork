@@ -290,6 +290,8 @@ class RuntimePromptProviderTest {
             assertTrue(text.contains("不可撤回"), "契约第六条: 命令与文件改动的关键区别");
             assertTrue(text.contains("相对路径"), "契约第四条: 最终回复要能独立读懂");
             assertTrue(text.contains("present_files"), "契约第九条: 可查看结果必须显式声明交付, 否则产物卡为空");
+            assertTrue(text.contains("不必等整个任务结束"), "契约第九条: 声明应随交付物产出即时进行, 不拖到收尾");
+            assertTrue(text.contains("`remove`"), "契约第九条: 声明后删除/不再交付要能移除声明");
         }
 
         @Test
@@ -310,6 +312,8 @@ class RuntimePromptProviderTest {
             assertTrue(text.contains("不可撤回"));
             assertTrue(text.contains("workspace_"));
             assertTrue(text.contains("present_files"), "外置模板与内置默认要同步带上交付声明契约");
+            assertTrue(text.contains("`remove`"), "外置模板与内置默认要同步带上移除声明契约");
+            assertFalse(text.contains("\\n"), "模板里不能有字面量 \\n 漏出");
         }
     }
 }

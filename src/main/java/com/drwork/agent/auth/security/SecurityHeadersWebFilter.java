@@ -38,14 +38,18 @@ public class SecurityHeadersWebFilter implements WebFilter {
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
         HttpHeaders headers = exchange.getResponse().getHeaders();
+        String path = exchange.getRequest().getPath().value();
+        // 工作区 HTML 预览要允许被同源 iframe 嵌入, 并且 HTML 里可能含内联脚本/外部 CDN 资源:
+        // X-Frame-Options 与全站 CSP 由 WorkspacePreviewController 按预览场景覆盖,
+        // 这里不能先写死 DENY / script-src 'self' (否则预览页直接被浏览器拦成空白)
+        boolean preview = isWorkspacePreviewPath(path);
         headers.set("X-Content-Type-Options", "nosniff");
-        headers.set("X-Frame-Options", "DENY");
+        if (!preview) headers.set("X-Frame-Options", "DENY");
         headers.set("Referrer-Policy", "no-referrer");
         headers.set("X-Permitted-Cross-Domain-Policies", "none");
         // Swagger UI 的入口页有内联初始化脚本, script-src 'self' 会直接拦掉整页 —— 文档路径
         // (已在 SecurityConfig 收紧为仅管理员)豁免 CSP, 其余安全头照常下发; 业务页面不豁免
-        String path = exchange.getRequest().getPath().value();
-        if (!path.startsWith("/swagger-ui") && !path.startsWith("/v3/api-docs")) {
+        if (!preview && !path.startsWith("/swagger-ui") && !path.startsWith("/v3/api-docs")) {
             headers.set("Content-Security-Policy",
                     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
                             + "img-src 'self' data: blob: https:; media-src 'self' blob: https:; "
@@ -58,6 +62,16 @@ public class SecurityHeadersWebFilter implements WebFilter {
             headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
         }
         return chain.filter(exchange);
+    }
+
+    /** 工作区预览资源路径: /api/workspaces/{id}/preview/{token}/{paths...} */
+    private static boolean isWorkspacePreviewPath(String path) {
+        if (path == null || !path.startsWith("/api/workspaces/")) return false;
+        String[] parts = path.split("/", 6);
+        return parts.length >= 6
+                && !parts[3].isEmpty()
+                && "preview".equals(parts[4])
+                && !parts[5].isEmpty();
     }
 
     /** HTTPS 判定: 本机直连看 scheme; 经反代/隧道时看 X-Forwarded-Proto(仅认单个 https 值) */

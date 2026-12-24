@@ -53,6 +53,10 @@ public class ArtifactRegistryService {
     public record WithdrawResult(List<Withdrawn> withdrawn, List<String> notFound) {
     }
 
+    /** 移除声明结果: 已删除的声明路径 + 未匹配路径 */
+    public record RemoveResult(List<String> removed, List<String> notFound) {
+    }
+
     private final WorkspaceArtifactRepository repository;
     private final WorkspacePathResolver resolver;
     private final WorkspaceProperties properties;
@@ -154,6 +158,43 @@ public class ArtifactRegistryService {
     /** 会话声明总数, 用于列表接口判断 truncated */
     public long countSession(String sessionId) {
         return repository.countBySessionId(sessionId);
+    }
+
+    /**
+     * 按路径移除模型自己的交付声明(物理删行)。
+     * <p>
+     * 与 {@link #withdraw} 的区别: 用户撤回是"这个交付物我不要了", 要保留灰卡作为反馈;
+     * 模型移除是更正声明(例如声明后删除了文件, 或发现只是过程文件), 留在产物列表里只会占卡。
+     * <b>不校验文件是否存在</b>: 文件已删时正是需要清理声明的时候。幂等, 未匹配路径进 notFound。
+     */
+    @Transactional
+    public RemoveResult remove(String sessionId, List<String> rawPaths) {
+        if (rawPaths == null || rawPaths.isEmpty()) {
+            throw new BusinessException(400, "remove 不能为空");
+        }
+        if (rawPaths.size() > MAX_WITHDRAW_PATHS) {
+            throw new BusinessException(400, "一次最多移除 " + MAX_WITHDRAW_PATHS + " 条声明");
+        }
+        // 先全部校验路径（非法路径整批拒绝），再删，避免删到一半才报错
+        Map<String, String> byKey = new LinkedHashMap<>();
+        for (String raw : rawPaths) {
+            String path = ArtifactPathPolicy.sanitize(raw);
+            byKey.putIfAbsent(ArtifactPathPolicy.keyOf(path), raw);
+        }
+        List<String> removed = new ArrayList<>();
+        List<String> notFound = new ArrayList<>();
+        for (Map.Entry<String, String> item : byKey.entrySet()) {
+            Optional<WorkspaceArtifactEntity> found =
+                    repository.findBySessionIdAndPathKey(sessionId, item.getKey());
+            if (found.isEmpty()) {
+                notFound.add(item.getValue());
+                continue;
+            }
+            WorkspaceArtifactEntity entity = found.get();
+            repository.delete(entity);
+            removed.add(entity.getPath());
+        }
+        return new RemoveResult(removed, notFound);
     }
 
     /** 空间内在 cutoff 之后声明过的行 */

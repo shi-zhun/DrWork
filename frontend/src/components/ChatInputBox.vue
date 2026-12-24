@@ -280,6 +280,10 @@ defineExpose({
     changePanelRef.value?.refresh()
     execOutputRef.value?.refresh()
     artifactPanelRef.value?.refresh()
+  },
+  /** 流式中 present_files 返回后由 useChatStream 调用: 产物卡即时刷新, 不等整轮结束 */
+  refreshArtifacts() {
+    artifactPanelRef.value?.refresh()
   }
 })
 </script>

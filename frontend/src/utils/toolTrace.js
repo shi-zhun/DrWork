@@ -28,7 +28,7 @@ const TOOL_META = {
   // V4.0 空间内命令执行: 行内展示命令原文, 退出码另由 execBadge 从结果里取
   workspace_exec: { label: '已执行', target: ['command'], icon: 'tool' },
   // V4.0 产物落盘: 显式交付, 行内点名交付了哪些文件
-  present_files: { label: '已交付', target: ['files'], icon: 'file' },
+  present_files: { label: '已交付', target: ['files', 'remove'], icon: 'file' },
   // 联网 / 知识库: 与工作区搜索同叫"已搜索", 由图标（globe / 放大镜）区分领域
   web_search: { label: '已搜索', target: ['query'], icon: 'globe' },
   web_extract: { label: '已抓取', target: ['url'], icon: 'globe' },
@@ -112,6 +112,13 @@ function firstValue(args, keys) {
   return ''
 }
 
+/** present_files 只带 remove 时表示撤回声明，不是交付 */
+function isRemoveCall(args) {
+  if (!args) return false
+  const nonEmpty = (v) => (Array.isArray(v) ? v.some(x => String(x ?? '').trim()) : !!(v != null && String(v).trim()))
+  return nonEmpty(args.remove) && !nonEmpty(args.files)
+}
+
 /** 尾部截断：关键词、命令这类"开头最要紧"的值用它 —— 被砍掉的是结尾 */
 function clipTail(text, max) {
   const s = text == null ? '' : String(text)
@@ -176,8 +183,9 @@ export function describeTool(name, argsRaw) {
     }
   }
   // MCP 工具名形如 mcp__server__tool：原名太长且带分隔符，只留最后一段更像个动作
+  // present_files 的 remove 动作是撤回声明，不能仍显示"已交付"
   const label = meta
-    ? meta.label
+    ? (raw === 'present_files' && isRemoveCall(args) ? '已移除' : meta.label)
     : (raw.startsWith('mcp__') ? '调用 ' + raw.split('__').pop() : raw)
   const iconKey = meta ? meta.icon : 'tool'
   return { label, target, icon: ICON_PATHS[iconKey] || ICON_PATHS.tool }

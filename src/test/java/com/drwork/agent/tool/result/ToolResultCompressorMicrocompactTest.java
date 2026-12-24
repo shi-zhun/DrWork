@@ -1,6 +1,7 @@
 package com.drwork.agent.tool.result;
 
 import com.drwork.agent.agent.memory.Message;
+import com.drwork.agent.agent.memory.TokenEstimator;
 import com.drwork.agent.config.AgentProperties;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -33,7 +34,7 @@ class ToolResultCompressorMicrocompactTest {
         cfg.setStrategy(strategy);
         cfg.setKeepRecent(2);
         cfg.setCacheTtlSeconds(ttlSeconds);
-        return new ToolResultCompressor(props, null, null, null, null);
+        return new ToolResultCompressor(props, new TokenEstimator(props), null, null, null);
     }
 
     /**
@@ -97,6 +98,25 @@ class ToolResultCompressorMicrocompactTest {
         int cleared = c.microcompact("s1", history);
 
         assertEquals(2, cleared, "缓存已过期, 清理不再额外损失缓存, 应放行");
+    }
+
+    @Test
+    @DisplayName("cache-first: 工具结果超窗口预算时即使缓存窗口内也强制清理")
+    void cacheFirstForcesClearUnderWindowPressure() {
+        AgentProperties props = new AgentProperties();
+        AgentProperties.ResultConfig result = props.getTools().getResult();
+        result.setWindowTokenBudget(10);
+        result.getMicrocompact().setStrategy("cache-first");
+        result.getMicrocompact().setKeepRecent(2);
+        ToolResultCompressor c = new ToolResultCompressor(props, new TokenEstimator(props), null, null, null);
+        List<Message> history = historyWithToolResults();
+
+        int cleared = c.microcompact("s1", history);
+
+        assertEquals(2, cleared, "超预算应忽略缓存窗口, 清理旧只读结果");
+        assertEquals("[旧工具结果已清理以释放上下文，内容不再回灌。需要时重新调用该工具即可。]",
+                history.get(1).getContent());
+        assertEquals("C 的结果", history.get(5).getContent(), "最近一轮的结果仍不得被清");
     }
 
     @Test

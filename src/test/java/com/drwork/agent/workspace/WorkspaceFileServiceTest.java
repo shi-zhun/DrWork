@@ -101,6 +101,20 @@ class WorkspaceFileServiceTest {
     }
 
     @Test
+    void edit找不到原文但只是缩进不一致时给出具体诊断() throws IOException {
+        files.write(workspace, SESSION, "a.txt", "  int a = 1;\n", false);
+
+        BusinessException e = assertThrows(BusinessException.class,
+                () -> files.edit(workspace, SESSION, "a.txt", "   int a = 1;\n", "x", false));
+
+        assertTrue(e.getMessage().contains("未找到要替换的内容"));
+        assertTrue(e.getMessage().contains("第 1 行"));
+        assertTrue(e.getMessage().contains("前导空白"));
+        // 诊断只报错，不能动文件
+        assertEquals("  int a = 1;\n", Files.readString(root.resolve("a.txt")));
+    }
+
+    @Test
     void edit保持CRLF换行() throws IOException {
         Path file = root.resolve("crlf.txt");
         Files.writeString(file, "a\r\nb\r\n");

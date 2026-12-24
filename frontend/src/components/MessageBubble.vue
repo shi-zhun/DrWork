@@ -9,9 +9,8 @@
       <div v-if="msg.role !== 'user'" class="msg-head">
         <span class="msg-role">Dr</span>
         <span v-if="msgTime" class="msg-time">{{ msgTime }}<span v-if="msgDateTime" class="msg-hover-time">{{ msgDateTime }}</span></span>
-        <span v-if="!hideBody && (msg.durationMs != null || msg.tokenUsage != null)" class="msg-meta">
-          <span v-if="msg.durationMs != null" title="本轮耗时（含工具调用，不含准备阶段）">{{ (msg.durationMs / 1000).toFixed(1) }}s</span>
-          <span v-if="msg.tokenUsage != null">{{ formatTokens(msg.tokenUsage) }} token</span>
+        <span v-if="!hideBody && msg.durationMs != null" class="msg-meta">
+          <span title="本轮耗时（含工具调用，不含准备阶段）">{{ (msg.durationMs / 1000).toFixed(1) }}s</span>
         </span>
       </div>
 
@@ -114,7 +113,15 @@
           生成失败，内容可能不完整
         </div>
 
-        <!-- 元信息已并入角色行（UI Demo）：耗时 / token 与名字同排，不再压在正文下面 -->
+        <!-- 每条回答自己的 token 消耗: 落在回答正文下方（不是输入框底栏），逐条各自统计 -->
+        <div v-if="answerTokens != null" class="msg-token" title="这条回答的模型 token 消耗">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M13 3.5L5.5 13h5.2L10 20.5 18.5 11h-5.4L13 3.5z" />
+          </svg>
+          本次消耗 <b>{{ formatTokens(answerTokens) }}</b> tokens
+        </div>
+
         <!-- 操作区与反馈区(第 4 批拆到 MessageActions: 反馈面板的交互不再牵动正文渲染) -->
         <MessageActions
           :msg="msg"
@@ -264,6 +271,17 @@ function stripToolDump(text) {
  */
 const isInterject = computed(() => props.msg?.role === 'user'
   && (props.msg?.interjected === true || isInterjection(props.msg?.content)))
+
+/**
+ * 这条回答自己的 token 消耗(后端 context_usage 收尾时写入 messages.token_usage)。
+ * <p>只对助手回答展示: 用户消息没有消耗、提问卡片轮 hideBody 只留思考流同样不展示;
+ * 旧数据/估算缺失为 0 时不显示, 避免摆一个"0 tokens"让人以为没计费。
+ */
+const answerTokens = computed(() => {
+  if (props.hideBody || props.msg?.role !== 'assistant') return null
+  const n = Number(props.msg?.tokenUsage)
+  return Number.isFinite(n) && n > 0 ? n : null
+})
 
 /** 实际用于渲染的正文(可能已裁掉历史遗留的工具结果转储 / 插话标记) */
 const displayContent = computed(() => {
@@ -513,6 +531,17 @@ function onBubbleClick(e) {
 /* 光标动画 */
 .cursor { animation: blink 1s infinite; color: var(--dcdr-accent); font-weight: var(--dcdr-fw-bold); }
 @keyframes blink { 50% { opacity: 0; } }
+
+/* 每条回答的 token 消耗: 轻量标签, 与回答正文左对齐, 在操作按钮上方 */
+.msg-token {
+  display: inline-flex; align-items: center; gap: 4px;
+  margin-top: 8px; padding: 2px 8px; border-radius: 8px;
+  background: var(--dcdr-bg-subtle); border: 1px solid var(--dcdr-border);
+  font-size: var(--dcdr-fs-2xs); line-height: 1.5; color: var(--dcdr-text-3);
+  font-variant-numeric: tabular-nums;
+}
+.msg-token svg { width: 11px; height: 11px; flex: none; color: var(--dcdr-text-3); }
+.msg-token b { font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-text-2); }
 
 /* .msg-actions / .btn* 在 styles/bubble.css（与 MessageActions 共用），本组件不再重复定义 */
 

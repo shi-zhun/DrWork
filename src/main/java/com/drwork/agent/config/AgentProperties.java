@@ -327,10 +327,8 @@ public class AgentProperties {
         private double keepTailRatio = 0.3;
         /** 落库到 messages.sources 时单个来源正文的字符上限 */
         private int sourceContentMaxLength = 4000;
-        /** 回灌窗口内工具结果的 token 总量预算(0 = 不限) */
+        /** 回灌窗口内工具结果的 token 总量预算(0 = 不限); 超预算时强制清理旧的只读结果而不是压缩新结果 */
         private int windowTokenBudget = 30000;
-        /** 窗口预算触顶后, 本轮单条结果的字符上限 */
-        private int windowFloorLength = 2000;
         private SummaryConfig summary = new SummaryConfig();
         private SpillConfig spill = new SpillConfig();
         private MicrocompactConfig microcompact = new MicrocompactConfig();
@@ -339,10 +337,10 @@ public class AgentProperties {
     /**
      * 旧工具结果微压缩(F-47.6)。
      *
-     * <p><b>补的是什么缺口</b>: {@code window-token-budget} 只在"历史工具结果总量超预算"时
-     * <b>收紧本轮新结果</b>, 但<b>从不释放旧结果</b>。于是多轮工具循环里一旦历史占满 6000 token,
-     * 之后每一轮的新结果都被压到 {@code window-floor-length}(800 字符) —— 模型看到的信息
-     * 会随着轮次推进越来越少, 而日志上一切正常(压缩成功、没有报错)。
+     * <p><b>补的是什么缺口</b>: 多轮工具循环里旧结果长期留在历史中, 回灌窗口被占满后
+     * 如果不清理旧结果, 模型每次请求都要为它们重复付费, 甚至逼近上下文窗口。
+     * 现在的口径对齐 WorkBuddy: 超 {@code window-token-budget} 时清旧只读结果释放预算,
+     * 而不是把本轮新结果压到很短(后者会让模型越读越少)。
      *
      * <p>清理只针对<b>可重新获取</b>的只读工具(检索 / 读取 / 列表)。带副作用的工具
      * (生图、文件写入、沙箱执行)一律不动: 它们的结果重放也不可复现, 清掉就真丢了。
@@ -361,7 +359,8 @@ public class AgentProperties {
          *       {@link #cacheTtlSeconds} 后的第一轮。理由: 每清一条旧工具结果, 该位置之后的全部
          *       前缀缓存立即作废(改写的是历史中段), 省下的 token 会以缓存费 + 首字延迟的形式还回去。
          *       缓存窗口内改为依赖已有的「落盘 + tool_result_read」路径保前缀 —— 落盘是"结果产出时"
-         *       就只回灌摘要 + 路径, 不触碰历史, 因此不产生任何缓存失效。</li>
+         *       就只回灌摘要 + 路径, 不触碰历史, 因此不产生任何缓存失效。
+         *       例外: 工具结果总量超过 {@code window-token-budget} 时仍强制清理(上下文压力优先于缓存)。</li>
          *   <li>{@code compact-first}: 保持旧行为, 每轮都清(上下文最省, 缓存最伤)。</li>
          * </ul>
          */

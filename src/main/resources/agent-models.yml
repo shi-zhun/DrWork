@@ -17,6 +17,7 @@
 agent:
   models:
     # provider = 厂商(qwen/zhipu/deepseek/moonshot/bytedance/qianfan/hunyuan/minimax/ollama), 用于 /api/models 展示与 manual 模式分发
+    # 例外: provider = opencode 是网关标识(OpenCode Console/Go), 同网关的多个模型共用它; 后端据此自动附带会话头
     # 内置模型只收国内主流厂商; 需要境外模型时走「用户自定义模型」(V3.1, OpenAI 兼容端点), 不进平台内置清单
     # engine 说明:
     #   langchain4j = 框架内核(默认, 适配任意 OpenAI 兼容端点, 在 base-url 后追加 /chat/completions)
@@ -141,9 +142,28 @@ agent:
         capabilities:
           - function_calling
 
+      # OpenCode Go 订阅入口(/inference/go 扣 Go 订阅额度; 按量付费入口是 /inference)
+      # provider: opencode 是网关标识: 后端据此自动附带 OpenCode 要求的 x-opencode-session(按会话)
+      # 与自定义 User-Agent; 以后同网关的模型照抄本段即可, 逐个模型无需特殊处理
+      - name: "deepseek-v4.1-flash-1214-opencode"
+        enabled: true
+        provider: "opencode"
+        api-key: ${OPEND_CODE_API_KEY:demo-key}
+        base-url: "https://opencode.ai/inference/go/openai/v1"
+        model: "deepseek-v4.1-flash"
+        max-input-tokens: 1M
+        # 思考与正文共用预算, 显式给足, 不依赖网关默认值(默认值偏小时思考会把预算吃光)
+        max-tokens: 32768
+        thinking-efforts: [low, high, max]
+        # 默认档 high; 若 OpenCode 网关拒绝 DeepSeek 方言参数则改回 [none] 并移除本行
+        thinking-effort: high
+        thinking-dialect: deepseek
+        capabilities:
+          - function_calling
+
       # 追问建议专用轻量模型(由 agent.chat.followup.model 单独指向, 与默认对话模型解耦):
       # 只生成 3 条短 JSON, 要快不要强; 同网关/同 Key 下实测 2s 左右返回,
-      # 默认模型 DeepSeek-V4.1-Flash 同请求 15s+ 会超过追问端点 10s 超时。
+      # 默认模型 deepseek-v4.1-flash 同请求 15s+ 会超过追问端点 10s 超时。
       # 不配思考档位与方言: 追问调用不带任何厂商私有思考参数, 避免未知字段被严格网关拒绝
       - name: "MiMo-V2.6-Flash"
         enabled: true

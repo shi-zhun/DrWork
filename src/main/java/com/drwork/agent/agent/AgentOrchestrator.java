@@ -310,25 +310,25 @@ public class AgentOrchestrator {
     private static final String MEMORY_SYSTEM_NAME = "memory:long-term";
 
     /**
-     * 工具循环回灌轮数上限(V4.0), 按会话用途取值。
+     * 工具循环回灌轮数上限(V4.0), 按会话用途取值, 默认均为 500(对齐 WorkBuddy Code CLI 默认值)。
      * <p>
-     * <b>为什么按模式分开</b>: 对话里的工具调用是"查一下", 10 轮足够, 提高上限只会放大搜索类失控的成本;
-     * 工作模式常见"改 8 个文件 + 跑构建 + 修 3 个错", 10 轮轻松到顶 —— 到顶收尾等于交付半成品。
+     * 此前 chat 10 / agent 25 在"改多文件 + 跑构建 + 修错"这类任务上很快到顶, 到顶收尾等于交付半成品;
+     * 提高后失控保护由 {@link ToolCallLoopDetector}、搜索上限、任务/会话 token 预算等方法各自兜底。
      * <p>
      * <b>为什么是配置而不是常量</b>: 这个值与模型能力和任务复杂度强相关, 留给部署方按实际调,
      * 不必为一次调参发版。取值的兜底规则(0 / 负数视为未配置)在 {@link ToolRoundBudget} 里, 与测试同源。
      */
-    @org.springframework.beans.factory.annotation.Value("${agent.loop.max-tool-rounds.chat:10}")
+    @org.springframework.beans.factory.annotation.Value("${agent.loop.max-tool-rounds.chat:500}")
     private int chatMaxToolRounds = ToolRoundBudget.DEFAULT_CHAT;
 
     /** 工作(Agent)模式的工具回灌轮数上限(V4.0), 见 {@link #chatMaxToolRounds} 的说明 */
-    @org.springframework.beans.factory.annotation.Value("${agent.loop.max-tool-rounds.agent:25}")
+    @org.springframework.beans.factory.annotation.Value("${agent.loop.max-tool-rounds.agent:500}")
     private int agentMaxToolRounds = ToolRoundBudget.DEFAULT_AGENT;
 
     /**
      * 单会话 token 预算(V4.0 批 2), 0 = 不约束。
      * <p>与 {@code agent.v3.quota.task-max-tokens} 的区别: 后者管"这一次请求", 这里管"这个会话一共"。
-     * 轮次上限提到 25 之后, 同一次任务可能跨多轮请求, 单请求上限挡不住"整个会话越聊越贵"。
+     * 轮次上限提高后, 同一次任务可能跨多轮请求, 单请求上限挡不住"整个会话越聊越贵"。
      */
     @org.springframework.beans.factory.annotation.Value("${agent.loop.max-tokens-per-session:0}")
     private long maxTokensPerSession;
@@ -787,7 +787,7 @@ public class AgentOrchestrator {
                         // 否则收尾。每一轮回灌的是该轮自己的工具调用与结果(支持 agentic 多步),
                         // 回灌内容经截断控制 token 开销。
                         final int[] toolRound = {0};
-                        // V4.0: 轮次预算按会话用途取(chat 10 / agent 25, 均可配置), 一次请求只解析一次
+                        // V4.0: 轮次预算按会话用途取(默认均为 500, 均可配置), 一次请求只解析一次
                         final int maxRounds = maxToolRounds(ctx.sessionMode());
                         // V4.0 批 2 命令审批: 用户带回的凭证。必须是可变集合且全程共用一份 ——
                         // 每份批准只执行一次, 消费结果要跨工具轮可见(见 ExecApprovalHolder#set)
@@ -916,12 +916,9 @@ public class AgentOrchestrator {
                                 // 下一轮执行本轮新工具(多步 agentic); tracedTool 对整批工具执行计时
                                 Flux<ChatChunk> nextTool = tracedTool(Flux
                                         .defer(() -> {
-                                            // 先释放上下文, 再算本轮额度 —— 顺序反了等于没做:
-                                            // 只清不算是白清, 只算不清是越用越紧(见 microcompact 注释)。
-                                            // V3.4: cache-first 口径下, 缓存窗口内不清(改写历史中段会让
-                                            // 其后前缀全部失效), 由 spill + tool_result_read 兜住大结果。
+                                            // 先释放上下文: 回灌窗口超预算时强制清理旧的只读结果(即使仍在缓存窗口内),
+                                            // 对齐 WorkBuddy「清旧不砍新」—— 不再据此压缩本轮新结果。
                                             toolResultCompressor.microcompact(sessId, history);
-                                            int allowance = toolResultCompressor.allowanceForRound(history);
                                             // 除 task 外的调用照旧走 executeTools(同步 for: 去重/审批/体积治理都在里面)
                                             Flux<ChatChunk> restTools = Flux.defer(() -> {
                                                 List<ChatChunk> others = SubagentToolSet.withoutTaskCalls(currentRound);
@@ -930,7 +927,7 @@ public class AgentOrchestrator {
                                                 }
                                                 return executeTools(others, accumulated.toString(),
                                                         reasoningAccumulated.toString(), generatedUrls, toolError, toolResults, collectedSources, request.getMessage(), effectiveKbIds, resultsById, currentUserId, sessId,
-                                                        allowance, history, t, webState, approvedExecHashes, deniedExecHashes,
+                                                        history, t, webState, approvedExecHashes, deniedExecHashes,
                                                         ctx.planState().planning(), provider);
                                             });
                                             // V4.0 批 4 子智能体: task 不进 executeTools —— 它要一条可取消的
@@ -1711,7 +1708,7 @@ public class AgentOrchestrator {
                                         List<String> outToolResults, List<Map<String, Object>> collectedSources,
                                         String userQuery, List<String> knowledgeBaseIds,
                                         Map<String, String> outResultsById,
-                                        String userId, String sessId, int resultMaxChars,
+                                        String userId, String sessId,
                                         List<com.drwork.agent.agent.memory.Message> history,
                                         com.drwork.agent.common.log.LlmCallTrace t,
                                         WebRoundState webState,
@@ -1724,7 +1721,7 @@ public class AgentOrchestrator {
         // 工具调用拦截, 两道闸:
         //   ① 跨轮循环: 连续 >4 次"同签名"(工具名 + 归一化参数)判定为卡住, 直接拦下并劝停。
         //      此前只有下面那道同轮去重, 模型在第 2/3/N 轮反复发同一个检索时打不断,
-        //      只能等工具轮次上限(chat 10 / agent 25)兜底, 用户看到的是一条条重复的工具卡片;
+        //      只能等工具轮次上限(默认 500)兜底, 用户看到的是一条条重复的工具卡片;
         //   ② 同轮重复: 一批调用里参数完全相同的只执行第一个(模型并行发同样请求时兜底)。
         List<ChatChunk> originalCalls = toolCalls;
         final List<ChatChunk> effectiveCalls = new ArrayList<>(originalCalls.size());
@@ -2023,7 +2020,7 @@ public class AgentOrchestrator {
                     //   ① history 的 tool 消息(回灌模型) ② ChatChunk.result(下发前端工具面板)
                     //   ③ assistant 正文(仅 INLINE_RESULT_TOOLS 白名单内的即时工具)
                     // 策略见 ToolResultCompressor: 落盘 → LLM 摘要 → 头尾保留硬截断。
-                    result = toolResultCompressor.compress(name, result, resultMaxChars).text();
+                    result = toolResultCompressor.compress(name, result).text();
                     if (INLINE_RESULT_TOOLS.contains(name)) {
                         outToolResults.add(result);
                     }

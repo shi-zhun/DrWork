@@ -109,6 +109,8 @@ public class LangChain4jChatProvider implements ChatModelProvider {
 
     private final ChatModel chatModel;
     private final StreamingChatModel streamingChatModel;
+    /** 是否 OpenCode 网关(provider=opencode 或 base-url 指向 opencode.ai): 请求需带会话头与客户端标识 */
+    private final boolean openCode;
     private final String key;
     private final String name;
     private final String label;
@@ -149,6 +151,10 @@ public class LangChain4jChatProvider implements ChatModelProvider {
         if (config.getMaxTokens() != null) {
             chatBuilder.maxTokens(config.getMaxTokens());
         }
+        this.openCode = OpenCodeSessionHeaders.applies(config.getProvider(), config.getBaseUrl());
+        if (openCode) {
+            chatBuilder.customHeaders(OpenCodeSessionHeaders::headers);
+        }
         this.chatModel = chatBuilder.build();
 
         var streamBuilder = OpenAiStreamingChatModel.builder()
@@ -167,6 +173,9 @@ public class LangChain4jChatProvider implements ChatModelProvider {
         }
         if (config.getMaxTokens() != null) {
             streamBuilder.maxTokens(config.getMaxTokens());
+        }
+        if (openCode) {
+            streamBuilder.customHeaders(OpenCodeSessionHeaders::headers);
         }
         this.streamingChatModel = streamBuilder.build();
 
@@ -285,7 +294,8 @@ public class LangChain4jChatProvider implements ChatModelProvider {
         try {
             dev.langchain4j.model.chat.request.ChatRequest chatRequest =
                     buildChatRequest(request, history, true);
-            dev.langchain4j.model.chat.response.ChatResponse lcResponse = chatModel.chat(chatRequest);
+            dev.langchain4j.model.chat.response.ChatResponse lcResponse =
+                    callChat(chatRequest, request.getSessionId());
             AiMessage aiMessage = lcResponse.aiMessage();
             String content = aiMessage != null ? aiMessage.text() : null;
             // tool_call 结构化模式: 结果在强制的 tool_calls[0].function.arguments 中(而非 content)
@@ -373,7 +383,7 @@ public class LangChain4jChatProvider implements ChatModelProvider {
                     handle.cancel();
                 }
             });
-            streamingChatModel.chat(chatRequest, new StreamingChatResponseHandler() {
+            callStream(chatRequest, request.getSessionId(), new StreamingChatResponseHandler() {
 
                 @Override
                 public void onPartialResponse(PartialResponse partialResponse, PartialResponseContext context) {
@@ -460,6 +470,38 @@ public class LangChain4jChatProvider implements ChatModelProvider {
                 }
             });
         });
+    }
+
+    /**
+     * 同步调用入口: OpenCode 网关的请求头供应商在 {@code chat()} 组装 HTTP 请求时同线程求值,
+     * 故在此包一层 ThreadLocal 把当前会话 ID 传进去(普通网关直接调用, 零开销)。
+     */
+    private dev.langchain4j.model.chat.response.ChatResponse callChat(
+            dev.langchain4j.model.chat.request.ChatRequest chatRequest, String sessionId) {
+        if (!openCode) {
+            return chatModel.chat(chatRequest);
+        }
+        OpenCodeSessionHeaders.begin(sessionId);
+        try {
+            return chatModel.chat(chatRequest);
+        } finally {
+            OpenCodeSessionHeaders.end();
+        }
+    }
+
+    /** 流式调用入口; 与 {@link #callChat} 同理, 请求头在进入流式调用时同步组装 */
+    private void callStream(dev.langchain4j.model.chat.request.ChatRequest chatRequest, String sessionId,
+                            StreamingChatResponseHandler handler) {
+        if (!openCode) {
+            streamingChatModel.chat(chatRequest, handler);
+            return;
+        }
+        OpenCodeSessionHeaders.begin(sessionId);
+        try {
+            streamingChatModel.chat(chatRequest, handler);
+        } finally {
+            OpenCodeSessionHeaders.end();
+        }
     }
 
     /**

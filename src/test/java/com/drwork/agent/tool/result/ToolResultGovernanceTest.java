@@ -1,6 +1,5 @@
 package com.drwork.agent.tool.result;
 
-import com.drwork.agent.agent.memory.Message;
 import com.drwork.agent.agent.memory.TokenEstimator;
 import com.drwork.agent.config.AgentProperties;
 import org.junit.jupiter.api.AfterEach;
@@ -10,7 +9,6 @@ import org.junit.jupiter.api.Test;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -29,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <ol>
  *   <li><b>压缩口径</b>: 未超限原样、超限头尾保留、尾比 0 退回纯头截断、token 预算真正生效</li>
  *   <li><b>落盘</b>: 超阈值落盘且落盘内容是完整原文、回灌只给"路径 + 预览"</li>
- *   <li><b>窗口预算</b>: 未触顶不收紧、触顶收紧到下限</li>
+ *   <li><b>窗口预算</b>: 窗口压力不再压短本轮新结果(只由 microcompact 清旧结果)</li>
  *   <li><b>安全</b>: 路径穿越被拒、跨会话读取被拒、分页读取可续读</li>
  * </ol>
  * 摘要路径(F-47.4)不在本测试内: 它需要真实模型调用, 默认关闭,
@@ -141,20 +139,19 @@ class ToolResultGovernanceTest {
                 "落盘内容必须是完整原文, 不能是压缩后的");
     }
 
-    // ===== 3. 窗口预算 =====
+    // ===== 3. 单条结果不再被历史窗口预算压短 =====
 
     @Test
-    void windowBudgetNotExhaustedKeepsDefaultLimit() {
-        properties.getTools().getResult().setWindowTokenBudget(10_000);
-        assertEquals(0, compressor.allowanceForRound(historyWithToolResult("短内容")));
-    }
+    void largeResultUnderMaxLengthPassesThroughUnclipped() {
+        // 回归: 14199 字符的 app.js 曾因历史工具结果超 window-token-budget 被压到 2000 字符(头 1400 + 尾 600)。
+        // 对齐 WorkBuddy 后, 窗口压力只触发旧结果清理, 本轮新结果按单条 max-length 放行。
+        properties.getTools().getResult().setMaxLength(20000);
+        String raw = repeat('x', 14199);
 
-    @Test
-    void windowBudgetExhaustedTightensToFloor() {
-        AgentProperties.ResultConfig cfg = properties.getTools().getResult();
-        cfg.setWindowTokenBudget(100);
-        cfg.setWindowFloorLength(800);
-        assertEquals(800, compressor.allowanceForRound(historyWithToolResult(repeat('中', 500))));
+        ToolResultCompressor.Compressed c = compressor.compress("workspace_read", raw);
+
+        assertEquals(raw, c.text());
+        assertFalse(c.changed());
     }
 
     // ===== 4. 落盘读写安全 =====
@@ -212,15 +209,6 @@ class ToolResultGovernanceTest {
         try (var stream = Files.list(dir)) {
             return stream.collect(Collectors.toList());
         }
-    }
-
-    private static List<Message> historyWithToolResult(String content) {
-        Message m = new Message();
-        m.setRole("tool");
-        m.setContent(content);
-        List<Message> history = new ArrayList<>();
-        history.add(m);
-        return history;
     }
 
     private static String repeat(char c, int times) {

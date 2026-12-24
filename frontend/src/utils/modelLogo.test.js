@@ -43,6 +43,17 @@ test('2026-11 补齐的五家: 混元 / MiniMax / 豆包 / 文心 / 可灵', () 
   assert.equal(resolveModelBrand('wan-video', MODELS), 'qwen')
 })
 
+test('OpenCode 网关标识显示 OpenCode 图标，不按型号回退到上游厂商', () => {
+  const models = [
+    { key: 'deepseek-v4.1-flash', provider: 'opencode', model: 'deepseek-v4.1-flash', label: 'deepseek-v4.1-flash' },
+    { key: 'glm-5.3', provider: 'opencode', model: 'glm-5.3', label: 'glm-5.3' }
+  ]
+  assert.equal(resolveModelBrand('deepseek-v4.1-flash', models), 'opencode')
+  assert.equal(resolveModelBrand('glm-5.3', models), 'opencode')
+  // 没有 provider 线索时仍按型号关键词兜底（清单未加载/消息里的旧标识）
+  assert.equal(resolveModelBrand('deepseek-v4.1-flash', []), 'deepseek')
+})
+
 test('小米 MiMo: provider=xiaomi 与型号关键词都归到 mimo', () => {
   assert.equal(resolveModelBrand('mimo-chat', MODELS), 'mimo')
   // 清单没加载到 / 模型已删时，型号本身也要认得出

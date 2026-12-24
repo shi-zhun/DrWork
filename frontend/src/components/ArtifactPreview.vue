@@ -42,13 +42,14 @@
           @meta="onMediaMeta"
         />
 
-        <!-- HTML：srcdoc + sandbox，不给 allow-same-origin，脚本跑在 opaque origin 里。
-             代价是相对路径的 css/图片加载不到 —— 换来的是它无法读本站的 token 与 DOM -->
+        <!-- HTML：走后端短时令牌的预览 URL，让相对路径的 JS/CSS/图片按原 URL 解析；
+             sandbox 仍不给 allow-same-origin，脚本跑在 opaque origin 里，读不到本站 token 与 DOM -->
         <iframe
-          v-else-if="previewType === 'html' && text !== null"
+          v-else-if="previewType === 'html' && htmlUrl"
           class="ap-html"
-          :srcdoc="text"
+          :src="htmlUrl"
           sandbox="allow-scripts allow-forms allow-popups"
+          referrerpolicy="no-referrer"
           :title="item.name"
         ></iframe>
 
@@ -97,7 +98,7 @@ import ArtifactDiff from '@/components/ArtifactDiff.vue'
 import ArtifactFoot from '@/components/ArtifactFoot.vue'
 import ArtifactMedia from '@/components/ArtifactMedia.vue'
 import ArtifactText from '@/components/ArtifactText.vue'
-import { readWorkspaceFile, getSessionChanges } from '@/api/workspaces'
+import { getSessionChanges, getWorkspacePreview, readWorkspaceFile } from '@/api/workspaces'
 import { extractMessage } from '@/api/http'
 import { useMarkdown } from '@/composables/useMarkdown'
 import { copyText } from '@/composables/useCodeBlock'
@@ -127,6 +128,8 @@ let copyTimer = null
 /** 错误分类：决定给什么补救动作（重试），不是只换一句文案 */
 const errorKind = ref('')
 const text = ref(null)
+/** HTML 的预览地址（带短时令牌）；非 HTML 恒为空 */
+const htmlUrl = ref('')
 /** `/changes` 返回的单个 FileChange: diff 行在 `diff` 字段, 增删数在顶层(不要包成 {lines}) */
 const change = ref(null)
 let serial = 0
@@ -254,6 +257,7 @@ async function load() {
   error.value = ''
   errorKind.value = ''
   text.value = null
+  htmlUrl.value = ''
   change.value = null
   imgSize.value = null
   try {
@@ -268,6 +272,10 @@ async function load() {
       return
     } else if (previewType.value === 'fallback') {
       return
+    } else if (previewType.value === 'html') {
+      const link = await getWorkspacePreview(workspaceId.value, props.item.path)
+      if (mine !== serial) return
+      htmlUrl.value = link?.url || ''
     } else {
       const view = await readWorkspaceFile(workspaceId.value, props.item.path)
       if (mine !== serial) return

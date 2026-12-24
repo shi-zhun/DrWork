@@ -599,8 +599,7 @@ public class WorkspaceFileService {
 
         int occurrences = countOccurrences(haystack, needle);
         if (occurrences == 0) {
-            throw new BusinessException(400,
-                    "未找到要替换的内容。请先 workspace_read 确认实际文本(注意缩进与空白)。");
+            throw new BusinessException(400, WorkspaceEditDiagnostics.notFoundMessage(haystack, needle));
         }
         if (occurrences > 1 && !replaceAll) {
             throw new BusinessException(409,

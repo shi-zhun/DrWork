@@ -4,6 +4,7 @@ import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.util.unit.DataSize;
 
+import java.time.Duration;
 import java.util.List;
 
 /**
@@ -123,6 +124,15 @@ public class WorkspaceProperties {
      * 再大的文件应该直接从磁盘取 —— 这时候浏览器下载也不比拷文件方便。
      */
     private DataSize maxDownloadFileSize = DataSize.ofMegabytes(50);
+
+    /**
+     * HTML 预览令牌有效期。
+     * <p>
+     * 预览 iframe 的 HTML/JS/CSS/图片等子资源都要带同一个短期令牌, 不能复用登录的 24h Access Token。
+     * 30 分钟覆盖一次正常浏览; 过期后重新打开产物会自动换新令牌。令牌只读当前工作区的白名单静态资源,
+     * 缩短有效期可以把 URL 意外泄漏的窗口压到可接受范围。
+     */
+    private Duration previewTokenTtl = Duration.ofMinutes(30);
 
     /**
      * 单次打包的原始字节上限。

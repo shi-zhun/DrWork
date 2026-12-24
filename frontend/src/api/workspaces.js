@@ -87,6 +87,14 @@ export const readWorkspaceFile = (workspaceId, path) =>
   unwrap(api.get(`/api/workspaces/${workspaceId}/file`, { params: { path } }))
 
 /**
+ * 签发 HTML 预览地址（短时令牌）。
+ * 返回的 url 直接给 iframe/src 使用，HTML 里相对路径引用的 JS/CSS/图片会按同一令牌路径解析。
+ * iframe 子资源请求带不上 Authorization，所以令牌在 URL 路径里由后端独立验签。
+ */
+export const getWorkspacePreview = (workspaceId, path) =>
+  unwrap(api.get(`/api/workspaces/${workspaceId}/preview-token`, { params: { path } }))
+
+/**
  * 在系统文件管理器中打开该文件所在目录。
  * 后端只开目录、不打开文件本身（产物可能是 .exe/.bat）；服务器/容器部署或开关关闭时会拒绝，
  * 由调用方把原因提示出来。

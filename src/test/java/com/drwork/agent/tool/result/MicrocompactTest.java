@@ -16,12 +16,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * 旧工具结果微压缩测试。
  *
- * <p><b>要锁住的核心收益</b>: 微压缩不是"让历史变短"这么简单 —— 它是让
- * {@code allowanceForRound} 重新给出宽松额度。因为窗口预算只在"历史工具结果总量超预算"时
- * 收紧本轮, 而<b>旧的从不释放</b>。于是多轮工具循环一旦触顶, 之后每轮的新结果都被压到
- * 800 字符, 模型越往后看到的信息越少, 而日志上一切正常。
- *
- * <p>所以第 4 条用例(清理后额度放开)才是这个功能存在的理由, 前三条只是防止误伤。
+ * <p><b>要锁住的核心收益</b>: 回灌窗口内工具结果超过 {@code window-token-budget} 时,
+ * 清理旧的只读结果释放窗口, 而不是把本轮新结果压到很短 —— 对齐 WorkBuddy「清旧不砍新」。
+ * 上下文压力下即使 cache-first 仍在缓存窗口内也要清理, 否则旧结果霸占预算、模型越读越少。
  */
 class MicrocompactTest {
 
@@ -33,7 +30,6 @@ class MicrocompactTest {
         properties = new AgentProperties();
         AgentProperties.ResultConfig cfg = properties.getTools().getResult();
         cfg.setWindowTokenBudget(1_000);
-        cfg.setWindowFloorLength(800);
         cfg.getMicrocompact().setEnabled(true);
         cfg.getMicrocompact().setKeepRecent(2);
         compressor = new ToolResultCompressor(properties, new TokenEstimator(properties), null, null, null);
@@ -93,11 +89,11 @@ class MicrocompactTest {
     }
 
     @Test
-    @DisplayName("清理后窗口额度真的放开 —— 这才是它的意义")
-    void freesWindowBudgetForLaterRounds() {
+    @DisplayName("缓存窗口内但工具结果总量超预算: 仍然清理旧只读结果释放上下文")
+    void pressureClearsEvenWhileCacheAlive() {
         List<Message> history = new ArrayList<>();
-        // 前两轮共 6 条各 2000 字符的英文内容, 足以把 1000 token 的窗口预算撑爆;
-        // 最近一轮只有 2 条, 微压缩不会动它们
+        // 8 条各约 500 token 的英文结果, 足以撑爆 1000 token 的窗口预算;
+        // 最近 2 条(keep-recent)保留
         for (int round = 1; round <= 3; round++) {
             history.add(roundStart());
             for (int i = 0; i < 3; i++) {
@@ -105,14 +101,16 @@ class MicrocompactTest {
                 history.add(toolMessage("web_search", "content ".repeat(250)));
             }
         }
-        int before = compressor.allowanceForRound(history);
-        assertTrue(before > 0, "前置条件: 历史已超窗口预算, 本轮额度应被收紧到下限");
+        int before = compressor.toolTokensInHistory(history);
+        assertTrue(before >= 1_000, "前置条件: 工具结果总量应超窗口预算, 实际=" + before);
 
-        compressor.microcompact(history);
-        int after = compressor.allowanceForRound(history);
+        // 默认 cache-first 且首次调用(缓存正热): 没有压力时会跳过, 有压力时必须清理
+        int cleared = compressor.microcompact("s1", history);
 
-        assertEquals(0, after, "清掉旧结果后预算应重新可用, 本轮不该再被压到 800 字符");
-        assertTrue(before > after, "清理前后额度必须变宽松: " + before + " -> " + after);
+        assertTrue(cleared > 0, "上下文压力应优先于缓存窗口, 清理旧只读结果");
+        assertTrue(compressor.toolTokensInHistory(history) < before, "清理后回灌 token 应下降");
+        assertEquals("content ".repeat(250), history.get(history.size() - 1).getContent(),
+                "最近一轮结果不得被清");
     }
 
     @Test

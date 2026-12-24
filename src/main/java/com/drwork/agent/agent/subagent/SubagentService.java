@@ -428,7 +428,7 @@ public class SubagentService {
      * 记录"这个文件被改过"。
      * <p>判据是工作区工具成功时的结果抬头 {@code [工具名] 路径 …}（由
      * {@code WorkspaceJournal#markOp} 的调用方统一写出）：失败一律以「操作失败:」开头，不含该标记。
-     * 不解析模型的自述 —— 它记不住 12 轮里改过几次。
+     * 不解析模型的自述 —— 它记不住多轮里改过几次。
      */
     private void recordChange(String toolName, String argsJson, String result, State st) {
         if (result == null || !result.contains("[" + toolName + "]")) return;

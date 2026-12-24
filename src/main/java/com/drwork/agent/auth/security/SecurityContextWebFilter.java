@@ -17,6 +17,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
+import org.springframework.util.AntPathMatcher;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilter;
 import org.springframework.web.server.WebFilterChain;
@@ -56,6 +57,7 @@ public class SecurityContextWebFilter implements WebFilter {
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     private static final String BEARER_PREFIX = "Bearer ";
+    private static final AntPathMatcher ANT_MATCHER = new AntPathMatcher();
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
@@ -155,6 +157,7 @@ public class SecurityContextWebFilter implements WebFilter {
         List<String> permits = authProperties.getPermitPaths();
         if (permits == null || permits.isEmpty()) return false;
         for (String p : permits) {
+            if (p == null || p.isBlank()) continue;
             if (p.endsWith("/**")) {
                 String prefix = p.substring(0, p.length() - 3);
                 // /** 通配只放行该路径本身与其子路径(带分隔符): 旧写法裸 startsWith 会把
@@ -164,6 +167,9 @@ public class SecurityContextWebFilter implements WebFilter {
             } else if (path.equals(p)) {
                 return true;
             }
+            // 中间带 * 的 Ant 模式(如 /api/workspaces/*/preview/**)交给 AntPathMatcher,
+            // 与 SecurityConfig 的 pathMatchers 语义保持一致
+            if (p.indexOf('*') >= 0 && ANT_MATCHER.match(p, path)) return true;
         }
         return false;
     }

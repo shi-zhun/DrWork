@@ -65,6 +65,8 @@ class ArtifactPresentToolTest {
         JsonObjectSchema schema = tool.getParameters();
         assertFalse(schema.properties().containsKey("workspaceId"));
         assertFalse(schema.properties().containsKey("sessionId"));
+        assertTrue(schema.properties().containsKey("files"));
+        assertTrue(schema.properties().containsKey("remove"));
     }
 
     @Test
@@ -123,6 +125,32 @@ class ArtifactPresentToolTest {
 
         String failed = tool.execute(Map.of("files", List.of(Map.of("path", "a.md"))));
         assertTrue(failed.contains("只接受字符串数组"), failed);
+    }
+
+    @Test
+    @DisplayName("remove: 只移除声明不碰文件; 未匹配路径给说明; files 与 remove 二选一")
+    void removeRetractsDeclaration() {
+        when(contextResolver.current()).thenReturn(workspace());
+        when(contextResolver.currentSessionId()).thenReturn("s1");
+        when(registryService.remove("s1", List.of("temp.md", "ghost.md")))
+                .thenReturn(new ArtifactRegistryService.RemoveResult(
+                        List.of("temp.md"), List.of("ghost.md")));
+
+        String result = tool.execute(Map.of("remove", List.of("temp.md", "ghost.md")));
+
+        assertTrue(result.contains("已移除 1 条交付声明"), result);
+        assertTrue(result.contains("- temp.md"), result);
+        assertTrue(result.contains("ghost.md"), result);
+        verify(registryService).remove("s1", List.of("temp.md", "ghost.md"));
+
+        String both = tool.execute(Map.of("files", List.of("a.md"), "remove", List.of("b.md")));
+        assertTrue(both.contains("只能二选一"), both);
+
+        String empty = tool.execute(Map.of());
+        assertTrue(empty.contains("请提供 files"), empty);
+
+        String failed = tool.execute(Map.of("remove", List.of(Map.of("path", "a.md"))));
+        assertTrue(failed.contains("remove 只接受字符串数组"), failed);
     }
 
     @Test
