@@ -40,56 +40,62 @@ function nameOf(id) {
 </script>
 
 <style scoped>
+/* 与 WorkspaceFileTabs 同一套观感：圆角上贴的卡片式页签，不再用竖线分隔 + 下划线 */
 .at-bar {
   flex: 0 0 auto;
   display: flex;
   align-items: stretch;
-  height: 38px;
+  height: 36px;
+  min-width: 0;
+  padding: 0 8px 0 6px;
+  background: var(--dcdr-bg-subtle);
   border-bottom: 1px solid var(--dcdr-border);
   overflow-x: auto;
-  scrollbar-width: none;
+  overflow-y: hidden;
+  scrollbar-width: thin;
 }
 
-.at-bar::-webkit-scrollbar { display: none; }
-
 .at-tab {
-  display: flex;
+  flex: none;
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 8px 0 12px;
+  gap: 4px;
   max-width: 200px;
-  border-right: 1px solid var(--dcdr-border);
-  color: var(--dcdr-text-2);
+  margin-top: 4px;
+  padding: 0 4px 0 12px;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 7px 7px 0 0;
+  color: var(--dcdr-text-3);
   font-size: var(--dcdr-fs-xs);
   cursor: pointer;
   white-space: nowrap;
-  position: relative;
+  transition: background-color var(--dcdr-dur) var(--dcdr-ease),
+    color var(--dcdr-dur) var(--dcdr-ease);
 }
 
 .at-tab:hover { background: var(--dcdr-hover); color: var(--dcdr-text-1); }
-.at-tab.on { background: var(--dcdr-bg-subtle); color: var(--dcdr-text-1); }
-.at-tab.on::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -1px;
-  height: 2px;
-  background: var(--dcdr-accent);
+.at-tab.on {
+  background: var(--dcdr-surface);
+  border-color: var(--dcdr-border);
+  color: var(--dcdr-text-1);
 }
 
 .at-name { overflow: hidden; text-overflow: ellipsis; max-width: 140px; }
 
 .at-x {
-  width: 17px;
-  height: 17px;
-  flex: 0 0 17px;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
   border: 0;
   border-radius: 5px;
   background: transparent;
   color: var(--dcdr-text-3);
   cursor: pointer;
+  font-size: var(--dcdr-fs-sm);
   line-height: 1;
+  transition: color var(--dcdr-dur) var(--dcdr-ease),
+    background-color var(--dcdr-dur) var(--dcdr-ease);
 }
 
 .at-x:hover { background: var(--dcdr-hover); color: var(--dcdr-text-1); }
@@ -97,7 +103,8 @@ function nameOf(id) {
 .at-close-all {
   margin-left: auto;
   align-self: center;
-  padding: 2px 10px;
+  flex: none;
+  padding: 3px 9px;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -105,6 +112,7 @@ function nameOf(id) {
   font-size: var(--dcdr-fs-xs);
   font-family: inherit;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .at-close-all:hover { background: var(--dcdr-accent-wash); }

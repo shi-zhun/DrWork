@@ -160,6 +160,7 @@ agent:
         thinking-dialect: deepseek
         capabilities:
           - function_calling
+          - vision
 
       # 追问建议专用轻量模型(由 agent.chat.followup.model 单独指向, 与默认对话模型解耦):
       # 只生成 3 条短 JSON, 要快不要强; 同网关/同 Key 下实测 2s 左右返回,
@@ -202,40 +203,6 @@ agent:
         # 这里沿用平台已配置的 kimi-k3, 换成带后缀的版本号时只改 model 一行(档位口径不变)
         max-input-tokens: 1M
         thinking-efforts: [low, high, max]
-        capabilities:
-          - function_calling
-
-      # 字节豆包 Seed(火山方舟, OpenAI 兼容): 模型 ID 固定、版本由平台自动滚动。
-      # 只有 thinking 开关(extra_body), 没有公开的档位名 → 不声明档位, 但"关闭思考"可用
-      - name: "doubao-chat"
-        enabled: true
-        provider: "bytedance"
-        api-key: ${ARK_API_KEY:demo-key}
-        base-url: "https://ark.cn-beijing.volces.com/api/v3"
-        model: "doubao-seed-evolving"
-        temperature: 0.7
-        # 厂商口径(火山方舟模型列表): 上下文 1024K、最大输出 256K, 文本/图片/视频输入
-        max-input-tokens: 1M
-        thinking-efforts: [none]
-        capabilities:
-          - vision
-          - function_calling
-
-      # ===== 以下三家为 2026-11 补入, 端点/型号/档位取自各厂商官方文档(均未经真实 Key 调用验证) =====
-
-      # 百度文心(千帆 ModelBuilder, OpenAI 兼容 /v2): 旗舰 ERNIE 5.1(128K 上下文)。
-      # 思考开关与档位官方未给出口径, 端点也未被 ThinkingDialect 识别 → 不声明档位, 一个思考参数都不发。
-      # 看图能力各家资料说法不一, 暂不声明 vision(实测支持后在 capabilities 里补上)。
-      - name: "ernie-chat"
-        enabled: true
-        provider: "qianfan"
-        api-key: ${QIANFAN_API_KEY:demo-key}
-        base-url: "https://qianfan.baidubce.com/v2"
-        model: "ernie-5.1"
-        temperature: 0.7
-        # 厂商口径: 128K 上下文(千帆 v2 兼容端点)
-        max-input-tokens: 128K
-        thinking-efforts: [none]
         capabilities:
           - function_calling
 

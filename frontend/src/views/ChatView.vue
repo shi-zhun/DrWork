@@ -210,6 +210,7 @@
             @undo-op="onUndoOp"
             @preview-image="previewImage"
             @preview-code="openCodePreview"
+            @open-file="onOpenFile"
             @feedback="onFeedbackChange"
           >
             <!-- 提问卡片与命令审批卡片插在思考与正文之间: 阅读顺序是"想 → 问你 → 给答案", 同一条时间线 -->
@@ -297,6 +298,7 @@
               :live-note="traceLiveNote"
               @undo-op="onUndoOp"
               @preview-code="openCodePreview"
+              @open-file="onOpenFile"
             />
             <div v-if="streamImages.length" class="msg-images">
               <div v-for="(img, idx) in streamImages" :key="idx" class="msg-image-wrapper">
@@ -379,6 +381,7 @@
         :current-plan-state="currentPlanState"
         :approval-busy="approvalBusy"
         :session-id="currentSessionId || ''"
+        :workspace-id="currentWorkspaceId || ''"
         :workspace-rev="workspaceRev"
         :todos="todos"
         :streaming="streaming"
@@ -404,11 +407,23 @@
         @workspace-bound="onWorkspaceBound"
         @workspace-created="onWorkspaceCreated"
         @changed="onChangesReverted"
+        @open-file="onOpenFile"
+        @open-files="onOpenFiles"
         @picker-open="onPickerOpen"
         @remove-kb="removeKb"
         @remove-skill="removeSkill"
       />
     </div>
+
+    <!-- 右侧整文件侧栏（Monaco 按需加载）：与产物面板互斥；宽屏停靠 / 窄屏遮罩 -->
+    <WorkspaceFileSidebar
+      v-if="isAgent"
+      :visible="fileVisible"
+      :workspace-id="currentWorkspaceId || ''"
+      :path="filePath"
+      :line="fileLine"
+      @update:visible="fileVisible = $event"
+    />
 
     <!-- 页面级弹窗组: 图片预览 / 代码预览; 与消息区无耦合 -->
     <ChatDialogs
@@ -448,6 +463,8 @@ import SpaceHomePanel from '@/components/SpaceHomePanel.vue'
 // 静态引入会把目录下钻面板（几十 KB）塞进入口 chunk，首屏用不到
 const WorkspaceCreateDialog = defineAsyncComponent(() => import('@/components/WorkspaceCreateDialog.vue'))
 const WorkspaceSettingsDialog = defineAsyncComponent(() => import('@/components/WorkspaceSettingsDialog.vue'))
+// 整文件侧栏内含 Monaco（库在组件内按需再拆一层），这里先按视图异步加载，不进对话首屏 chunk
+const WorkspaceFileSidebar = defineAsyncComponent(() => import('@/components/WorkspaceFileSidebar.vue'))
 import { listWorkspaces } from '@/api/workspaces'
 import { useExecApproval } from '@/composables/useExecApproval'
 import { useTodoList } from '@/composables/useTodoList'
@@ -456,6 +473,7 @@ import { useMessageScroll } from '@/composables/useMessageScroll'
 import { useChatStream } from '@/composables/useChatStream'
 import { useFollowUpSuggestions } from '@/composables/useFollowUpSuggestions'
 import { useSpaceHome } from '@/composables/useSpaceHome'
+import { useFileSidebar } from '@/composables/useFileSidebar'
 import QuestionNav from '@/components/QuestionNav.vue'
 import { buildTraceSegments } from '@/utils/toolTrace'
 import { useCodeBlock } from '@/composables/useCodeBlock'
@@ -626,6 +644,11 @@ function openSpaceHomeFor(workspaceId, focusPath = '') {
 function onLocateArtifact(item) {
   openSpaceHomeFor(splitArtifactId(item.id).workspaceId, item.path)
 }
+
+// 右侧整文件侧栏：状态与 open-file 入口在 useFileSidebar（读文件 / 停靠 / Esc 在 WorkspaceFileSidebar）
+const { fileVisible, filePath, fileLine, onOpenFile, onOpenFiles } =
+  useFileSidebar(isAgent, currentWorkspaceId, currentSessionId)
+
 /**
  * 当前会话的计划态。
  * <p>取自己加载的会话列表（DTO 带 planState），确认计划后列表会重新拉一次，确认条随之消失。

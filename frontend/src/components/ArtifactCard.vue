@@ -17,8 +17,9 @@
     @keydown.enter.self.prevent="$emit('select', item)"
     @keydown.space.self.prevent="$emit('select', item)"
   >
-    <span class="ac-ico" :style="{ '--tone': tone }">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
+    <span class="ac-ico" :class="{ 'is-kind': !fileSpec }" :style="{ '--tone': tone }">
+      <FileTypeIcon v-if="fileSpec" :spec="fileSpec" size="24px" />
+      <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path v-for="(d, i) in paths" :key="i" :d="d" />
       </svg>
@@ -80,8 +81,10 @@
 
 <script setup>
 import { computed } from 'vue'
+import FileTypeIcon from '@/components/FileTypeIcon.vue'
 import { fmtBytes } from '@/utils/format'
 import { kindOf, metaOf, KIND_ICONS } from '@/utils/artifact'
+import { fileTypeIconOf } from '@/utils/fileTypeIcon'
 
 const props = defineProps({
   item: { type: Object, required: true },
@@ -95,6 +98,8 @@ defineEmits(['select', 'undo', 'download', 'locate'])
 
 const kind = computed(() => kindOf(props.item.path))
 const meta = computed(() => metaOf(kind.value))
+/** 有扩展名的文件优先用 WorkBuddy 风格的彩色文件类型图标；无扩展名才退回 kind 线框图标 */
+const fileSpec = computed(() => fileTypeIconOf(props.item.path))
 const paths = computed(() => KIND_ICONS[meta.value.icon] || KIND_ICONS.doc)
 const tone = computed(() => `var(--dcdr-${meta.value.tone === 'accent2' ? 'accent-2' : meta.value.tone})`)
 const sizeText = computed(() => fmtBytes(props.item.bytes) || '—')
@@ -145,11 +150,15 @@ const sizeText = computed(() => fmtBytes(props.item.bytes) || '—')
   border-radius: 9px;
   display: grid;
   place-items: center;
+}
+
+/* 无扩展名等退回 kind 线框图标的，保留原来的淡色底块 */
+.ac-ico.is-kind {
   color: var(--tone);
   background: color-mix(in srgb, var(--tone) 14%, transparent);
 }
 
-.ac-ico svg { width: 17px; height: 17px; }
+.ac-ico.is-kind svg { width: 17px; height: 17px; }
 
 /* 名称与类型/增删数并排一行：文件名的宽度让给"类型 · 体积"，
    截断的永远是名字（title 里有完整路径），不会把元信息压成省略号 */

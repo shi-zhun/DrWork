@@ -5,7 +5,6 @@ import com.drwork.agent.workspace.WorkspaceJournal;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * 把隐藏的 tool 消息里的结果回填到 assistant.toolCalls 的调用项上。
@@ -23,10 +22,6 @@ final class ToolInvocationEnricher {
 
     /** 单条工具结果随历史下发的上限(字符); 前端原始结果面板还有更小的展示截断 */
     static final int RESULT_MAX_CHARS = 8000;
-
-    /** 会带 [workspace-op:xxx] 标记的工具: 只认这三个, 读到文件正文里的标记不算 */
-    private static final Set<String> OP_TOOLS =
-            Set.of("workspace_edit", "workspace_write", "workspace_delete");
 
     private ToolInvocationEnricher() {
     }
@@ -54,9 +49,10 @@ final class ToolInvocationEnricher {
         target.put("result", clip(ToolOutputBoundary.unwrap(rawResult)));
 
         // 2) opId: 只认真正写/删工作区文件的工具, 读取结果即便正文里恰好出现 [workspace-op:xxx] 也不出撤销按钮
-        String opId = WorkspaceJournal.extractOpId(rawResult);
         Object name = target.get("name");
-        if (opId != null && name != null && OP_TOOLS.contains(String.valueOf(name))) {
+        String opId = WorkspaceJournal.extractOpId(
+                name != null ? String.valueOf(name) : null, rawResult);
+        if (opId != null) {
             target.put("opId", opId);
         }
     }

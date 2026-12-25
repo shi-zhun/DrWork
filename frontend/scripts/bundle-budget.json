@@ -1,14 +1,16 @@
 {
-  "_comment": "第 21 项的包体积预算(gzip KB)。数值 = 实测值 + 约 10% 余量，改大之前先想清楚是哪个 chunk 涨的。用 `npm run size` 校验，需先 `npm run build`。2026-12-11: Hub 二级页签改异步拆包后加载画面样式在各子 chunk 里各一份，CSS 总量实测 118.7KB，故 totalCss 由 115 调至 130（实测+约10%）；同日 EP 样式切按需引入后 CSS 实测回落到 98.0KB，totalCss 收紧到 108；JS 总量 1820KB 仍在原上限内未动。",
-  "_measured_at": "2026-12-11",
+  "_comment": "第 21 项的包体积预算(gzip KB)。数值 = 实测值 + 约 10% 余量，改大之前先想清楚是哪个 chunk 涨的。用 `npm run size` 校验，需先 `npm run build`。2026-12-11: Hub 二级页签改异步拆包后加载画面样式在各子 chunk 里各一份，CSS 总量实测 118.7KB，故 totalCss 由 115 调至 130（实测+约10%）；同日 EP 样式切按需引入后 CSS 实测回落到 98.0KB，totalCss 收紧到 108；JS 总量 1820KB 仍在原上限内未动。2026-12-25: 引入 Monaco（monaco + jsonMode + workers 约 1.3MB gz）与 @pierre/diffs / Shiki（diff 主包 187KB gz + 全量语言/主题按需 chunk），二者都只由动态 import 打开，入口 JS 实测仍 19.5KB；但 totalJs 因 dist 含全部按需 chunk 涨到 5638KB，故上调到 6250KB、totalCss 到 148KB，并单列 monaco / vendor-index 两个分包预算；入口/其它既有分包预算不变。",
+  "_measured_at": "2026-12-25",
   "entryJs": 100,
   "entryCss": 26,
   "chunks": {
     "element-plus": 325,
     "markdown": 60,
     "vue-vendor": 42,
-    "axios": 22
+    "axios": 22,
+    "monaco": 910,
+    "vendor-index": 210
   },
-  "totalJs": 1930,
-  "totalCss": 108
+  "totalJs": 6250,
+  "totalCss": 148
 }

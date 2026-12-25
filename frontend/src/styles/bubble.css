@@ -34,6 +34,15 @@
    引用角标(.cite)另有着色, 优先级更高, 不受这条影响。 */
 .msg-bubble :deep(a) { color: var(--dcdr-accent-soft); }
 .msg-bubble :deep(a:hover) { color: var(--dcdr-accent); }
+/* 引用角标: 弱化为脚注级小号数字 + 中性浅底, hover 才强调, 不再抢正文的注意力。
+   放在公共样式里, 流式气泡与历史消息共用; 连续引用由 utils/citations 合并进 .cite-group 胶囊,
+   组内每个 .cite 仍各自带 data-cite 可单独点击 */
+.msg-bubble :deep(.cite) { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--dcdr-bg-subtle); color: var(--dcdr-text-3); font-size: var(--dcdr-fs-2xs); font-weight: var(--dcdr-fw-medium); line-height: 1; text-decoration: none; margin: 0 1px; vertical-align: super; cursor: pointer; transition: color 0.15s ease, background-color 0.15s ease; }
+.msg-bubble :deep(.cite:hover) { color: var(--dcdr-accent); background: var(--dcdr-accent-wash); }
+.msg-bubble :deep(.cite .cite-num) { pointer-events: none; }
+.msg-bubble :deep(.cite-group) { display: inline-flex; align-items: center; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--dcdr-bg-subtle); margin: 0 2px; vertical-align: super; line-height: 1; }
+.msg-bubble :deep(.cite-group .cite) { min-width: 0; height: auto; padding: 0; margin: 0; border-radius: 0; background: transparent; vertical-align: baseline; }
+.msg-bubble :deep(.cite-sep) { margin: 0 1px; color: var(--dcdr-text-3); opacity: 0.6; font-size: var(--dcdr-fs-2xs); line-height: 1; pointer-events: none; }
 .msg-bubble :deep(img) { max-width: 100%; border-radius: 8px; margin: 8px 0; cursor: zoom-in; }
 .msg-bubble :deep(.table-wrap) { overflow-x: auto; margin: 10px 0; }
 /* 表格同样跟正文：13px 在 14px 正文旁会显得"表格是附注" */

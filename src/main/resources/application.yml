@@ -500,7 +500,7 @@ agent:
       # 生成用模型(留空 = 默认对话模型)。独立指向 agent-models.yml 里的轻量模型,
       #   不跟随默认对话模型: 默认模型偏慢, 三条短 JSON 的追问不该等它。
       #   可经 AGENT_CHAT_FOLLOWUP_MODEL 覆盖成 agent-models.yml chat[].model 里的任意键
-      model: ${AGENT_CHAT_FOLLOWUP_MODEL:MiMo-V2.6-Flash}
+      model: ${AGENT_CHAT_FOLLOWUP_MODEL:deepseek-v4.1-flash}
       # 提示词外置(项目约定); 文件缺失时服务内走兜底, 不阻断
       prompt-location: classpath:prompts/followup.md
 
@@ -793,7 +793,7 @@ agent:
       # engine=openai   : OpenAI 兼容 /rerank 端点(自研适配器, 对接 Jina / Cohere / 自部署 bge-reranker)
       # 注意: 重排 relevance_score 是"单次请求内的相对分", 不可跨请求比较, min-score 按此语义理解
       rerank:
-        enabled: true
+        enabled: false
         engine: dashscope
         model: qwen3.7-text-rerank
         # 留空走 SDK 默认端点; 需专属域名({WorkspaceId}.cn-beijing.maas.aliyuncs.com)时再填
@@ -1213,7 +1213,7 @@ agent-tools:
   web:
     enabled: true
     # 搜索源: searxng | deepseek。写错会导致启动失败; 选了 deepseek 但没配 Key 则降级为 searxng 并打 ERROR
-    provider: ${AGENT_TOOLS_WEB_PROVIDER:deepseek}
+    provider: ${AGENT_TOOLS_WEB_PROVIDER:searxng}
     # 抓取源: auto | local | deepseek
     fetch-provider: ${AGENT_TOOLS_WEB_FETCH_PROVIDER:auto}
     # 抓取主源拿不到正文时回落本地 crux(DeepSeek 的 403/404 无法改进, 兜一层能提高成功率)

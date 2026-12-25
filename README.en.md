@@ -4,7 +4,7 @@
 
 A production-grade Agent orchestration platform based on Spring Boot + Java 17 + LangChain4j, featuring intelligent routing, visual DAG workflow orchestration, fault-tolerant execution, knowledge base RAG, multimodal generation, and full observability (tracing / metrics / audit).
 
-Current version: **v4.0.0** (Release Notes: [`docs/release/RELEASE-v4.0.0.md`](docs/release/RELEASE-v4.0.0.md)) — chat/space dual modes, in-workspace command execution with approvals, Plan mode, sub-agents, artifact delivery, container sandbox, plus creative-mode custom image/video models.
+Current version: **v4.1.0** (Release Notes: [`docs/release/RELEASE-v4.1.0.md`](docs/release/RELEASE-v4.1.0.md)) — renamed to DrWork, security hardening & guest mode, SKILL.md file-package skills with OS-isolated script execution, model logical keys, professional code/diff rendering, per-round token details, creative project package import/export.
 
 > Version note: v3.1.0 delivers the unified ownership framework (F-41), the expert & skill system (F-45, scope changed from the planned remote template market), the code execution sandbox (F-43), governance completion — agent versioning + cost report (F-44), multi-instance cluster coordination plus backup/restore drills (F-46), tool-result size governance (F-47), answer feedback (F-48), and long-term memory (P0 + P1 auto-extraction). Voice STT/TTS (F-42) and the remote template repository are **not** delivered in this release. See [`docs/release/RELEASE-v3.1.0.md`](docs/release/RELEASE-v3.1.0.md).
 >
@@ -295,8 +295,9 @@ Adding a tool: implement the `Tool` interface and annotate with `@Component`; it
 - [`docs/01-产品与需求/04-项目计划与里程碑.md`](docs/01-产品与需求/04-项目计划与里程碑.md) (plan, milestones, risks)
 - [`docs/03-设计与实现/01-设计说明书.md`](docs/03-设计与实现/01-设计说明书.md) (design)
 - [`docs/05-部署与运维/01-本地运行与部署教程.md`](docs/05-部署与运维/01-本地运行与部署教程.md) (local run & deployment tutorial)
-- [`docs/02-版本规划/V4.0-规划.md`](docs/02-版本规划/V4.0-规划.md) (current version plan)
-- [`docs/release/RELEASE-v4.0.0.md`](docs/release/RELEASE-v4.0.0.md) (current release)
+- [`docs/release/RELEASE-v4.1.0.md`](docs/release/RELEASE-v4.1.0.md) (current release)
+- [`docs/02-版本规划/V4.0-规划.md`](docs/02-版本规划/V4.0-规划.md) (previous version plan)
+- [`docs/release/RELEASE-v4.0.0.md`](docs/release/RELEASE-v4.0.0.md) (previous milestone)
 - [`docs/release/RELEASE-v3.4.0.md`](docs/release/RELEASE-v3.4.0.md) (previous milestone)
 - [`docs/release/RELEASE-v3.3.0.md`](docs/release/RELEASE-v3.3.0.md) (previous milestone)
 - [`docs/release/RELEASE-v3.2.0-ui.md`](docs/release/RELEASE-v3.2.0-ui.md) (previous milestone)

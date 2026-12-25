@@ -145,4 +145,14 @@ class WorkspaceJournalTest {
         assertNull(WorkspaceJournal.extractOpId("普通工具结果, 没有标记"));
         assertNull(WorkspaceJournal.extractOpId("[workspace-op:]"));
     }
+
+    @Test
+    void 按工具名提取时只认写删工具() {
+        String text = WorkspaceJournal.markOp("已修改 a.txt", "op_123");
+        assertEquals("op_123", WorkspaceJournal.extractOpId("workspace_edit", text));
+        assertEquals("op_123", WorkspaceJournal.extractOpId("workspace_write", text));
+        assertEquals("op_123", WorkspaceJournal.extractOpId("workspace_delete", text));
+        assertNull(WorkspaceJournal.extractOpId("workspace_read", text));
+        assertNull(WorkspaceJournal.extractOpId(null, text));
+    }
 }

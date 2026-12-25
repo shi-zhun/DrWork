@@ -123,7 +123,7 @@ test('splitTurnArtifacts 的 pool 是未截断的全量，计数要基于它', (
   assert.equal(r.total, 9)
 })
 
-test('splitTurnArtifacts 命中本轮时只给本轮的，且标记 exact', () => {
+test('splitTurnArtifacts 本轮命中排前面，但不丢掉其它会话产物', () => {
   const items = [
     { id: 'a', opId: 'op2' },
     { id: 'b', opId: 'op1' },
@@ -131,7 +131,17 @@ test('splitTurnArtifacts 命中本轮时只给本轮的，且标记 exact', () =
   ]
   const r = splitTurnArtifacts(items, ['op1', 'op2'], 6)
   assert.equal(r.exact, true)
-  assert.deepEqual(r.items.map((x) => x.id), ['a', 'b'])
+  assert.equal(r.allTurn, false)
+  assert.equal(r.turnCount, 2)
+  assert.deepEqual(r.items.map((x) => x.id), ['a', 'b', 'c'])
+  assert.equal(r.total, 3)
+})
+
+test('splitTurnArtifacts 全部来自本轮时标记 allTurn', () => {
+  const items = [{ id: 'a', opId: 'op1' }, { id: 'b', opId: 'op2' }]
+  const r = splitTurnArtifacts(items, ['op1', 'op2'], 6)
+  assert.equal(r.exact, true)
+  assert.equal(r.allTurn, true)
   assert.equal(r.total, 2)
 })
 
@@ -139,6 +149,7 @@ test('splitTurnArtifacts 筛不到就退回全量，但不谎称这是本轮', (
   const items = [{ id: 'a', opId: null }, { id: 'b', opId: 'op9' }]
   const r = splitTurnArtifacts(items, ['op1'], 6)
   assert.equal(r.exact, false)
+  assert.equal(r.allTurn, false)
   assert.deepEqual(r.items.map((x) => x.id), ['a', 'b'])
   assert.equal(r.total, 2)
 })

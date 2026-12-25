@@ -58,6 +58,7 @@ import com.drwork.agent.workspace.ExecApprovalSettlement;
 import com.drwork.agent.workspace.WorkspaceAccess;
 import com.drwork.agent.workspace.WorkspaceCapability;
 import com.drwork.agent.workspace.WorkspaceContextHolder;
+import com.drwork.agent.workspace.WorkspaceJournal;
 import com.drwork.agent.workspace.WorkspacePromptProvider;
 import com.drwork.agent.tool.TaskTool;
 import com.drwork.agent.tool.ToolInventory;
@@ -2070,6 +2071,9 @@ public class AgentOrchestrator {
                     //   ① history 的 tool 消息(回灌模型) ② ChatChunk.result(下发前端工具面板)
                     //   ③ assistant 正文(仅 INLINE_RESULT_TOOLS 白名单内的即时工具)
                     // 策略见 ToolResultCompressor: 落盘 → LLM 摘要 → 头尾保留硬截断。
+                    // 流式事件也带上 opId: 压缩/摘要可能吃掉结果末尾的 [workspace-op:...] 标记,
+                    // 在压缩前提取才能保证前端展开时立刻能按版本链拉 diff / 显示撤销。
+                    String toolOpId = WorkspaceJournal.extractOpId(name, result);
                     result = toolResultCompressor.compress(name, result).text();
                     if (INLINE_RESULT_TOOLS.contains(name)) {
                         outToolResults.add(result);
@@ -2083,7 +2087,7 @@ public class AgentOrchestrator {
                     outResultsById.put(tc.getId(), ExecApprovalGate.parsePending(result) != null
                             ? result : wrapIfUntrusted(name, result));
                     // 带上 tool_call_id: 前端据此把结果配回发起的那一步(同名工具可能不止一个)
-                    chunks.add(ChatChunk.toolResult(tc.getId(), name, result, srcs));
+                    chunks.add(ChatChunk.toolResult(tc.getId(), name, result, srcs).withOpId(toolOpId));
                     if (srcs != null && !srcs.isEmpty()) {
                         // 全局兜底: 搜索结果自带 content="undefined" 的条目(部分 Tavily 版本),
                         // 在累计落库前清除, 避免 "undefined" 字符串透传到数据库与模型。

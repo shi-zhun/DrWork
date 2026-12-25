@@ -2,7 +2,8 @@
   <div class="tt-tool" :class="seg.status">
     <button class="tt-tool-row" type="button" :aria-expanded="open" @click="toggle">
       <span class="tt-tool-icon">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <FileTypeIcon v-if="fileIcon" :spec="fileIcon" />
+        <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
           <path v-for="(d, k) in info.icon" :key="k" :d="d" />
         </svg>
       </span>
@@ -30,6 +31,12 @@
             <div v-for="(r, k) in effect.reads" :key="k" class="tt-read-row">
               <span class="tt-read-path" :title="r.path">{{ r.path }}</span>
               <span class="tt-read-range">L{{ r.start }}-{{ r.end }} / 共 {{ r.total }} 行</span>
+              <button
+                class="tt-open-file"
+                type="button"
+                title="在右侧打开完整文件"
+                @click.stop="$emit('open-file', { path: r.path, line: r.start || 1 })"
+              >查看</button>
             </div>
           </div>
         </template>
@@ -37,13 +44,22 @@
         <template v-else-if="effect.kind === 'edit' || effect.kind === 'write'">
           <div class="tt-detail-head">
             <span class="tt-detail-label">{{ changeTitle }}</span>
-            <span v-if="diff" class="tt-diff-stat">
-              <span class="add">+{{ diff.added || 0 }}</span>
-              <span class="del">−{{ diff.removed || 0 }}</span>
+            <span class="tt-detail-actions">
+              <span v-if="diff" class="tt-diff-stat">
+                <span class="add">+{{ diff.added || 0 }}</span>
+                <span class="del">−{{ diff.removed || 0 }}</span>
+              </span>
+              <button
+                v-if="targetPath"
+                class="tt-open-file"
+                type="button"
+                title="在右侧打开完整文件"
+                @click.stop="$emit('open-file', { path: targetPath, line: firstDiffLine })"
+              >查看完整文件</button>
             </span>
           </div>
           <div v-if="diffState === 'loading'" class="tt-detail-label">正在读取变更…</div>
-          <ToolDiff v-else-if="diffState === 'done' && diff" :diff="diff" />
+          <ToolDiff v-else-if="diffState === 'done' && diff" :diff="diff" :path="targetPath" />
           <div v-else-if="diffState === 'empty'" class="tt-detail-label">这一步没有产生内容差异</div>
           <div v-else-if="diffState === 'failed'" class="tt-detail-label">变更快照不可用，可在下方查看原始结果</div>
           <div v-else-if="!needsDiff" class="tt-detail-label">没有可定位的变更记录，可在下方查看原始结果</div>
@@ -102,6 +118,8 @@ import { describeTool, execBadge, prettyArgs, clipText } from '@/utils/toolTrace
 import { describeEffect, canLoadDiff } from '@/utils/toolEffect'
 import { getFileVersions } from '@/api/fileVersions'
 import { fmtDuration } from '@/utils/format'
+import { fileTypeIconOf } from '@/utils/fileTypeIcon'
+import FileTypeIcon from '@/components/FileTypeIcon.vue'
 import ToolDiff from '@/components/ToolDiff.vue'
 
 const props = defineProps({
@@ -110,7 +128,7 @@ const props = defineProps({
   /** 历史消息的会话 ID；流式结束前可能为空，opId 回填后随 watch 触发加载 */
   sessionId: { type: String, default: '' }
 })
-defineEmits(['undo-op'])
+defineEmits(['undo-op', 'open-file'])
 
 const open = ref(false)
 const showRaw = ref(false)
@@ -122,12 +140,47 @@ let reqToken = 0
 
 const info = computed(() => describeTool(props.seg.name, props.seg.args))
 const effect = computed(() => describeEffect(props.seg.name, props.seg.result))
+
+/** 文件类工具在行首显示彩色文件类型图标（HTML 盾牌 / JS 黄块…），其它工具仍用动作线框图标 */
+const FILE_TOOLS = new Set([
+  'workspace_read', 'workspace_write', 'workspace_edit',
+  'workspace_delete', 'workspace_list', 'present_files'
+])
+const fileIcon = computed(() => {
+  if (!FILE_TOOLS.has(props.seg.name)) return null
+  const p = pathOfArgs(props.seg.args) || firstListedPath(props.seg.args)
+  return p ? fileTypeIconOf(p) : null
+})
+
+function firstListedPath(raw) {
+  if (!raw) return ''
+  try {
+    const a = JSON.parse(String(raw))
+    const list = a?.paths || a?.files || a?.remove
+    if (!Array.isArray(list)) return ''
+    return String(list.find((x) => x != null && String(x).trim()) || '')
+  } catch (e) {
+    return ''
+  }
+}
 const status = computed(() => props.seg.status || 'done')
 const isError = computed(() => status.value === 'error' || effect.value?.kind === 'error')
 const exec = computed(() => (status.value === 'running' ? null : execBadge(props.seg.name, props.seg.result)))
 const argsText = computed(() => prettyArgs(props.seg.args))
 const resultText = computed(() => (props.seg.result ? clipText(props.seg.result) : ''))
 const needsDiff = computed(() => canLoadDiff(props.seg.name, props.seg.opId))
+/** 被读/被改文件路径：既用于 diff 的语法高亮，也是「查看完整文件」的目标 */
+const targetPath = computed(() => pathOfArgs(props.seg.args))
+/** 打开完整文件时定位到 diff 第一处改动（新增行优先用新文件行号；纯删除用旧行号） */
+const firstDiffLine = computed(() => {
+  const rows = diff.value?.lines || []
+  const add = rows.find((l) => l.type === 'add' && l.newNo > 0)
+  if (add) return add.newNo
+  const del = rows.find((l) => l.type === 'del' && l.oldNo > 0)
+  if (del) return Math.max(1, del.oldNo)
+  const eq = rows.find((l) => l.type === 'equal' && l.newNo > 0)
+  return eq ? eq.newNo : 1
+})
 const changeTitle = computed(() => {
   if (effect.value?.kind === 'edit') return '改动内容'
   return effect.value?.mode === 'overwrite' ? '覆写内容' : '新文件内容'
@@ -185,7 +238,7 @@ function toggle() {
   if (open.value) loadDiff()
 }
 
-// opId / sessionId 随收尾后的历史回写才到（见 useChatStream 的 opId 回填）：
+// opId 流式阶段就随 tool_result 下发, 历史回写只作兜底; sessionId 在新建会话时可能晚于流式步骤到达
 // 用户恰好已经展开时补拉一次，不然要收起再点开才看得到 diff
 watch(() => [props.seg.opId, props.sessionId, props.seg.name, props.seg.args], () => {
   if (open.value) loadDiff()
@@ -210,8 +263,8 @@ watch(() => [props.seg.opId, props.sessionId, props.seg.name, props.seg.args], (
   color: var(--dcdr-text-2);
 }
 .tt-tool-row:hover { background: var(--dcdr-hover); }
-.tt-tool-icon { display: inline-flex; flex: none; color: var(--dcdr-text-3); }
-.tt-tool-icon svg { width: 13px; height: 13px; }
+.tt-tool-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 16px; color: var(--dcdr-text-2); }
+.tt-tool-icon svg { width: 14px; height: 14px; }
 /* 固定最小宽度：所有 label 都不超过 4 个字，右侧目标才会对齐成一列 */
 .tt-tool-label { font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-text-1); flex: none; min-width: 4em; }
 .tt-tool-target {
@@ -262,8 +315,9 @@ watch(() => [props.seg.opId, props.sessionId, props.seg.name, props.seg.args], (
 .tt-tool-detail { padding: 2px 10px 9px 30px; animation: ttDetailIn 0.18s var(--dcdr-ease); }
 @keyframes ttDetailIn { from { opacity: 0; transform: translateY(-3px); } }
 .tt-detail-label { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); margin: 6px 0 3px; }
-.tt-detail-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.tt-detail-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .tt-detail-head .tt-detail-label { margin-bottom: 3px; }
+.tt-detail-actions { display: inline-flex; align-items: center; gap: 8px; flex: none; }
 .tt-diff-stat {
   display: inline-flex; gap: 6px; font-family: var(--dcdr-font-mono);
   font-size: var(--dcdr-fs-2xs); font-variant-numeric: tabular-nums;
@@ -293,6 +347,26 @@ watch(() => [props.seg.opId, props.sessionId, props.seg.name, props.seg.args], (
 .tt-read-range {
   flex: none; font-family: var(--dcdr-font-mono); font-variant-numeric: tabular-nums;
   color: var(--dcdr-text-3); white-space: nowrap;
+}
+.tt-open-file {
+  flex: none;
+  padding: 1px 8px;
+  border: 1px solid var(--dcdr-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dcdr-text-2);
+  font-size: var(--dcdr-fs-2xs);
+  line-height: 1.6;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--dcdr-dur) var(--dcdr-ease),
+    border-color var(--dcdr-dur) var(--dcdr-ease),
+    background-color var(--dcdr-dur) var(--dcdr-ease);
+}
+.tt-open-file:hover {
+  color: var(--dcdr-accent);
+  border-color: var(--dcdr-accent-line);
+  background: var(--dcdr-accent-wash);
 }
 .tt-raw-toggle {
   margin-top: 8px;

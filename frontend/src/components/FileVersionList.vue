@@ -42,7 +42,7 @@
 
       <div v-if="selected && diff" class="fv-diff">
         <div class="fv-diff-head">{{ selectedLabel }}相对上一版的改动</div>
-        <ArtifactDiff :lines="diff.lines || []" mode="inline" />
+        <ArtifactDiff :lines="diff.lines || []" :path="path" mode="inline" />
       </div>
       <div v-else-if="selected && !diff" class="fv-nodiff">这一版没有可显示的 diff（内容不可用或解码失败）。</div>
     </template>

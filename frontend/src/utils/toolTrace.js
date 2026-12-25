@@ -18,17 +18,17 @@
  * 唯一的例外是 `加载技能`（它本身就是个动作）与 `向你确认`（还没发生，不能写"已"）。
  */
 const TOOL_META = {
-  // 工作区（本地文件）
-  workspace_read: { label: '已读取', target: ['path', 'file_path'], icon: 'file' },
-  workspace_write: { label: '已写入', target: ['path', 'file_path'], icon: 'file' },
-  workspace_edit: { label: '已修改', target: ['path', 'file_path'], icon: 'file' },
-  workspace_delete: { label: '已删除', target: ['path'], icon: 'file' },
-  workspace_list: { label: '已浏览', target: ['path', 'dir'], icon: 'file' },
+  // 工作区（本地文件）：每类动作一个独立图标，扫一眼行首就知道是读、写、改还是删
+  workspace_read: { label: '已读取', target: ['path', 'file_path'], icon: 'read' },
+  workspace_write: { label: '已写入', target: ['path', 'file_path'], icon: 'write' },
+  workspace_edit: { label: '已修改', target: ['path', 'file_path'], icon: 'edit' },
+  workspace_delete: { label: '已删除', target: ['path'], icon: 'delete' },
+  workspace_list: { label: '已浏览', target: ['path', 'dir'], icon: 'folder' },
   workspace_search: { label: '已搜索', target: ['pattern', 'query'], icon: 'search' },
   // V4.0 空间内命令执行: 行内展示命令原文, 退出码另由 execBadge 从结果里取
-  workspace_exec: { label: '已执行', target: ['command'], icon: 'tool' },
+  workspace_exec: { label: '已执行', target: ['command'], icon: 'terminal' },
   // V4.0 产物落盘: 显式交付, 行内点名交付了哪些文件
-  present_files: { label: '已交付', target: ['files', 'remove'], icon: 'file' },
+  present_files: { label: '已交付', target: ['files', 'remove'], icon: 'package' },
   // 联网 / 知识库: 与工作区搜索同叫"已搜索", 由图标（globe / 放大镜）区分领域
   web_search: { label: '已搜索', target: ['query'], icon: 'globe' },
   web_extract: { label: '已抓取', target: ['url'], icon: 'globe' },
@@ -40,9 +40,9 @@ const TOOL_META = {
   time: { label: '已查询', target: ['timezone'], icon: 'tool' },
   weather: { label: '已查询', target: ['city'], icon: 'tool' },
   image_generation: { label: '已生成', target: ['prompt'], icon: 'image' },
-  skill_load: { label: '加载技能', target: ['name'], icon: 'tool' },
+  skill_load: { label: '加载技能', target: ['name'], icon: 'layers' },
   ask_user: { label: '向你确认', target: [], icon: 'tool' },
-  tool_result_read: { label: '查看结果', target: ['id'], icon: 'tool' }
+  tool_result_read: { label: '查看结果', target: ['id'], icon: 'read' }
 }
 
 /**
@@ -53,29 +53,71 @@ const TOOL_META = {
  */
 const SCOPED_TOOLS = new Set(['workspace_search'])
 
-/** 图标用内联 path（不引图标库：一个组件只用到 5 个图标，不值当多一份依赖） */
+/** 图标用内联 path（24×24 线框，1.8 描边；不引图标库：几个图标不值当多一份依赖） */
 const ICON_PATHS = {
-  file: [
-    'M13.5 3.8H7.2c-.9 0-1.6.7-1.6 1.6v13.2c0 .9.7 1.6 1.6 1.6h9.6c.9 0 1.6-.7 1.6-1.6V8.6l-4.9-4.8z',
-    'M13.4 3.9v4.7h5'
+  // 文档 + 文本行：读文件
+  read: [
+    'M7 3.5h6.7L18.5 8v11.2c0 .7-.6 1.3-1.3 1.3H7c-.7 0-1.3-.6-1.3-1.3V4.8c0-.7.6-1.3 1.3-1.3Z',
+    'M13.6 3.5V8h4.8',
+    'M9 12.3h6',
+    'M9 15.6h4.4'
+  ],
+  // 铅笔：修改已有文件
+  edit: [
+    'M4.8 19.2l4.4-1 9.6-9.6a2.1 2.1 0 0 0-3-3L6.2 15.2l-1.4 4Z',
+    'M13.6 7.8l3 3'
+  ],
+  // 文档 + 加号：写入 / 新建覆盖
+  write: [
+    'M7 3.5h6.7L18.5 8v11.2c0 .7-.6 1.3-1.3 1.3H7c-.7 0-1.3-.6-1.3-1.3V4.8c0-.7.6-1.3 1.3-1.3Z',
+    'M13.6 3.5V8h4.8',
+    'M12.4 12v5M9.9 14.5h5'
+  ],
+  // 垃圾桶：删除
+  delete: [
+    'M4.6 7.2h14.8',
+    'M9.4 7.2V4.9c0-.5.4-.9.9-.9h3.4c.5 0 .9.4.9.9v2.3',
+    'M6.6 7.2l.8 11.6c.1.8.7 1.4 1.5 1.4h6.2c.8 0 1.4-.6 1.5-1.4l.8-11.6',
+    'M10 11v5.2M14 11v5.2'
+  ],
+  // 文件夹：浏览目录
+  folder: [
+    'M3.5 7.6c0-1 .8-1.8 1.8-1.8h3.6l2 2h7.8c1 0 1.8.8 1.8 1.8v8.6c0 1-.8 1.8-1.8 1.8H5.3c-1 0-1.8-.8-1.8-1.8V7.6Z'
   ],
   search: [
-    'M11 4.6a6.4 6.4 0 1 1 0 12.8 6.4 6.4 0 0 1 0-12.8z',
-    'M20 20l-4.2-4.2'
+    'M10.8 4.4a6.4 6.4 0 1 1 0 12.8 6.4 6.4 0 0 1 0-12.8Z',
+    'M15.6 15.6L20 20'
   ],
   globe: [
-    'M12 3.6a8.4 8.4 0 1 1 0 16.8 8.4 8.4 0 0 1 0-16.8z',
+    'M12 3.6a8.4 8.4 0 1 1 0 16.8 8.4 8.4 0 0 1 0-16.8Z',
     'M3.6 12h16.8',
-    'M12 3.6c2.3 2.4 3.5 5.3 3.5 8.4s-1.2 6-3.5 8.4c-2.3-2.4-3.5-5.3-3.5-8.4s1.2-6 3.5-8.4z'
+    'M12 3.6c2.2 2.4 3.4 5.2 3.4 8.4s-1.2 6-3.4 8.4c-2.2-2.4-3.4-5.2-3.4-8.4s1.2-6 3.4-8.4Z'
+  ],
+  // 终端提示符：执行命令
+  terminal: [
+    'M4.5 7.2l4.2 4.3-4.2 4.3',
+    'M11.5 16.8h7.5'
+  ],
+  // 包裹盒子：交付产物
+  package: [
+    'M4 8.1l8-3.6 8 3.6v7.8l-8 3.6-8-3.6V8.1Z',
+    'M4.2 8.2L12 12l7.8-3.8',
+    'M12 12v7.5'
   ],
   image: [
-    'M4.6 4.8h14.8v14.4H4.6z',
-    'M8.6 10.6a1.7 1.7 0 1 0 0-3.4 1.7 1.7 0 0 0 0 3.4z',
-    'M19.4 16.4l-4.8-4.6-8.2 7.2'
+    'M6 4.6h12c.8 0 1.4.6 1.4 1.4v12c0 .8-.6 1.4-1.4 1.4H6c-.8 0-1.4-.6-1.4-1.4V6c0-.8.6-1.4 1.4-1.4Z',
+    'M8.2 9.2a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z',
+    'M4.8 17.4l4.6-4.4 3.4 3.2 2.6-2.4 3.8 3.6'
   ],
   tool: [
     'M14.5 6.2a4 4 0 0 1 5.3 5.1l-8.6 8.6a2.6 2.6 0 0 1-3.7-3.7l8.6-8.6',
     'M4.4 4.4l3.2 3.2'
+  ],
+  // 叠层：加载技能
+  layers: [
+    'M12 3.8l7.6 3.9L12 11.6 4.4 7.7 12 3.8Z',
+    'M4.4 12l7.6 3.9 7.6-3.9',
+    'M4.4 16.3l7.6 3.9 7.6-3.9'
   ]
 }
 

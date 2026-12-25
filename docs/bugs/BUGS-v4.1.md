@@ -170,3 +170,51 @@
 - **根因**：`ChatSessionSidebar.vue` 的 `.session-actions` 是绝对定位浮层，用渐变底色盖住下面的文字；非选中项悬停时底色是不透明的 `--dcdr-bg-subtle`，而选中项 `.session-item.active .session-actions` 用的是半透明的 `--dcdr-accent-wash`（且叠在同样半透明的选中底上），底下的文字直接从按钮后方透出来；按钮图标本身又用 `--dcdr-text-3` 弱化色，进一步降低可辨识度。
 - **修复**：`theme.css` 深、浅两套主题各增一个不透明令牌 `--dcdr-accent-wash-solid`（按各自 `surface` 合成 `accent-wash`，附对比度注释），选中项浮层渐变改用该实色；三个操作按钮默认图标色提到 `--dcdr-text-2`。
 - **防复发**：`npm run lint`、`npm run test`（119 项）、`npm run build` 通过；改样式的对比度已写入令牌注释。
+
+### [工具步骤] 流式期间展开编辑步骤提示「没有可定位的变更记录」（2026-12-25）
+
+- **状态**：✅ 已修复（随本次提交）
+- **现象**：模型正在流式生成时展开 `workspace_edit` / `workspace_write` 步骤，界面只显示「没有可定位的变更记录，可在下方查看原始结果」，看不到改动 diff 与「撤销这次改动」按钮；刷新或等历史回填后恢复正常。
+- **根因**：后端历史接口本身正常（`ToolInvocationEnricher` 能从 tool 消息的 `[workspace-op:...]` 标记回填 `opId`），但 SSE 的 `ChatChunk.toolResult` 只带 `{id, tool, result, sources}`，不带 `opId`；前端 `beginToolStep` / `finishToolStep` 也不保存 `opId`，`streamToolInvocations` 映射时也不带它。`ToolStepItem` 的 `needsDiff = canLoadDiff(seg.name, seg.opId)` 在流式阶段恒为 false，于是必然落到降级提示；流结束时本地消息先以无 `opId` 的快照渲染，也要等异步 `getMessages` 回写才补上。
+- **修复**：`ChatChunk` 新增 `opId` 字段与 `withOpId` 链式方法；`AgentOrchestrator` 在 `ToolResultCompressor.compress` 之前按工具名提取 `opId`（`WorkspaceJournal.extractOpId(toolName, result)`，只认写/删工作区工具）并随 `tool_result` 下发，`ToolInvocationEnricher` 复用同一提取口径；前端 `finishToolStep` 把 `chunk.opId` 写入时间线步骤，`streamToolInvocations` 保留 `opId` 以便本地消息立即具备 diff / 撤销所需字段，历史回填继续作兜底。
+- **防复发**：`WorkspaceJournalTest` 补按工具名提取（只认 edit/write/delete，read 返回 null）；`frontend/src/utils/toolTrace.test.js` 补历史步骤保留 `opId` 的回归；后端编译 + 相关单测、前端 lint/test/build 验证。
+
+### [对话] 图片上传准备期重复触发发送，同一张图在对话中出现多条提问（2026-12-25）
+
+- **状态**：✅ 已修复（随本次提交）
+- **现象**：上传图片后点击发送/按 Enter，对话里出现两条相同内容的 user 消息和同一张图片（不同上传文件、相同 hash），后一条请求把前一条顶掉（日志 `同会话新请求顶替`），前一条没有回答；看起来像"图片分析多轮调用在对话中出现多个"。
+- **根因**：`useChatStream.send()` 在 `ensureSession()` 与 `uploadFile()` 的 `await` 期间还没有把 `streaming` 置为 true，也没有清空草稿与 `selectedFiles`；这段准备窗口内再次触发发送会并发进入第二次 `send()`，同一附件被重复上传并各自落一条 user 消息，随后第二次请求在 `ActiveChatRegistry.register` 取消旧请求。LLM 工具轮次只回灌 assistant/tool 消息，不会写入 user 消息，不是模型多轮参数导致的。
+- **修复**：`useChatStream` 增加发送准备阶段互斥锁 `sending`（同步占位在第一个 `await` 之前，覆盖建会话与附件上传，拿到流前释放交给 `streaming` 互斥）；`send()` 与 `sendImage()` 均接入。
+- **防复发**：`npm run lint`、`npm run test`、`npm run build` 通过；后续新增任何 `await` 前置步骤的发送入口都必须先占同一把锁。
+
+### [产物面板] 切换会话后产物抽屉仍开着（2026-12-25）
+
+- **状态**：✅ 已修复（随本次提交）
+- **现象**：在空间会话里打开「产物」面板后切到另一条会话，产物抽屉仍留在屏幕上（模式/视图也沿用上一条会话的）。
+- **根因**：`useFileSidebar` 切会话时会自动收起右侧整文件侧栏，但 `stores/artifacts.js` 的 `setSession` 只切换了 sessionId / activeId 并拉新清单，没有收起 `open`；`mode` 也保持上一条会话的 list/preview。
+- **修复**：`setSession` 切换会话时把 `open` 置 false、`mode` 重置为 `preview`；各会话的 tab 仍保留在 `allTabs`，切回来点「产物」可继续查看。
+- **防复发**：`npm run lint`、`npm run test`、`npm run build` 通过。
+
+### [创作模式] 生成详情弹窗的关闭按钮在浅色主题下看不见（2026-12-25）
+
+- **状态**：✅ 已修复（随本次提交）
+- **现象**：创作页点「查看详情」后右上角关闭按钮不可见（悬停也几乎看不出），只能点遮罩关闭。
+- **根因**：关闭按钮实际压在右侧信息面板上（不是暗色舞台），但样式写死白字 `#fff` + 10% 白底；浅色主题下 `--dcdr-viewer-panel` 是白色，白字白底完全不可见。
+- **修复**：`GenerationDetailDialog.vue` 的 `.viewer-close` 改用 `--dcdr-viewer-btn` / `--dcdr-viewer-line` / `--dcdr-viewer-text` / `--dcdr-viewer-btn-hover` 主题令牌，并补 `type="button"` 与 `aria-label`。
+- **防复发**：`npm run lint`、`npm run test`、`npm run build` 通过。
+
+### [创作模式] 查看详情「套用参数」无法回填提示词等数据（2026-12-25）
+
+- **状态**：✅ 已修复（随本次提交）
+- **现象**：创作页在生成详情弹窗点「套用参数」，提示词不回填；老记录/失败记录甚至直接提示「该记录没有可套用的参数」。
+- **根因**：① 主记录由 `CreativeEngine.buildParamsJson(ImageRequest)` 生成，`paramsJson` 里没有 prompt / size / hasReferImage（只有 n>1 的额外图记录走了 `ImageGenerationWorker` 的全量序列化）；视频待确认/失败记录的 `paramsJson` 也只有 duration / aspectRatio；② 前端 `applyParams` / `applyVideoParams` 只读 `paramsJson`，不回退到记录本身的 `gen.prompt` / `gen.size` / `gen.model` / `gen.referImageUrl`，且图片套用漏了 seed、模型；`params` 为空时直接拦截。
+- **修复**：后端 `CreativeEngine` 的图片/视频 `paramsJson` 补齐 prompt / size / model / hasReferImage / hasEndImage / negativePrompt / seed；前端 `CreativeView` 的 `applyParams` / `applyVideoParams` 改为 `paramsJson` 优先、`gen` 字段兜底，补上图片 seed 与模型回填，并在无可回填项时才提示。历史存量记录无需迁移即可套用。
+- **防复发**：前端 `npm run lint`、`npm run test`、`npm run build` 通过；本机未找到 Maven，后端 `CreativeEngine` 改动未跑编译（仅简单字段补齐）。
+
+### [知识库检索] rerank 开启但未配置重排引擎 Key 时，纯向量检索也整体失败（2026-12-25）
+
+- **状态**：✅ 已修复（随本次提交）
+- **现象**：知识库检索测试返回 500，Agent 的知识库问答工具反复报「知识库检索失败: No qualifying bean of type 'dev.langchain4j.model.scoring.ScoringModel' available」，所有带知识库的对话都无法检索。
+- **根因**：`application.yml` 中 `agent.rag.retrieval.rerank.enabled=true`，但当前环境没有 `DASHSCOPE_API_KEY`，`RagRetrievalConfig` 按条件不注册 `ScoringModel` Bean；`KnowledgeBaseContentRetriever` 构造器用 `@Lazy @Nullable ScoringModel` 注入，Spring 仍创建了懒加载代理，检索走到重排分支时解析代理抛出 `NoSuchBeanDefinitionException`。配置注释写着“Bean 不注册则自动禁用”，实际未自动禁用，纯向量检索被一起拖垮。
+- **修复**：`KnowledgeBaseContentRetriever` 改为注入 `ObjectProvider<ScoringModel>`，构造时 `getIfAvailable()` 取不到则 `scoringModel=null`，重排分支自动跳过，检索退回纯向量 + BM25 混合检索；同时将 `application.yml` 的 `rerank.enabled` 改回 `false`，与“随仓默认关闭”的注释一致。
+- **防复发**：`mvn -q -o compile -DskipTests` 通过；重启后知识库检索测试命中 4 条片段，产品答疑专家对话成功返回带来源引用的回答。注：全量 `mvn -o test` 仍有 4 个与本次改动无关的既有失败（`PermissionTest`、`SkillDiscoveryTest`、`SkillFormatTest`、`SkillInstallToolTest`）。

@@ -15,6 +15,7 @@
         <ArtifactDiff
           v-if="change && change.diff && change.diff.length"
           :lines="change.diff"
+          :path="item.path"
           :mode="diffMode"
         />
         <div v-else class="ap-state">
@@ -99,7 +100,7 @@ import ArtifactFoot from '@/components/ArtifactFoot.vue'
 import ArtifactMedia from '@/components/ArtifactMedia.vue'
 import ArtifactText from '@/components/ArtifactText.vue'
 import { getSessionChanges, getWorkspacePreview, readWorkspaceFile } from '@/api/workspaces'
-import { extractMessage } from '@/api/http'
+import { classifyReadError } from '@/utils/fileReadError'
 import { useMarkdown } from '@/composables/useMarkdown'
 import { copyText } from '@/composables/useCodeBlock'
 import { fmtBytes, fmtNumber } from '@/utils/format'
@@ -231,26 +232,6 @@ async function copyAll() {
   copyTimer = setTimeout(() => { copied.value = false }, 1600)
 }
 
-/**
- * 把后端错误翻译成"用户下一步能做什么"。
- * <p>后端业务异常的约定是 HTTP 200 + body.code，所以按 code 判，不按 HTTP 状态：
- * 413 过大、404 不存在（越权也走 404，不泄露存在性）、401/403 登录或权限。
- */
-function classify(e) {
-  const code = e?.code
-  const msg = e?.message || ''
-  if (code === 413 || msg.includes('过大')) {
-    return { kind: 'tooLarge', text: '文件超过预览上限（默认 2MB），可用上方「新窗口打开」查看。' }
-  }
-  if (code === 404 || msg.includes('不存在')) {
-    return { kind: 'notFound', text: '文件不存在或已被移走（可能刚被删除、重命名）。' }
-  }
-  if (code === 401 || code === 403) {
-    return { kind: 'denied', text: '登录状态已失效或没有访问权限，重新登录后再试。' }
-  }
-  return { kind: 'failed', text: extractMessage(e) || '读取文件失败' }
-}
-
 async function load() {
   const mine = ++serial
   loading.value = true
@@ -289,7 +270,7 @@ async function load() {
     }
   } catch (e) {
     if (mine !== serial) return
-    const c = classify(e)
+    const c = classifyReadError(e)
     errorKind.value = c.kind
     error.value = c.text
   } finally {
@@ -380,8 +361,8 @@ defineExpose({ reload })
 }
 
 /* ---------------- 正文下方底栏（底色由 ArtifactFoot 给，这里只管文字与操作） ---------------- */
-.ap-f-add { color: var(--dcdr-success); }
-.ap-f-del { color: var(--dcdr-danger); }
+.ap-f-add { color: var(--dcdr-diff-add-fg); }
+.ap-f-del { color: var(--dcdr-diff-del-fg); }
 
 .ap-f-note {
   min-width: 0;

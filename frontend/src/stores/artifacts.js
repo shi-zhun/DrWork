@@ -6,7 +6,7 @@ import {
   undoSessionPath
 } from '@/api/workspaces'
 import { downloadBlob } from '@/utils/zip'
-import { splitArtifactId } from '@/utils/artifact'
+import { fileNameOf, splitArtifactId } from '@/utils/artifact'
 
 /**
  * 产物面板的共享状态。
@@ -39,6 +39,12 @@ export const useArtifactStore = defineStore('artifacts', () => {
   const allTabs = ref([])
   const activeId = ref(null)
 
+  /**
+   * 从工作区目录树打开、但不在本会话产物清单里的文件，合成一个只读条目在右侧面板预览。
+   * key 为 `${sessionId}::${workspaceId}::${path}`（与 tab 同会话分桶，避免跨会话串 contentView/撤销态）。
+   */
+  const extraItems = ref({})
+
   /** 抽屉是否展开 / 展示的是预览还是完整清单 */
   const open = ref(false)
   const mode = ref('preview')
@@ -64,9 +70,53 @@ export const useArtifactStore = defineStore('artifacts', () => {
   const currentItems = computed(() => bucket.value?.items || [])
   const loading = computed(() => !!bucket.value?.loading)
   const error = computed(() => bucket.value?.error || '')
-  const activeItem = computed(
-    () => currentItems.value.find((a) => a.id === activeId.value) || null
-  )
+  const activeItem = computed(() => {
+    const id = activeId.value
+    if (!id) return null
+    const hit = currentItems.value.find((a) => a.id === id)
+    if (hit) return hit
+    return extraItems.value[`${sessionId.value}::${id}`] || null
+  })
+
+  /** 页签条用：当前会话产物 + 从目录树打开的额外文件（都带 name） */
+  const tabItems = computed(() => {
+    const list = currentItems.value.slice()
+    const prefix = `${sessionId.value}::`
+    for (const [key, item] of Object.entries(extraItems.value)) {
+      if (key.startsWith(prefix) && !list.some((a) => a.id === item.id)) list.push(item)
+    }
+    return list
+  })
+
+  /** 从目录树点开一个工作区文件：产物清单里有就复用（可看 diff），没有就合成只读条目 */
+  function openWorkspaceFile(workspaceId, path) {
+    if (!workspaceId || !path) return
+    const id = `${workspaceId}::${path}`
+    const hit = currentItems.value.find((a) => a.id === id)
+    if (hit) {
+      openArtifact(hit)
+      return
+    }
+    const key = `${sessionId.value}::${id}`
+    let item = extraItems.value[key]
+    if (!item) {
+      item = {
+        id,
+        path,
+        name: fileNameOf(path),
+        bytes: 0,
+        changeType: 'added',
+        active: true,
+        added: 0,
+        removed: 0,
+        binary: false,
+        snapshotMissing: false,
+        fromTree: true
+      }
+      extraItems.value = { ...extraItems.value, [key]: item }
+    }
+    openArtifact(item)
+  }
 
   function ensureBucket(id) {
     if (!bySession.value[id]) {
@@ -117,6 +167,10 @@ export const useArtifactStore = defineStore('artifacts', () => {
     const next = id || ''
     if (sessionId.value === next) return
     sessionId.value = next
+    // 切会话先收起产物抽屉，避免上一个会话打开的产物面板继续占着屏幕（与右侧整文件侧栏同一口径）；
+    // 各会话的 tab 仍保留在 allTabs 里，切回来再点「产物」能接着看
+    open.value = false
+    mode.value = 'preview'
     // 选中的文件若不属于新会话，tab 条与预览区会各说各话：落到本会话最后一个 tab
     if (!tabs.value.includes(activeId.value)) {
       activeId.value = tabs.value[tabs.value.length - 1] || null
@@ -211,8 +265,8 @@ export const useArtifactStore = defineStore('artifacts', () => {
 
   return {
     bySession, tabs, activeId, open, mode, contentView, diffMode, reverted, sessionId,
-    currentItems, loading, error, activeItem,
-    load, setSession, openArtifact, closeTab, closeAll, showPanel, showList,
+    currentItems, tabItems, loading, error, activeItem,
+    load, setSession, openArtifact, openWorkspaceFile, closeTab, closeAll, showPanel, showList,
     markReverted, isReverted, locate, undo, download
   }
 })

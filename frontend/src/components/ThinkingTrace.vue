@@ -29,7 +29,13 @@
         <div v-else-if="seg.kind === 'note'" class="tt-note">{{ seg.text }}</div>
 
         <!-- 工具步骤：行 + 展开后的效果层（读取行区间 / 服务端 diff）由子组件承载 -->
-        <ToolStepItem v-else :seg="seg" :session-id="sessionId" @undo-op="$emit('undo-op', $event)" />
+        <ToolStepItem
+          v-else
+          :seg="seg"
+          :session-id="sessionId"
+          @undo-op="$emit('undo-op', $event)"
+          @open-file="$emit('open-file', $event)"
+        />
       </template>
 
       <!-- 思考中/工具执行中的实时提示，跟在最后一步后面，像"正在读第 3 个文件" -->
@@ -83,7 +89,7 @@ const props = defineProps({
   durationMs: { type: Number, default: null }
 })
 // 只声明事件：模板里用 $emit 抛，脚本内不再持有 emit
-defineEmits(['undo-op', 'preview-code'])
+defineEmits(['undo-op', 'preview-code', 'open-file'])
 
 /** 流式已进行秒数（live 时显示在标题旁；startedAt 为空的历史消息恒 0、不显示） */
 const elapsed = useElapsed(computed(() => props.startedAt))

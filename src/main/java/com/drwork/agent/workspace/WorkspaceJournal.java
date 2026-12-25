@@ -20,6 +20,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -139,6 +140,10 @@ public class WorkspaceJournal {
      */
     public static final String OP_MARKER_PREFIX = "[workspace-op:";
 
+    /** 只有真正写/删工作区文件的工具才认标记: 读文件正文里恰好出现同样字样不算操作 ID */
+    private static final Set<String> OP_TOOLS =
+            Set.of("workspace_edit", "workspace_write", "workspace_delete");
+
     /** 在工具结果末尾追加操作 ID 标记 */
     public static String markOp(String text, String opId) {
         if (text == null || opId == null || opId.isBlank()) return text;
@@ -155,6 +160,12 @@ public class WorkspaceJournal {
         if (end < 0) return null;
         String opId = content.substring(start, end).trim();
         return opId.isEmpty() ? null : opId;
+    }
+
+    /** 按工具名提取操作 ID: 只认写/删工作区文件的工具, 避免把读到的文件正文误当成标记 */
+    public static String extractOpId(String toolName, String content) {
+        if (toolName == null || !OP_TOOLS.contains(toolName)) return null;
+        return extractOpId(content);
     }
 
     /**

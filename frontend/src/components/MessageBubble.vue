@@ -40,6 +40,7 @@
         :duration-ms="msg.durationMs"
         @undo-op="$emit('undo-op', $event)"
         @preview-code="$emit('preview-code', $event)"
+        @open-file="$emit('open-file', $event)"
       />
 
       <!-- 提问卡片等"夹在思考与正文之间"的内容从这里插入 -->
@@ -200,7 +201,7 @@ const props = defineProps({
    */
   mergedTrace: { type: Array, default: null }
 })
-const emit = defineEmits(['update:editBuffer', 'start-edit', 'save-edit', 'cancel-edit', 'retry', 'rewind', 'undo-op', 'preview-image', 'preview-code', 'cite-click', 'feedback'])
+const emit = defineEmits(['update:editBuffer', 'start-edit', 'save-edit', 'cancel-edit', 'retry', 'rewind', 'undo-op', 'preview-image', 'preview-code', 'open-file', 'cite-click', 'feedback'])
 
 // ===== 编辑态 textarea: 打开即聚焦, 高度按内容长(同 ChatInputBox.autoGrowInput 的长法, 上限一致) =====
 const editTaRef = ref(null)
@@ -501,12 +502,8 @@ function onBubbleClick(e) {
 .msg-bubble :deep(th), .msg-bubble :deep(td) { border: 1px solid var(--dcdr-border); padding: 6px 10px; text-align: left; }
 .msg-bubble :deep(th) { background: var(--dcdr-bg-subtle); font-weight: var(--dcdr-fw-semibold); }
 
-/* 引用角标: 圆形数字(deepseek 风格)。底色用纯强调蓝, 不再走蓝→紫渐变 */
-.msg-bubble :deep(.cite) { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; min-width: 18px; border-radius: 50%; background: var(--dcdr-accent); color: #fff; font-size: var(--dcdr-fs-xs); font-weight: var(--dcdr-fw-semibold); text-decoration: none; margin: 0 2px; vertical-align: super; line-height: 1; cursor: pointer; transition: transform 0.15s ease, box-shadow 0.15s ease; box-shadow: 0 1px 3px var(--dcdr-accent-line); position: relative; top: -1px; }
-.msg-bubble :deep(.cite:hover) { transform: scale(1.15); box-shadow: 0 2px 8px var(--dcdr-accent-line); }
-.msg-bubble :deep(.cite .cite-num) { pointer-events: none; }
-
 /* 下方汇总行与来源卡片的样式已随组件搬进 MessageSources.vue */
+/* 引用角标(.cite / .cite-group)样式在公共 styles/bubble.css, 流式与历史消息共用 */
 .msg-interrupted { margin-top: 6px; display: inline-flex; align-items: center; gap: 6px; font-size: var(--dcdr-fs-sm); color: var(--dcdr-warning); background: color-mix(in srgb, var(--dcdr-warning) 10%, transparent); border: 1px solid color-mix(in srgb, var(--dcdr-warning) 32%, transparent); border-radius: 8px; padding: 4px 10px; }
 .msg-interrupted svg { width: 13px; height: 13px; flex: none; }
 

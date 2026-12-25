@@ -158,7 +158,7 @@ export function useChatStream(ctx) {
   /** 本轮工具调用清单(供落库与刷新后对齐): 从时间线里派生, 不再单独维护一份 */
   const streamToolInvocations = computed(() =>
     streamTrace.value.filter(s => s.kind === 'tool')
-      .map(s => ({ name: s.name, id: s.id, arguments: s.args, result: s.result || '' })))
+      .map(s => ({ name: s.name, id: s.id, arguments: s.args, result: s.result || '', opId: s.opId || '' })))
   /** 工具执行中的实时提示会重复描述正在跑的那一步, 交给时间线自己的行状态就够了 */
   const traceLiveNote = computed(() => (/^正在调用工具/.test(statusHint.value) ? '' : statusHint.value))
 
@@ -178,6 +178,7 @@ export function useChatStream(ctx) {
       id: call.id,
       args: call.args,
       result: '',
+      opId: '',
       status: 'running',
       startedAt: Date.now(),
       ms: null
@@ -208,6 +209,8 @@ export function useChatStream(ctx) {
     const s = steps[idx]
     s.status = String(result || '').includes('工具执行失败') ? 'error' : 'done'
     s.result = result || ''
+    // tool_result 现在直接带 opId: 展开这一步就能拉 diff / 显示撤销, 不必等整轮结束的历史回填
+    s.opId = chunk.opId || ''
     s.ms = Date.now() - (s.startedAt || Date.now())
   }
 
@@ -400,6 +403,12 @@ export function useChatStream(ctx) {
     ElMessage.warning('连接长时间没有收到数据，已结束本轮生成（已生成的内容已保留）')
   }
 
+  // 发送准备阶段(建会话 / 上传附件)的互斥锁。
+  // streaming 要等附件传完才置 true，这段 await 期间再按 Enter / 点发送会并发进入第二次 send：
+  // 同一张图被重复上传、落两条 user 消息，后一次请求还会把前一次顶掉（前一次没有回答）。
+  // 锁只覆盖准备阶段，拿到流后立即释放，后续互斥仍由 streaming 负责。
+  let sending = false
+
   // ===== 发送 =====
   async function send(opts = {}) {
     const overrideImages = opts.images || null
@@ -424,48 +433,56 @@ export function useChatStream(ctx) {
     // 只点了选项没打字也允许发送: questionAnswer 本身就是一条完整的回答
     if (!text && !hasFiles && !overrideImages && !opts.questionAnswer) return
     if (!ctx.ensureChatModel()) return
+    // 同步占位必须在第一个 await 之前，否则连点两次会同时通过检查
+    if (sending) return
+    sending = true
     ctx.contextWarning.value = null
     lastTokenUsage.value = null; lastTokenDetail.value = null
     lastDurationMs.value = null
 
-    if (!ctx.currentSessionId.value) await ctx.ensureSession()
-
     // 构建用户消息
-    const userMsg = { id: Date.now(), role: 'user', content: text }
+    let userMsg
+    try {
+      if (!ctx.currentSessionId.value) await ctx.ensureSession()
 
-    // 处理文件上传
-    if (hasFiles) {
-      userMsg.images = []
-      userMsg.videos = []
+      userMsg = { id: Date.now(), role: 'user', content: text }
 
-      for (const sf of ctx.selectedFiles.value) {
-        try {
-          if (!sf.uploaded) {
-            const result = await uploadFile(sf.file)
-            sf.uploaded = true
-            sf.url = result.url || result
+      // 处理文件上传
+      if (hasFiles) {
+        userMsg.images = []
+        userMsg.videos = []
+
+        for (const sf of ctx.selectedFiles.value) {
+          try {
+            if (!sf.uploaded) {
+              const result = await uploadFile(sf.file)
+              sf.uploaded = true
+              sf.url = result.url || result
+            }
+            if (sf.file.type.startsWith('image/')) {
+              userMsg.images.push({ url: sf.url, name: sf.file.name })
+            } else {
+              userMsg.videos.push({ url: sf.url, name: sf.file.name })
+            }
+          } catch (err) {
+            console.error('文件上传失败:', err)
+            ElMessage.error(`上传 ${sf.file.name} 失败`)
           }
-          if (sf.file.type.startsWith('image/')) {
-            userMsg.images.push({ url: sf.url, name: sf.file.name })
-          } else {
-            userMsg.videos.push({ url: sf.url, name: sf.file.name })
-          }
-        } catch (err) {
-          console.error('文件上传失败:', err)
-          ElMessage.error(`上传 ${sf.file.name} 失败`)
         }
+      } else if (overrideImages) {
+        // 编辑/重试时复用已上传的图片(无需重新上传)
+        userMsg.images = overrideImages.map(i => typeof i === 'string' ? { url: i, name: '' } : i)
+        userMsg.videos = []
       }
-    } else if (overrideImages) {
-      // 编辑/重试时复用已上传的图片(无需重新上传)
-      userMsg.images = overrideImages.map(i => typeof i === 'string' ? { url: i, name: '' } : i)
-      userMsg.videos = []
-    }
 
-    // 重新生成不插本地用户气泡: 那条提问本来就在列表里, 再 push 一次就又多出一份"用户说过的话"
-    if (!regenerate) {
-      ctx.messages.value.push(userMsg)
-      ctx.clearDraft()
-      ctx.selectedFiles.value = []
+      // 重新生成不插本地用户气泡: 那条提问本来就在列表里, 再 push 一次就又多出一份"用户说过的话"
+      if (!regenerate) {
+        ctx.messages.value.push(userMsg)
+        ctx.clearDraft()
+        ctx.selectedFiles.value = []
+      }
+    } finally {
+      sending = false
     }
 
     streaming.value = true
@@ -674,8 +691,8 @@ export function useChatStream(ctx) {
                 if (!local.toolInvocations && remote.toolInvocations?.length) {
                   local.toolInvocations = remote.toolInvocations
                 } else if (local.toolInvocations && remote.toolInvocations?.length) {
-                  // 补齐 opId 与结果: 流式事件里没有 opId, 只有后端从工具结果里提取后才带回来。
-                  // 不补的话刚跑完的这一轮看不到「撤销这次改动」; 结果同理, 缺了刷新前后展开内容会不一致。
+                  // 补齐 opId 与结果: 新版流式事件已直接带 opId, 这里作为老后端/回写兜底,
+                  // 同时补上流式累积时缺失的完整结果, 保证刷新前后展开内容一致。
                   const byId = new Map(remote.toolInvocations.filter(t => t.id).map(t => [t.id, t]))
                   local.toolInvocations.forEach(t => {
                     const r = t.id ? byId.get(t.id) : null
@@ -710,15 +727,21 @@ export function useChatStream(ctx) {
     const text = ctx.getDraft().trim()
     if (!text) { ElMessage.warning('请先在输入框填写图片描述'); return }
     if (streaming.value) return
+    if (sending) return
+    sending = true
     ctx.contextWarning.value = null
     lastTokenUsage.value = null; lastTokenDetail.value = null
     lastDurationMs.value = null
-    if (!ctx.currentSessionId.value) await ctx.ensureSession()
+    try {
+      if (!ctx.currentSessionId.value) await ctx.ensureSession()
 
-    const userMsg = { id: Date.now(), role: 'user', content: text }
-    ctx.messages.value.push(userMsg)
-    ctx.clearDraft()
-    ctx.selectedFiles.value = []
+      const userMsg = { id: Date.now(), role: 'user', content: text }
+      ctx.messages.value.push(userMsg)
+      ctx.clearDraft()
+      ctx.selectedFiles.value = []
+    } finally {
+      sending = false
+    }
 
     streaming.value = true
     streamFailed.value = false

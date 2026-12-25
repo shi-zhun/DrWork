@@ -226,11 +226,23 @@ public class CreativeEngine {
     private String buildVideoParamsJson(VideoRequest request) {
         try {
             Map<String, Object> params = new LinkedHashMap<>();
+            params.put("model", request.getModel());
+            if (request.getPrompt() != null && !request.getPrompt().isBlank()) {
+                params.put("prompt", request.getPrompt());
+            }
             if (request.getDuration() != null) {
                 params.put("duration", request.getDuration());
             }
             if (request.getAspectRatio() != null) {
                 params.put("aspectRatio", request.getAspectRatio());
+            }
+            params.put("hasReferImage", request.getReferImage() != null && !request.getReferImage().isBlank());
+            params.put("hasEndImage", request.getEndImage() != null && !request.getEndImage().isBlank());
+            if (request.getNegativePrompt() != null && !request.getNegativePrompt().isBlank()) {
+                params.put("negativePrompt", request.getNegativePrompt());
+            }
+            if (request.getSeed() != null) {
+                params.put("seed", request.getSeed());
             }
             return params.isEmpty() ? null : objectMapper.writeValueAsString(params);
         } catch (Exception e) {
@@ -261,6 +273,14 @@ public class CreativeEngine {
     private String buildParamsJson(ImageRequest request) {
         try {
             Map<String, Object> params = new LinkedHashMap<>();
+            // 提示词与尺寸需入库, 否则详情/套用无法回填
+            if (request.getPrompt() != null && !request.getPrompt().isBlank()) {
+                params.put("prompt", request.getPrompt());
+            }
+            if (request.getSize() != null && !request.getSize().isBlank()) {
+                params.put("size", request.getSize());
+            }
+            params.put("hasReferImage", request.getReferImage() != null && !request.getReferImage().isBlank());
             if (request.getNegativePrompt() != null && !request.getNegativePrompt().isBlank()) {
                 params.put("negativePrompt", request.getNegativePrompt());
             }

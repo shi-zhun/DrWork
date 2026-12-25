@@ -1,7 +1,8 @@
 <template>
   <div v-if="shown.items.length" class="as-slot">
     <div class="as-head">
-      <span class="as-title">{{ shown.exact ? '本轮产出' : '本会话产出' }}</span>
+      <span class="as-title">{{ shown.allTurn ? '本轮产出' : '本会话产出' }}</span>
+      <span v-if="shown.exact && !shown.allTurn" class="as-pill">本轮 {{ shown.turnCount }}</span>
       <span v-if="counts.added" class="as-pill">{{ counts.added }} 新增</span>
       <span v-if="counts.modified" class="as-pill">{{ counts.modified }} 改动</span>
       <span v-if="counts.deleted" class="as-pill">{{ counts.deleted }} 删除</span>

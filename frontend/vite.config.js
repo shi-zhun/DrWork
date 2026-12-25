@@ -94,7 +94,23 @@ function vendorChunk(id) {
 export default defineConfig(({ mode }) => ({
   build: {
     rollupOptions: {
-      output: { manualChunks: vendorChunk }
+      output: {
+        manualChunks: vendorChunk,
+        // 动态 import 的第三方 chunk（如 @pierre/diffs、Shiki 语言包）默认名也可能叫 index /
+        // markdown，前者会被体积脚本误当成入口，后者会混进 markdown-it 分包预算；
+        // 给它们换个可区分的前缀（只改文件名，不影响按需加载）
+        chunkFileNames: (chunkInfo) => {
+          let name = chunkInfo.name
+          if (name === 'index') name = 'vendor-index'
+          else if (name === 'markdown') {
+            const ids = chunkInfo.moduleIds || []
+            if (ids.some((id) => /[\\/]node_modules[\\/](@pierre|@shikijs|shiki|monaco-editor)[\\/]/.test(id))) {
+              name = 'viewer-markdown'
+            }
+          }
+          return `assets/${name}-[hash].js`
+        }
+      }
     },
     // element-plus 按需后仍有三四百 KB(未压缩), 默认 500KB 警告线偏紧, 放宽一点避免噪音
     chunkSizeWarningLimit: 800

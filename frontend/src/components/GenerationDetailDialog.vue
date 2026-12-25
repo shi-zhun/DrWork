@@ -1,7 +1,7 @@
 <template>
   <Teleport to="body">
     <div v-if="detailGen" class="img-viewer" @click.self="$emit('close')">
-      <button class="viewer-close" @click="$emit('close')">&times;</button>
+      <button class="viewer-close" type="button" aria-label="关闭详情" @click="$emit('close')">&times;</button>
       <div class="viewer-stage">
         <!-- 视频类型用 video 播放, 图片类型用 img -->
         <video v-if="isVideo" :src="detailGen.resultUrl" class="viewer-img" controls autoplay loop></video>
@@ -9,10 +9,10 @@
       </div>
       <div class="viewer-panel">
         <div class="vp-head">
-          <p class="vp-title">{{ detailGen.prompt || '无提示词' }}</p>
+          <p class="vp-title">{{ detailGen.model || (isVideo ? '视频生成详情' : '图片生成详情') }}</p>
           <span class="vp-tag">{{ detailGen.status === 'completed' ? '已完成' : detailGen.status }}</span>
         </div>
-        <div class="vp-section">
+        <div v-if="detailGen.prompt" class="vp-section">
           <span class="vp-label">提示词</span>
           <pre class="vp-prompt">{{ detailGen.prompt }}</pre>
         </div>
@@ -107,16 +107,18 @@ function onApplyParams() {
   animation: fadein 0.25s ease;
 }
 @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
-/* 关闭按钮压在暗色舞台上, 两套主题都用白色 */
+/* 关闭按钮在右上角信息面板上方（不是暗色舞台）：必须跟随主题令牌，
+   否则浅色主题下白字白底完全看不见（只有悬停才隐约出现） */
 .viewer-close {
   position: absolute; top: 18px; right: 18px; z-index: calc(var(--dcdr-z-viewer) + 10);
   width: 42px; height: 42px; border-radius: 50%;
-  background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255,255,255,0.08);
-  color: #fff; font-size: var(--dcdr-fs-2xl); cursor: pointer;
+  background: var(--dcdr-viewer-btn); border: 1px solid var(--dcdr-viewer-line);
+  color: var(--dcdr-viewer-text); font-size: var(--dcdr-fs-2xl); line-height: 1; cursor: pointer;
   display: flex; align-items: center; justify-content: center;
-  transition: 0.2s ease; transition-property: var(--dcdr-transition-props);
+  transition: var(--dcdr-dur) var(--dcdr-ease);
+  transition-property: var(--dcdr-transition-props);
 }
-.viewer-close:hover { background: rgba(255, 255, 255, 0.2); transform: rotate(90deg); }
+.viewer-close:hover { background: var(--dcdr-viewer-btn-hover); transform: rotate(90deg); }
 .viewer-stage { flex: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; cursor: zoom-out; padding: 24px; }
 .viewer-img {
   max-width: 90%; max-height: 90%; object-fit: contain; border-radius: 12px;

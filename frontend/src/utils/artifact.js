@@ -239,17 +239,28 @@ export function turnMessagesOf(list) {
 }
 
 /**
- * 按「本轮操作」筛产物。
- * <p>筛不到（老会话没回填 opId、或产物来自 exec 命令）就退回全量 —— 展示多了比展示空了强，
- * 但调用方要把标题从「本轮产出」换成「本会话产出」，否则是在骗人。
+ * 产物卡排序：本轮操作产生的排前面，其余会话产物跟在后面。
+ * <p>
+ * 不能只留本轮的：后续轮次只新增 4 个时，只显示 4 张会让用户以为之前的 6 张被覆盖了，
+ * 而「查看全部」的计数也跟着只剩 4 —— 实际上产物清单是累积的（后端 present_files 按
+ * (sessionId, pathKey) upsert，不删其它行）。这里始终返回会话全量，只是本轮命中的优先露脸。
+ *
+ * @returns {{ exact: boolean, allTurn: boolean, turnCount: number, items: Array, pool: Array, total: number }}
+ *   exact=本轮有命中；allTurn=当前产物全部来自本轮（调用方据此决定是否写「本轮产出」）；
+ *   pool 是未截断的会话全量，total=会话产物总数
  */
 export function splitTurnArtifacts(items, opIds, limit = 6) {
   const list = Array.isArray(items) ? items : []
   const ids = Array.isArray(opIds) ? opIds : []
   const matched = ids.length ? list.filter((a) => ids.includes(a.opId)) : []
-  const exact = matched.length > 0
-  const pool = exact ? matched : list
-  // pool 是"筛完但没截断"的全量：头部计数必须基于它，
-  // 否则只数可见的 6 张，与右边「查看全部 10 个」自相矛盾
-  return { exact, items: pool.slice(0, limit), pool, total: pool.length }
+  const matchedIds = new Set(matched.map((a) => a.id))
+  const pool = [...matched, ...list.filter((a) => !matchedIds.has(a.id))]
+  return {
+    exact: matched.length > 0,
+    allTurn: matched.length > 0 && matched.length === list.length,
+    turnCount: matched.length,
+    items: pool.slice(0, limit),
+    pool,
+    total: list.length
+  }
 }

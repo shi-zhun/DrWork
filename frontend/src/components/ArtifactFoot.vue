@@ -9,7 +9,7 @@
 
 <script setup>
 defineProps({
-  /** '' = 浅底（图片 / PDF / Markdown）；'code' = 深底（代码 / diff，正文本身恒深底） */
+  /** '' = 普通底（图片 / PDF / Markdown）；'code' = 代码 / diff 阅读区底（跟随 data-theme 的 --dcdr-codeview-*） */
   tone: { type: String, default: '' }
 })
 </script>
@@ -41,13 +41,13 @@ defineProps({
 }
 
 .af-bar.is-code {
-  border-top-color: var(--dcdr-code-border);
-  background: var(--dcdr-code-bar);
-  color: var(--dcdr-code-dim);
-  --af-line: var(--dcdr-code-border);
-  --af-dim: var(--dcdr-code-dim);
-  --af-fg: var(--dcdr-code-fg);
-  --af-strong: var(--dcdr-code-dim);
-  --af-on: rgba(255, 255, 255, 0.1);
+  border-top-color: var(--dcdr-codeview-border);
+  background: var(--dcdr-codeview-bar);
+  color: var(--dcdr-codeview-dim);
+  --af-line: var(--dcdr-codeview-border);
+  --af-dim: var(--dcdr-codeview-dim);
+  --af-fg: var(--dcdr-codeview-fg);
+  --af-strong: var(--dcdr-codeview-dim);
+  --af-on: var(--dcdr-codeview-active);
 }
 </style>

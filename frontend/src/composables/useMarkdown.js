@@ -17,7 +17,7 @@ import yaml from 'highlight.js/lib/languages/yaml'
 import { canPreviewCode, isDiagramLang, langLabel } from './useCodeBlock'
 import { markMath } from './useMath'
 import { unlinkFileNames } from '../utils/markdownLink'
-import { safeHttpUrl, escapeAttr } from '../utils/url'
+import { renderCitations } from '../utils/citations'
 
 /**
  * 静态注册: 模型最常输出的语言, 随主包加载, 首次渲染即可高亮。
@@ -223,7 +223,7 @@ md.renderer.rules.fence = function (tokens, idx, options, env, self) {
 
 /**
  * 渲染 Markdown 正文, 并把模型返回的引用标记 [[n]] / 行内 [n]
- * 转换为圆形数字角标(点击跳转到 sources[idx])。
+ * 转为弱化数字角标(点击跳转到 sources[idx]; 连续引用合并成一枚胶囊)。
  * 流式输出与最终落库共用此函数, 保证"生成中看到的内容"与"最终内容"完全一致。
  *
  * @param text    原始 Markdown 文本
@@ -258,21 +258,8 @@ function renderBubbleHtml(text, sources, opts) {
   html = html.replace(mdLink, hold)
   // 4. 数学公式换成占位节点(KaTeX 体积不小, 由 useMath 在 DOM 就绪后懒加载渲染)
   if (env.math) html = markMath(html)
-  // 构建角标 HTML: 圆形数字, data-cite 带序号, data-url 带对应来源链接(供点击跳转)
-  const buildCite = (n) => {
-    const idx = Number(n) - 1
-    // 来源 URL 来自搜索/MCP 结果(不可信): 协议白名单 + 属性转义。
-    // 非 http(s) 的来源不给 href(渲染为无链接角标), 防止 javascript: 点击即在本源执行脚本
-    const url = safeHttpUrl(src[idx] && src[idx].url)
-    if (!url) {
-      return `<span class="cite" data-cite="${n}"><span class="cite-num">${n}</span></span>`
-    }
-    return `<a class="cite" data-cite="${n}" href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer"><span class="cite-num">${n}</span></a>`
-  }
-  const doubleBracket = /\[\[(\d+)\]\]/g
-  html = html.replace(doubleBracket, (_, n) => buildCite(n))
-  const singleBracket = /([\s\S]?)\[(\d+)\](?!\()/g
-  html = html.replace(singleBracket, (_, pre, n) => (pre || '') + buildCite(n))
+  // 5. 引用角标: 单个数字弱化上标, 连续引用合并成一枚胶囊(见 utils/citations)
+  html = renderCitations(html, src)
   const restore = / ZCITE(\d+)Z /g
   html = html.replace(restore, (_, i) => stash[Number(i)])
   return html

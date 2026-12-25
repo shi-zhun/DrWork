@@ -54,10 +54,17 @@
         <WorkspaceBadge :session-id="sessionId" :refresh-key="workspaceRev"
                         @bound="$emit('workspace-bound', $event)"
                         @created="$emit('workspace-created', $event)" />
+        <!-- 文件侧栏：目录树 + 多页签 + Monaco 查看器；打开某个工具步骤/改动面板的文件也会落到这里 -->
+        <WorkspaceFileButton @open="$emit('open-files')" />
         <!-- 变更面板: 模型改完文件后, 用户必须能看清"改了什么"并一键退回 -->
-        <WorkspaceChangePanel ref="changePanelRef" :session-id="sessionId" @changed="$emit('changed')" />
+        <WorkspaceChangePanel
+          ref="changePanelRef"
+          :session-id="sessionId"
+          @changed="$emit('changed')"
+          @open-file="$emit('open-file', $event)"
+        />
         <!-- 产物面板: 看"产出了什么"。与变更面板分工 —— 那边管撤不撤, 这边管长什么样 -->
-        <ArtifactPanel ref="artifactPanelRef" :session-id="sessionId" />
+        <ArtifactPanel ref="artifactPanelRef" :session-id="sessionId" :workspace-id="workspaceId" />
         <!-- 命令输出留存(V4.0 批 2): 回灌给模型的输出是截断的, 完整版在这里查 -->
         <ExecOutputPanel ref="execOutputRef" :session-id="sessionId" />
       </div>
@@ -145,6 +152,7 @@ import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import AgentContextPicker from '@/components/AgentContextPicker.vue'
 import ModelPicker from '@/components/ModelPicker.vue'
 import WorkspaceBadge from '@/components/WorkspaceBadge.vue'
+import WorkspaceFileButton from '@/components/WorkspaceFileButton.vue'
 import WorkspaceChangePanel from '@/components/WorkspaceChangePanel.vue'
 import ArtifactPanel from '@/components/ArtifactPanel.vue'
 import ExecOutputPanel from '@/components/ExecOutputPanel.vue'
@@ -179,6 +187,7 @@ const props = defineProps({
   currentPlanState: { type: String, default: '' },
   approvalBusy: { type: Boolean, default: false },
   sessionId: { type: String, default: '' },
+  workspaceId: { type: String, default: '' },
   /** 空间容器改动版本号：组头改档位/开关后 +1，会话内徽标据此刷新 */
   workspaceRev: { type: Number, default: 0 },
   todos: { type: Object, default: () => ({ total: 0, items: [], done: 0 }) },
@@ -208,7 +217,7 @@ const props = defineProps({
 defineEmits([
   'send', 'stop', 'send-image', 'remove-file', 'files-selected',
   'approve-plan', 'workspace-bound', 'workspace-created', 'changed', 'picker-open',
-  'remove-kb', 'remove-skill'
+  'remove-kb', 'remove-skill', 'open-file', 'open-files'
 ])
 
 const inputEl = ref(null)

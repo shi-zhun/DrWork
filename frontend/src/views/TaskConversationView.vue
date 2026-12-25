@@ -84,6 +84,7 @@
             reasoning-open
             @preview-image="openImage"
             @preview-code="openCode"
+            @open-file="onOpenFile"
           />
           <!--
             执行中的占位: 与首页"等待首个内容块"时的思考动画一致。
@@ -124,11 +125,19 @@
       :code="codePreview.code"
       :lang="codePreview.lang"
     />
+    <!-- 任务对话里展开读/改文件步骤同样能开整文件侧栏 -->
+    <WorkspaceFileSidebar
+      :visible="fileVisible"
+      :workspace-id="currentWorkspaceId || ''"
+      :path="filePath"
+      :line="fileLine"
+      @update:visible="fileVisible = $event"
+    />
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import { usePolling } from '@/composables/usePolling'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import logoUrl from '@/assets/dcdr-logo.png'
@@ -142,6 +151,9 @@ import { fmtDateTime } from '@/utils/format'
 import ErrorState from '@/components/ErrorState.vue'
 import SkeletonState from '@/components/SkeletonState.vue'
 import { useLoadError } from '@/composables/useLoadError'
+import { useFileSidebar } from '@/composables/useFileSidebar'
+
+const WorkspaceFileSidebar = defineAsyncComponent(() => import('@/components/WorkspaceFileSidebar.vue'))
 
 /**
  * 「自动化 → 任务对话」。
@@ -196,6 +208,9 @@ const taskNames = ref({})
 const workflowNames = ref({})
 
 const current = computed(() => sessions.value.find((s) => s.id === currentId.value) || null)
+const currentWorkspaceId = computed(() => current.value?.workspaceId || '')
+const { fileVisible, filePath, fileLine, onOpenFile } =
+  useFileSidebar(computed(() => true), currentWorkspaceId, currentId)
 
 /**
  * 会话是否仍在执行中。

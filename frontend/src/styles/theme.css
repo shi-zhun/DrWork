@@ -103,17 +103,45 @@
   --dcdr-z-palette: 3200;  /* 命令面板: 永远压在普通弹层之上 */
   --dcdr-z-preview: 9999;  /* 图片 / 代码全屏预览 */
 
-  /* 代码块：两套主题下都保持深色（浅色主题里的浅色代码块反而更难读） */
+  /* 代码块：两套主题下都保持深色（浅色主题里的浅色代码块反而更难读）。
+     注意：只有气泡 / 思考里的代码块与旧版静态高亮用它；整文件查看器与 diff 跟随主题，
+     走下面的 --dcdr-codeview-* 令牌 */
   --dcdr-code-bg: #0b101c;
   --dcdr-code-bar: #111827;
   --dcdr-code-fg: #dbe4f5;
   --dcdr-code-dim: #8fa3c8;
-  --dcdr-code-border: rgba(255, 255, 255, 0.1);
+  /* 边框与选区用 8 位十六进制而不是 rgba()：Monaco 的 defineTheme 只接受颜色字面量，
+     同一份令牌既喂 CSS 也喂代码查看器，避免两处各写一套颜色 */
+  --dcdr-code-border: #ffffff1a;
   --dcdr-code-ok: #6ee7a8;
   /* 代码块内的选区底色：代码块恒为深底，全局 --dcdr-accent-wash 在深底上几乎看不出来，
      而且选中文字会被全局 ::selection 刷成 --dcdr-text-1（浅色主题下是近黑色）—— 等于看不见。
      这里给一档更实的蓝，配 --dcdr-code-fg 的亮字（见 base.css 的代码块选区规则）。 */
-  --dcdr-code-selection: rgba(46, 167, 255, 0.38);
+  --dcdr-code-selection: #2ea7ff61;
+  /* 代码语法高亮：与代码块一样两套主题共用深底配色（不随 data-theme 翻转）。
+     颜色对齐仓库里已有的 atom-one-dark 代码块，避免同一文件在气泡和查看器里是两套配色 */
+  --dcdr-code-syn-comment: #7d88a6;
+  --dcdr-code-syn-keyword: #c678dd;
+  --dcdr-code-syn-string: #98c379;
+  --dcdr-code-syn-constant: #d19a66;
+  --dcdr-code-syn-function: #61aeee;
+  --dcdr-code-syn-parameter: #e5c07b;
+  --dcdr-code-syn-link: #56b6c2;
+
+  /* 文件类型图标色：品牌色跨主题一致（图标自带色底，压在白/深底上都清晰）；
+     JS 黄 / Vue 绿 / 天空蓝这些浅底用 --dcdr-file-ink 深字，其余色底用 --dcdr-file-on-dark 白字 */
+  --dcdr-file-orange: #e44d26;
+  --dcdr-file-amber: #b45309;
+  --dcdr-file-yellow: #f7df1e;
+  --dcdr-file-blue: #2965f1;
+  --dcdr-file-sky: #0ea5e9;
+  --dcdr-file-green: #42b883;
+  --dcdr-file-teal: #0f766e;
+  --dcdr-file-purple: #7c3aed;
+  --dcdr-file-red: #b91c1c;
+  --dcdr-file-slate: #4b5563;
+  --dcdr-file-ink: #1d1d1f;
+  --dcdr-file-on-dark: #ffffff;
 }
 
 /* ---------------------------------- 深色 ---------------------------------- */
@@ -207,6 +235,22 @@
   --dcdr-viewer-ok-fg: #6ee7b7;
   --dcdr-viewer-shadow: -20px 0 60px rgba(0, 0, 0, 0.4);
   --dcdr-viewer-img-shadow: 0 24px 80px rgba(0, 0, 0, 0.7);
+
+  /* 代码查看器 / diff 阅读区：跟随 data-theme（深色值 = 原固定深底代码块，观感不变） */
+  --dcdr-codeview-bg: var(--dcdr-code-bg);
+  --dcdr-codeview-bar: var(--dcdr-code-bar);
+  --dcdr-codeview-fg: var(--dcdr-code-fg);
+  --dcdr-codeview-dim: var(--dcdr-code-dim);
+  --dcdr-codeview-border: var(--dcdr-code-border);
+  --dcdr-codeview-selection: var(--dcdr-code-selection);
+  --dcdr-codeview-active: #ffffff1a;
+  --dcdr-codeview-syn-comment: var(--dcdr-code-syn-comment);
+  --dcdr-codeview-syn-keyword: var(--dcdr-code-syn-keyword);
+  --dcdr-codeview-syn-string: var(--dcdr-code-syn-string);
+  --dcdr-codeview-syn-constant: var(--dcdr-code-syn-constant);
+  --dcdr-codeview-syn-function: var(--dcdr-code-syn-function);
+  --dcdr-codeview-syn-parameter: var(--dcdr-code-syn-parameter);
+  --dcdr-codeview-syn-link: var(--dcdr-code-syn-link);
 }
 
 /* ---------------------------------- 浅色 ---------------------------------- */
@@ -297,6 +341,22 @@
   --dcdr-viewer-ok-fg: #067a55;
   --dcdr-viewer-shadow: -20px 0 60px rgba(29, 29, 31, 0.18);
   --dcdr-viewer-img-shadow: 0 24px 80px rgba(29, 29, 31, 0.45);
+
+  /* 代码查看器 / diff 浅色配色：白底 + GitHub Light 风格语法色；增删行仍用底色 + 色相双区分 */
+  --dcdr-codeview-bg: #ffffff;
+  --dcdr-codeview-bar: #f5f5f7;
+  --dcdr-codeview-fg: #1d1d1f;
+  --dcdr-codeview-dim: #6e6e73;
+  --dcdr-codeview-border: #1d1d1f1a;
+  --dcdr-codeview-selection: #0071e333;
+  --dcdr-codeview-active: #1d1d1f14;
+  --dcdr-codeview-syn-comment: #6e7781;
+  --dcdr-codeview-syn-keyword: #cf222e;
+  --dcdr-codeview-syn-string: #0a3069;
+  --dcdr-codeview-syn-constant: #0550ae;
+  --dcdr-codeview-syn-function: #8250df;
+  --dcdr-codeview-syn-parameter: #953800;
+  --dcdr-codeview-syn-link: #0969da;
 }
 
 /* 全主题指针：蓝色箭头（白描边、热点对准箭尖）。

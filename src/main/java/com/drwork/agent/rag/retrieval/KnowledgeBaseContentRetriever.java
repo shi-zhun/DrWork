@@ -14,6 +14,7 @@ import dev.langchain4j.store.embedding.EmbeddingMatch;
 import dev.langchain4j.store.embedding.EmbeddingSearchRequest;
 import dev.langchain4j.store.embedding.EmbeddingSearchResult;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Component;
@@ -43,7 +44,7 @@ public class KnowledgeBaseContentRetriever implements ContentRetriever {
     /** 混合检索全文路径(仅 hybrid 开启时 injected) */
     @Nullable
     private final Bm25ContentRetriever bm25Retriever;
-    /** 重排模型(仅 rerank 开启时 injected) */
+    /** 重排模型(仅 rerank 开启且配置了可用引擎时非空) */
     @Nullable
     private final ScoringModel scoringModel;
 
@@ -51,12 +52,14 @@ public class KnowledgeBaseContentRetriever implements ContentRetriever {
                                          EmbeddingRegistry embeddingRegistry,
                                          RagProperties ragProperties,
                                          @Lazy @Nullable Bm25ContentRetriever bm25Retriever,
-                                         @Lazy @Nullable ScoringModel scoringModel) {
+                                         ObjectProvider<ScoringModel> scoringModelProvider) {
         this.adapter = adapter;
         this.embeddingRegistry = embeddingRegistry;
         this.ragProperties = ragProperties;
         this.bm25Retriever = bm25Retriever;
-        this.scoringModel = scoringModel;
+        // 为什么用 ObjectProvider: rerank 是可选能力(未配 Key 时 Bean 不注册),
+        // 直接注入 ScoringModel 会因缺少 Bean 在检索时抛 NoSuchBeanDefinitionException, 把纯向量检索也拖垮
+        this.scoringModel = scoringModelProvider.getIfAvailable();
     }
 
     /**

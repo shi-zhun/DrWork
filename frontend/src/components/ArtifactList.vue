@@ -14,6 +14,9 @@
         :class="{ on: a.id === activeId }"
         @click="$emit('select', a)"
       >
+        <span class="al-ico">
+          <FileTypeIcon v-if="iconOf(a.path)" :spec="iconOf(a.path)" />
+        </span>
         <span class="al-name" :class="{ dead: a.changeType === 'deleted' }">{{ a.name }}</span>
         <span class="al-stat">{{ statText(a) }}</span>
         <span class="al-path">{{ a.path }}</span>
@@ -26,7 +29,9 @@
 
 <script setup>
 import { computed, ref } from 'vue'
+import FileTypeIcon from '@/components/FileTypeIcon.vue'
 import { fmtBytes } from '@/utils/format'
+import { fileTypeIconOf } from '@/utils/fileTypeIcon'
 
 /**
  * 产物清单（抽屉里的「查看全部」）。
@@ -60,6 +65,10 @@ function statText(a) {
   }
   return fmtBytes(a.bytes) || '—'
 }
+
+function iconOf(path) {
+  return fileTypeIconOf(path)
+}
 </script>
 
 <style scoped>
@@ -91,8 +100,9 @@ function statText(a) {
 
 .al-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 1px 10px;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  align-items: center;
   width: 100%;
   padding: 8px 10px;
   border: 0;
@@ -102,10 +112,13 @@ function statText(a) {
   cursor: pointer;
 }
 
+.al-ico { grid-row: 1 / span 2; display: inline-flex; align-items: center; }
+
 .al-row:hover { background: var(--dcdr-hover); }
 .al-row.on { background: var(--dcdr-accent-wash); }
 
 .al-name {
+  grid-column: 2;
   font-size: var(--dcdr-fs-sm);
   color: var(--dcdr-text-1);
   overflow: hidden;
@@ -115,9 +128,10 @@ function statText(a) {
 
 .al-name.dead { text-decoration: line-through; color: var(--dcdr-text-3); }
 
-.al-stat { grid-row: 1; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); align-self: center; }
+.al-stat { grid-column: 3; grid-row: 1; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); align-self: center; }
 
 .al-path {
+  grid-column: 2;
   font-size: var(--dcdr-fs-2xs);
   color: var(--dcdr-text-3);
   font-family: var(--dcdr-font-mono);
@@ -126,7 +140,7 @@ function statText(a) {
   white-space: nowrap;
 }
 
-.al-tag { grid-column: 2; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); text-align: right; }
+.al-tag { grid-column: 3; grid-row: 2; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); text-align: right; }
 
 .al-empty { padding: 24px; text-align: center; color: var(--dcdr-text-3); font-size: var(--dcdr-fs-sm); }
 

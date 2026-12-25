@@ -149,7 +149,8 @@ defineExpose({ highlightCite })
 .source-card.highlight { border-color: var(--dcdr-accent); box-shadow: 0 0 0 2px var(--dcdr-accent-wash), 0 2px 12px var(--dcdr-accent-wash); animation: citeFlash 1.2s ease; }
 @keyframes citeFlash { 0% { background: var(--dcdr-accent-wash); } 100% { background: var(--dcdr-surface); } }
 .source-card-head { display: flex; align-items: center; gap: 8px; }
-.source-index { flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%; background: var(--dcdr-accent); color: #fff; font-size: var(--dcdr-fs-xs); font-weight: var(--dcdr-fw-semibold); display: flex; align-items: center; justify-content: center; }
+.source-index { flex-shrink: 0; width: 20px; height: 20px; border-radius: 50%; background: var(--dcdr-bg-subtle); color: var(--dcdr-text-2); font-size: var(--dcdr-fs-2xs); font-weight: var(--dcdr-fw-medium); display: flex; align-items: center; justify-content: center; transition: color 0.2s ease, background-color 0.2s ease; }
+.source-card.highlight .source-index { background: var(--dcdr-accent-wash); color: var(--dcdr-accent); }
 .source-favicon { width: 16px; height: 16px; border-radius: 50%; flex-shrink: 0; background: var(--dcdr-bg-subtle); }
 .source-title { font-size: var(--dcdr-fs-md); font-weight: var(--dcdr-fw-semibold); color: var(--dcdr-text-1); line-height: 1.5; text-decoration: none; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .source-title:hover { color: var(--dcdr-accent); text-decoration: underline; }

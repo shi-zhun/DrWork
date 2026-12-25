@@ -48,6 +48,22 @@ test('工具 id 对不上时不张冠李戴，未引用的调用补在末尾', (
   assert.equal(segs[1].id, 'real', '配对失败也不能把别的调用顶到这一步上')
 })
 
+test('历史工具步骤保留 opId，展开时才能按版本链拉 diff', () => {
+  const segs = buildTraceSegments({
+    trace: [{ t: 'tool', id: 'call_e' }],
+    toolInvocations: [{
+      id: 'call_e',
+      name: 'workspace_edit',
+      arguments: '{"path":"a.txt"}',
+      result: '[workspace_edit] a.txt 已修改 (替换 1 处)',
+      opId: 'op_1'
+    }]
+  })
+
+  assert.equal(segs[0].kind, 'tool')
+  assert.equal(segs[0].opId, 'op_1')
+})
+
 test('切片没覆盖完的思考尾段补回来，不丢文字', () => {
   const segs = buildTraceSegments({
     reasoningContent: '第一段文字后面还有',
@@ -123,6 +139,15 @@ test('present_files 交付与撤回两种动作分开显示', () => {
 
   const removedWithEmptyFiles = describeTool('present_files', JSON.stringify({ files: [], remove: ['temp.md'] }))
   assert.equal(removedWithEmptyFiles.label, '已移除')
+})
+
+test('不同文件动作使用不同图标，未知工具退回通用图标', () => {
+  const actions = ['workspace_read', 'workspace_write', 'workspace_edit', 'workspace_delete']
+  const icons = actions.map((name) => describeTool(name, '{"path":"a.js"}').icon)
+  assert.equal(new Set(icons).size, actions.length, '读/写/改/删应各有独立图标')
+  for (const icon of icons) assert.ok(Array.isArray(icon) && icon.length > 0)
+  const generic = describeTool('some_tool', '{}').icon
+  assert.ok(Array.isArray(generic) && generic.length > 0)
 })
 
 test('未收录的工具退回原名，不报错也不编摘要', () => {

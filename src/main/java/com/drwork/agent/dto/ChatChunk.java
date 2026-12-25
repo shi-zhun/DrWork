@@ -42,6 +42,13 @@ public class ChatChunk {
     @Schema(description = "工具执行结果（type=tool_result 时）")
     private String result;
 
+    /**
+     * 工作区操作 ID(type=tool_result 时, 仅 workspace_edit/write/delete 成功时携带)。
+     * <p>流式阶段前端靠它立即拉版本 diff 与显示撤销按钮, 不必等整轮结束后由历史接口回填。
+     */
+    @Schema(description = "工作区操作 ID（type=tool_result 时，用于定位版本 diff 与撤销）")
+    private String opId;
+
     /** 引用来源(type=tool_result且为联网搜索时, 携带来自 web_search 的来源列表) */
     @Schema(description = "引用来源（type=tool_result 且为联网搜索时，携带来源列表）")
     private java.util.List<java.util.Map<String, Object>> sources;
@@ -237,6 +244,12 @@ public class ChatChunk {
     /** 附加实际模型名（链式，供 chatSync 拼装 ChatResponse） */
     public ChatChunk withModel(String model) {
         this.model = model;
+        return this;
+    }
+
+    /** 附加工作区操作 ID（链式，流式阶段前端据此拉 diff / 显示撤销） */
+    public ChatChunk withOpId(String opId) {
+        this.opId = opId;
         return this;
     }
 

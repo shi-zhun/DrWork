@@ -69,6 +69,13 @@
                 <span v-if="f.added" class="plus">+{{ f.added }}</span>
                 <span v-if="f.removed" class="minus">−{{ f.removed }}</span>
               </span>
+              <button
+                v-if="f.changeType !== 'deleted'"
+                class="wc-open"
+                type="button"
+                title="在右侧查看完整文件"
+                @click.stop="$emit('open-file', { path: f.path })"
+              >查看</button>
               <button v-if="f.active" class="wc-undo" :disabled="busy" title="把这个文件退回本会话开始前的状态" @click.stop="undoOne(f)">撤销</button>
               <span v-else class="wc-badge">已撤销</span>
             </div>
@@ -84,44 +91,7 @@
               </p>
 
               <div v-if="f.diff.length" class="wc-diff-wrap">
-                <!-- 内联：单列，改动与上下文上下相邻 -->
-                <table v-if="viewMode === 'inline'" class="wc-tbl">
-                  <tbody>
-                    <tr v-for="(l, i) in f.diff" :key="i" :class="'r-' + l.type">
-                      <td v-if="l.type === 'skip'" colspan="3" class="skip-cell" @click="expandAll(f)">
-                        ⋯ 第 {{ l.oldNo }}–{{ l.oldNo + l.skipped - 1 }} 行未修改（{{ l.skipped }} 行）· 点此展开
-                      </td>
-                      <td v-else-if="l.type === 'hunk'" colspan="3" class="hunk-cell">{{ l.text }}</td>
-                      <template v-else>
-                        <td class="ln">{{ l.type === 'add' ? '' : l.oldNo }}</td>
-                        <td class="ln">{{ l.type === 'del' ? '' : l.newNo }}</td>
-                        <td class="code"><span class="sign">{{ signOf(l) }}</span>{{ l.text }}</td>
-                      </template>
-                    </tr>
-                  </tbody>
-                </table>
-
-                <!-- 并排：左改前 / 右改后，删增按行配对 -->
-                <table v-else class="wc-tbl side">
-                  <tbody>
-                    <tr v-for="(r, i) in sideRows[f.path] || []" :key="i">
-                      <td v-if="r.skip" colspan="4" class="skip-cell" @click="expandAll(f)">
-                        ⋯ 第 {{ r.skip.oldNo }}–{{ r.skip.oldNo + r.skip.skipped - 1 }} 行未修改（{{ r.skip.skipped }} 行）· 点此展开
-                      </td>
-                      <td v-else-if="r.note" colspan="4" class="hunk-cell">{{ r.note }}</td>
-                      <template v-else>
-                        <td class="ln">{{ r.left ? r.left.no : '' }}</td>
-                        <td class="code" :class="{ 'c-del': r.left && r.left.type === 'del' }">
-                          <span v-if="r.left" class="sign">{{ r.left.type === 'del' ? '-' : ' ' }}</span>{{ r.left ? r.left.text : '' }}
-                        </td>
-                        <td class="ln ln-r">{{ r.right ? r.right.no : '' }}</td>
-                        <td class="code" :class="{ 'c-add': r.right && r.right.type === 'add' }">
-                          <span v-if="r.right" class="sign">{{ r.right.type === 'add' ? '+' : ' ' }}</span>{{ r.right ? r.right.text : '' }}
-                        </td>
-                      </template>
-                    </tr>
-                  </tbody>
-                </table>
+                <ArtifactDiff :lines="f.diff" :path="f.path" :mode="viewMode" />
               </div>
 
               <div v-if="f.diff.length" class="wc-diff-foot">
@@ -179,14 +149,15 @@
 import { ref, computed, watch, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getSessionChanges, undoSessionPath, rewindAll } from '@/api'
+import ArtifactDiff from '@/components/ArtifactDiff.vue'
 import FileVersionList from '@/components/FileVersionList.vue'
 
 const props = defineProps({
   sessionId: { type: String, default: '' }
 })
 
-/** 变更被撤销后通知父组件（用于刷新消息上的撤销按钮状态） */
-const emit = defineEmits(['changed'])
+/** 变更被撤销后通知父组件（用于刷新消息上的撤销按钮状态）；open-file 由 ChatInputBox 透传到 ChatView */
+const emit = defineEmits(['changed', 'open-file'])
 
 /** 默认只给 3 行上下文，与 git / GitHub 一致 */
 const DEFAULT_CONTEXT = 3
@@ -234,16 +205,8 @@ const groups = computed(() => {
   ].filter(Boolean)
 })
 
-/** 并排视图的行数据：删增按行配对，右侧不足时留空 */
-const sideRows = computed(() => {
-  const map = {}
-  for (const f of files.value) map[f.path] = buildSideRows(f.diff)
-  return map
-})
-
 const TYPE_LABEL = { added: 'A', modified: 'M', deleted: 'D', unchanged: '=' }
 const typeLabel = (t) => TYPE_LABEL[t] || '?'
-const signOf = (l) => (l.type === 'del' ? '-' : l.type === 'add' ? '+' : ' ')
 
 /**
  * 兼容旧版后端返回的 diff 格式。
@@ -272,48 +235,6 @@ function normalizeFiles(list) {
     if (diff.some((l) => l.type === 'hunk')) legacyFormat.value = true
     return { ...f, diff }
   })
-}
-
-function buildSideRows(lines) {
-  const rows = []
-  let i = 0
-  while (i < lines.length) {
-    const l = lines[i]
-    if (l.type === 'skip') {
-      rows.push({ skip: l })
-      i++
-      continue
-    }
-    if (l.type === 'hunk') {
-      rows.push({ note: l.text })
-      i++
-      continue
-    }
-    if (l.type === 'equal') {
-      rows.push({
-        left: { no: l.oldNo, text: l.text, type: 'equal' },
-        right: { no: l.newNo, text: l.text, type: 'equal' }
-      })
-      i++
-      continue
-    }
-    // 连续的删/增作为一块逐行左右配对：左边第 1 个删除对右边第 1 个新增
-    const dels = []
-    const adds = []
-    while (i < lines.length && (lines[i].type === 'del' || lines[i].type === 'add')) {
-      if (lines[i].type === 'del') dels.push(lines[i])
-      else adds.push(lines[i])
-      i++
-    }
-    const n = Math.max(dels.length, adds.length)
-    for (let k = 0; k < n; k++) {
-      rows.push({
-        left: dels[k] ? { no: dels[k].oldNo, text: dels[k].text, type: 'del' } : null,
-        right: adds[k] ? { no: adds[k].newNo, text: adds[k].text, type: 'add' } : null
-      })
-    }
-  }
-  return rows
 }
 
 function toggleExpand(path) {
@@ -376,11 +297,6 @@ async function toggleFull(f) {
     done.delete(f.path)
     expanding.value = done
   }
-}
-
-/** 点折叠条 = 展开全文（比"只多显示 10 行"更符合意图） */
-function expandAll(f) {
-  if (!expandedFull.value.has(f.path)) toggleFull(f)
 }
 
 function toggle() {
@@ -598,12 +514,14 @@ defineExpose({ refresh: load })
 .wc-stat { display: inline-flex; gap: 6px; font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); flex: none; }
 .wc-stat .plus { color: var(--dcdr-success); }
 .wc-stat .minus { color: var(--dcdr-danger); }
-.wc-undo {
+.wc-undo,
+.wc-open {
   flex: none; height: 22px; padding: 0 8px; border-radius: 5px; cursor: pointer;
   font-size: var(--dcdr-fs-2xs); background: transparent;
   border: 1px solid var(--dcdr-border-strong); color: var(--dcdr-text-2);
 }
-.wc-undo:hover:not(:disabled) { color: var(--dcdr-accent); border-color: var(--dcdr-accent-line); background: var(--dcdr-accent-wash); }
+.wc-undo:hover:not(:disabled),
+.wc-open:hover { color: var(--dcdr-accent); border-color: var(--dcdr-accent-line); background: var(--dcdr-accent-wash); }
 .wc-undo:disabled { opacity: .45; cursor: default; }
 .wc-badge { flex: none; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
 .wc-file.done .wc-badge { color: var(--dcdr-text-2); }
@@ -624,72 +542,17 @@ defineExpose({ refresh: load })
 }
 .wc-empty { padding: 24px 18px; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); text-align: center; }
 
-/* ===== diff 表 ===== */
+/* ===== diff 区 =====
+   diff 本体（Shiki 高亮 / 行号 / 折叠条 / 内联并排）统一交给 ArtifactDiff（@pierre/diffs），
+   这里只负责外层限高滚动与公共底栏。 */
 .wc-diff-wrap {
   max-height: 440px; overflow: auto;
-  background: var(--dcdr-code-bg);
-  border-top: 1px solid var(--dcdr-code-border);
-}
-/* diff 同样是深底, 全局 ::selection 会把选中文字刷成 --dcdr-text-1(浅色主题下近黑),
-   选中后看不见内容 —— 与 base.css 里代码块的选区规则保持一致 */
-.wc-diff-wrap::selection,
-.wc-diff-wrap ::selection {
-  background: var(--dcdr-code-selection);
-  color: var(--dcdr-code-fg);
-}
-.wc-tbl {
-  border-collapse: collapse; min-width: 100%;
-  font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); line-height: 1.6;
-  color: var(--dcdr-code-fg);
-}
-.wc-tbl td { padding: 0 8px; white-space: pre; vertical-align: top; }
-.wc-tbl .ln {
-  width: 1%; color: var(--dcdr-code-dim); text-align: right;
-  user-select: none; white-space: nowrap;
-  border-right: 1px solid var(--dcdr-code-border);
-  padding: 0 6px;
-}
-/* 并排视图右半区的行号再补一条左边框，两侧分界更清楚 */
-.wc-tbl .ln-r { border-left: 1px solid var(--dcdr-code-border); }
-.wc-tbl .sign { display: inline-block; width: 1.1em; color: var(--dcdr-code-dim); }
-.wc-tbl .code { padding-left: 2px; }
-
-/* 正负行：颜色 + 底色双重区分；用 diff 专用令牌，避免浅色主题下深色代码底上看不清 */
-.wc-tbl .r-add .code,
-.wc-tbl .code.c-add {
-  color: var(--dcdr-diff-add-fg);
-  background: var(--dcdr-diff-add-bg);
-}
-.wc-tbl .r-del .code,
-.wc-tbl .code.c-del {
-  color: var(--dcdr-diff-del-fg);
-  background: var(--dcdr-diff-del-bg);
-}
-.wc-tbl .r-add .sign, .wc-tbl .code.c-add .sign { color: var(--dcdr-diff-add-fg); }
-.wc-tbl .r-del .sign, .wc-tbl .code.c-del .sign { color: var(--dcdr-diff-del-fg); }
-
-/* 折叠条：一眼看出"这里还有内容没显示"，且可点开 */
-.skip-cell {
-  background: var(--dcdr-surface-2);
-  color: var(--dcdr-text-3);
-  font-size: var(--dcdr-fs-2xs); text-align: center; cursor: pointer;
-  padding: 3px 8px !important;
-  border-top: 1px solid var(--dcdr-code-border);
-  border-bottom: 1px solid var(--dcdr-code-border);
-}
-.skip-cell:hover { color: var(--dcdr-accent); background: var(--dcdr-accent-wash); }
-
-/* 旧格式的 @@ 头：只作为分隔提示，不参与内容渲染 */
-.hunk-cell {
-  background: var(--dcdr-surface-2);
-  color: var(--dcdr-code-dim);
-  font-size: var(--dcdr-fs-2xs); text-align: center;
-  padding: 2px 8px !important;
+  border-top: 1px solid var(--dcdr-codeview-border);
 }
 
 .wc-diff-foot {
   display: flex; align-items: center; gap: 8px;
-  padding: 6px 14px; border-top: 1px solid var(--dcdr-code-border);
+  padding: 6px 14px; border-top: 1px solid var(--dcdr-codeview-border);
   background: var(--dcdr-surface-2);
 }
 .wc-warn { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-warning); }

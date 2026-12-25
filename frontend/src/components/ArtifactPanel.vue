@@ -23,30 +23,35 @@
         @resize="setDockWidth"
       />
       <aside ref="panelEl" class="ap-panel" tabindex="-1">
-        <!-- 完整清单 -->
-        <ArtifactList
-          v-if="store.mode === 'list'"
-          :items="store.currentItems"
-          :active-id="store.activeId || ''"
-          :reverted="store.reverted"
-          :can-back="store.tabs.length > 0"
-          @select="store.openArtifact($event)"
-          @back="store.mode = 'preview'"
+        <ArtifactTabs
+          v-if="store.mode !== 'list'" :ids="store.tabs" :active-id="store.activeId || ''" :items="store.tabItems"
+          @select="store.activeId = $event" @close="store.closeTab($event)" @close-all="store.closeAll()"
         />
 
-        <!-- 预览 -->
-        <template v-else>
-          <ArtifactTabs
-            :ids="store.tabs"
-            :active-id="store.activeId || ''"
-            :items="store.currentItems"
-            @select="store.activeId = $event"
-            @close="store.closeTab($event)"
-            @close-all="store.closeAll()"
+        <div class="ap-main">
+          <!-- 左侧工作区目录树：点文件直接作为页签打开在右侧预览/查看 -->
+          <ArtifactTreePane
+            v-if="workspaceId"
+            :workspace-id="workspaceId"
+            :active-path="store.activeItem?.path || ''"
+            @open-file="openTreeFile"
           />
+          <div class="ap-work">
+            <!-- 完整清单 -->
+            <ArtifactList
+              v-if="store.mode === 'list'"
+              :items="store.currentItems"
+              :active-id="store.activeId || ''"
+              :reverted="store.reverted"
+              :can-back="store.tabs.length > 0"
+              @select="store.openArtifact($event)"
+              @back="store.mode = 'preview'"
+            />
 
+            <!-- 预览 -->
+            <template v-else>
           <div v-if="store.activeItem" class="ap-toolbar">
-            <span v-if="showActivePath" class="ap-path" :title="store.activeItem.path">{{ store.activeItem.path }}</span>
+            <span class="ap-path" :title="store.activeItem.path">{{ store.activeItem.path }}</span>
             <div v-if="canDiff" class="ap-seg">
               <button type="button" :class="{ on: store.contentView === 'diff' }" @click="store.contentView = 'diff'">改动</button>
               <button
@@ -102,7 +107,9 @@
               <button type="button" class="ap-link" @click="store.showList()">从列表里挑一个</button>
             </div>
           </div>
-        </template>
+            </template>
+          </div>
+        </div>
       </aside>
     </div>
   </div>
@@ -114,13 +121,15 @@ import ArtifactList from '@/components/ArtifactList.vue'
 import ArtifactPreview from '@/components/ArtifactPreview.vue'
 import ArtifactTabs from '@/components/ArtifactTabs.vue'
 import ArtifactDockResizer from '@/components/ArtifactDockResizer.vue'
+import ArtifactTreePane from '@/components/ArtifactTreePane.vue'
 import { useArtifactStore } from '@/stores/artifacts'
 import { useArtifactDock } from '@/composables/useArtifactDock'
 import { useArtifactFileActions } from '@/composables/useArtifactFileActions'
 import { kindOf, mimeOf } from '@/utils/artifact'
 
 const props = defineProps({
-  sessionId: { type: String, default: '' }
+  sessionId: { type: String, default: '' },
+  workspaceId: { type: String, default: '' }
 })
 
 const store = useArtifactStore()
@@ -131,19 +140,23 @@ const {
   minWidth: dockMin,
   maxWidth: dockMax,
   setWidth: setDockWidth
-} = useArtifactDock(computed(() => store.open))
+} = useArtifactDock(computed(() => store.open), {
+  minWidth: 520,
+  maxWidth: 960,
+  defaultWidth: 700,
+  breakpoint: 1400,
+  reservedLeftWidth: 620
+})
+
+function openTreeFile(path) {
+  store.openWorkspaceFile(props.workspaceId, path)
+}
 
 const activeCount = computed(() => store.currentItems.filter((a) => a.active).length)
 
 const canDiff = computed(
   () => !!store.activeItem && store.activeItem.changeType !== 'added' && !store.activeItem.binary
 )
-
-/** tab 已经显示文件名；路径没有目录信息时不再重复一遍 */
-const showActivePath = computed(() => {
-  const path = store.activeItem?.path || ''
-  return path.includes('/') || path.includes('\\')
-})
 
 /**
  * 没有可渲染 MIME 的类型（Office / 压缩包 / 音视频）点了不会开窗口，而是直接下载，
@@ -258,13 +271,29 @@ defineExpose({
 }
 
 .ap-panel {
-  width: min(760px, 92vw);
+  width: min(900px, 96vw);
   height: 100%;
   display: flex;
   flex-direction: column;
   background: var(--dcdr-bg-subtle);
   border-left: 1px solid var(--dcdr-border-strong);
   box-shadow: var(--dcdr-shadow-pop);
+}
+
+.ap-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
+}
+
+.ap-work {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 /* 打开时把焦点移进抽屉（键盘可达性），但这圈 outline 只会在面板边缘画一整圈，
@@ -276,8 +305,10 @@ defineExpose({
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 38px;
+  /* 与左侧 SpaceTree 的筛选头（.st-filter-bar）同高，横线才对得齐 */
+  height: 40px;
   padding: 0 12px;
+  background: var(--dcdr-surface);
   border-bottom: 1px solid var(--dcdr-border);
   font-size: var(--dcdr-fs-xs);
   color: var(--dcdr-text-3);

@@ -645,28 +645,38 @@ function closeDetail() {
 }
 /** 将详情中的参数套用到当前控制面板 */
 function applyParams({ gen, params }) {
-  if (!params || Object.keys(params).length === 0) {
+  const p = params || {}
+  // 老记录(主记录)的 paramsJson 不含 prompt/size, 详情能显示是因为它们在 gen 上, 套用也要同样兜底
+  const promptText = p.prompt || gen?.prompt
+  const oldSize = p.size || gen?.size
+  const model = p.model || gen?.model
+  const hasRefer = p.hasReferImage ?? !!gen?.referImageUrl
+  const applied = []
+  if (promptText) { prompt.value = promptText; applied.push('提示词') }
+  // 新记录存 aspectRatio, 老记录只有 size(反推最接近的比例)
+  const oldAspect = p.aspectRatio || sizeToAspect(oldSize)
+  if (oldAspect) { aspectRatio.value = oldAspect; applied.push('比例') }
+  else if (oldSize) applied.push('尺寸(非标准比例, 按最接近比例回填)')
+  if (model && (props.imageModels || []).some((m) => m.key === model)) {
+    selectedImageModel.value = model
+    applied.push('模型')
+  }
+  if (p.style) { styleVal.value = p.style; applied.push('风格') }
+  if (p.negativePrompt != null) { negativePrompt.value = p.negativePrompt; applied.push('反向提示词') }
+  if (p.n != null) { n.value = p.n; applied.push('数量') }
+  if (p.promptExtend != null) { promptExtend.value = p.promptExtend; applied.push('智能改写') }
+  if (p.watermark != null) { watermark.value = p.watermark; applied.push('水印') }
+  if (p.seed != null) { seed.value = p.seed; applied.push('随机种子') }
+  // 参考图(base64 未存储)无法回填
+  if (hasRefer) {
+    ElMessage.info('参考图未保存，无法回填（仅记录使用了参考图）')
+  }
+  if (!applied.length) {
     ElMessage.warning('该记录没有可套用的参数')
     return
   }
-  const applied = []
-  if (params.prompt) { prompt.value = params.prompt; applied.push('提示词') }
-  const oldSize = params.size || gen.size
-  // 新记录存 aspectRatio, 老记录只有 size(反推最接近的比例)
-  const oldAspect = params.aspectRatio || sizeToAspect(oldSize)
-  if (oldAspect) { aspectRatio.value = oldAspect; applied.push('比例') }
-  else if (oldSize) applied.push('尺寸(非标准比例, 按最接近比例回填)')
-  if (params.style) { styleVal.value = params.style; applied.push('风格') }
-  if (params.negativePrompt != null) { negativePrompt.value = params.negativePrompt; applied.push('反向提示词') }
-  if (params.n != null) { n.value = params.n; applied.push('数量') }
-  if (params.promptExtend != null) { promptExtend.value = params.promptExtend; applied.push('智能改写') }
-  if (params.watermark != null) { watermark.value = params.watermark; applied.push('水印') }
-  // 参考图(base64 未存储)无法回填
-  if (params.hasReferImage) {
-    ElMessage.info('参考图未保存，无法回填（仅记录使用了参考图）')
-  }
   closeDetail()
-  ElMessage.success('已套用：' + (applied.join('、') || '无可用字段'))
+  ElMessage.success('已套用：' + applied.join('、'))
 }
 /** 把后端存的 duration 字符串(如 "5s")转成秒数 */
 function parseDurationToSeconds(d) {
@@ -675,29 +685,36 @@ function parseDurationToSeconds(d) {
   return m ? parseInt(m[1], 10) : 5
 }
 /** 套用视频参数到视频控制面板 */
-function applyVideoParams({ params }) {
-  if (!params || Object.keys(params).length === 0) {
-    ElMessage.warning('该记录没有可套用的参数')
-    return
-  }
+function applyVideoParams({ gen, params }) {
+  const p = params || {}
+  // 待确认/失败记录的 paramsJson 可能只存了时长与比例, 提示词与模型在 gen 上兜底
+  const promptText = p.prompt || gen?.prompt
+  const model = p.model || gen?.model
   const applied = []
-  if (params.prompt) { videoPrompt.value = params.prompt; applied.push('提示词') }
-  if (params.aspectRatio) { videoAspect.value = params.aspectRatio; applied.push('比例') }
-  if (params.duration) { videoDuration.value = parseDurationToSeconds(params.duration); applied.push('时长') }
-  if (params.negativePrompt != null) { videoNegativePrompt.value = params.negativePrompt; applied.push('反向提示词') }
-  if (params.seed != null) { videoSeed.value = params.seed; applied.push('随机种子') }
-  if (params.model) {
-    selectedVideoModel.value = params.model
-    emit('update:currentModel', params.model)
+  if (promptText) { videoPrompt.value = promptText; applied.push('提示词') }
+  if (p.aspectRatio) { videoAspect.value = p.aspectRatio; applied.push('比例') }
+  if (p.duration != null && p.duration !== '') {
+    videoDuration.value = parseDurationToSeconds(p.duration)
+    applied.push('时长')
+  }
+  if (p.negativePrompt != null) { videoNegativePrompt.value = p.negativePrompt; applied.push('反向提示词') }
+  if (p.seed != null) { videoSeed.value = p.seed; applied.push('随机种子') }
+  if (model) {
+    selectedVideoModel.value = model
+    emit('update:currentModel', model)
     applied.push('模型')
   }
   // 首帧/尾帧(base64 未存储)无法回填
   const unfilled = []
-  if (params.hasReferImage) unfilled.push('首帧参考图')
-  if (params.hasEndImage) unfilled.push('尾帧参考图')
+  if (p.hasReferImage ?? !!gen?.referImageUrl) unfilled.push('首帧参考图')
+  if (p.hasEndImage ?? !!gen?.endImageUrl) unfilled.push('尾帧参考图')
   if (unfilled.length) ElMessage.info(unfilled.join('、') + '未保存，无法回填（仅记录使用了参考图）')
+  if (!applied.length) {
+    ElMessage.warning('该记录没有可套用的参数')
+    return
+  }
   closeDetail()
-  ElMessage.success('已套用：' + (applied.join('、') || '无可用字段'))
+  ElMessage.success('已套用：' + applied.join('、'))
 }
 // 隐式确保有归属项目(直接生成但尚无项目时), 不重置用户输入
 async function ensureProject() {
