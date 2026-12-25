@@ -32,7 +32,7 @@
 
 **后端随版修复（不属 UI，但随本版发布）**
 - **Embedding 模型维度与 schema 不匹配（阻塞级）**：随仓配置的 `qwen3.7-text-embedding-flash` 即使传 `dimensions=1536` 也只返回 **1024 维**，写库时报 `expected 1536 dimensions, not 1024` —— 即**知识库入库 100% 失败**，且启动期只校验「配置值 vs schema」，一路绿灯。已固定为实测返回 1536 维的 `text-embedding-v4`，并在 `application.yml` 留实测注释
-- **平台自述注入**：`prompts/chat.md` 新增【平台自述】，让模型知道自己在什么系统里运行；实测真实对话回答「我是 dcdr（多肉）……一人公司多模态 AI 助手工作台」，截图 `../images/10-self-intro.png`
+- **平台自述注入**：`prompts/chat.md` 新增【平台自述】，让模型知道自己在什么系统里运行；实测真实对话回答「我是 dcdr（多肉）……一人公司多模态 AI 助手工作台」（原截图已随 v4.1.0 展示图更新移除）
 - 配置注释口径修正：明确「代码默认关闭、随仓 `application.yml` 覆盖为开启」的三项（沙箱 / 记忆自动抽取 / 技能市场），并对 `platform-kb-ids` 标注为本部署环境特定值
 
 **工程化与运维**

@@ -11,7 +11,7 @@
 |---|---|
 | 名称 | DrWork |
 | 定位 | 一人公司多模态 AI 助手工作台 |
-| 坐标 | `com.drwork:drwork-agent:4.0.0` |
+| 坐标 | `com.drwork:drwork-agent:4.1.0` |
 | 主类 | `com.drwork.agent.DrWorkApplication` |
 | 形态 | 单体 WebFlux 后端 + Vue3 前端 + Tauri 桌面宠物（独立子项目） |
 | 部署形态 | **个人自部署**（本机 / Docker / 虚拟机 / 云主机均可，单实例、单用户为主）。不做多人共享的公共工作台：不实现跨进程锁/租约/租户配额，并发边界 = 进程内锁 + DB 唯一约束。工作区语义：部署在哪里就操作哪里的文件 |

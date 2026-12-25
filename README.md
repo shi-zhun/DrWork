@@ -72,7 +72,7 @@ docker-compose -f docker-compose.yml up -d          # 只起中间件，应用�
 docker ps             # 等 postgres、redis 变成 healthy
 ```
 
-首次建库时 `docs/sql/v2.0|v3.0|v3.1|v3.2|v3.3|v3.4_schema.sql` 会被自动执行，**无需手工建表**。
+首次建库时 `docs/sql/v2.0|v3.0|v3.1|v3.2|v3.3|v3.4|v4.0_schema.sql` 会被自动执行，**无需手工建表**。
 
 ### 1.4 第三步：启动后端
 
@@ -133,21 +133,35 @@ docker compose -f docker-compose.app.yml up -d --build # 2) 应用（含前端�
 
 ## 二、产品截图
 
-> 以下截图取自本仓库的真实运行实例（PostgreSQL 中有真实测试数据，非设计稿、非 mock）。
+> 以下截图取自本仓库的真实运行实例（PostgreSQL 中有真实测试数据，非设计稿、非 mock），界面为 DrWork v4.1.0。
 
-| 登录 / 注册 | 对话工作台 |
+| 对话工作台（知识库检索引用） | 空间模式（对话与产物） |
 |---|---|
-| ![登录](docs/images/01-login.png) | ![对话](docs/images/02-chat.png) |
+| ![对话工作台](docs/images/02-chat.png) | ![空间模式](docs/images/11-workspace.png) |
 
-| 专家工作台（我的专家 / 技能 / 技能市场 / 专家市场） | 长期记忆 |
+| 空间模式（HTML 产物预览） | 空间模式（Token 消耗明细） |
 |---|---|
-| ![专家](docs/images/05-expert.png) | ![记忆](docs/images/06-memory.png) |
+| ![空间模式产物预览](docs/images/11-workspace-product.png) | ![Token 消耗明细](docs/images/11-workspace-tokens.png) |
 
-| 自动化（工作流 / DAG 编排 / 定时任务） | 管理后台（系统概览 / 用户 / 审计） |
+| 空间模式（深色主题与文件侧栏） | 知识库与检索测试 |
 |---|---|
-| ![自动化](docs/images/07-auto.png) | ![管理后台](docs/images/09-admin.png) |
+| ![空间模式深色主题](docs/images/11-theme.png) | ![知识库](docs/images/04-knowledge.png) |
 
-更多截图：`docs/images/03-creative.png`（创作）· `04-knowledge.png`（知识库与检索测试）· `08-ops.png`（运维监控与成本）。
+| 专家工作台（我的专家） | 专家工作台（技能） |
+|---|---|
+| ![专家](docs/images/05-expert.png) | ![技能](docs/images/05-expert-skills.png) |
+
+| 创作模式（图片生成） | 创作模式（视频生成） |
+|---|---|
+| ![创作-图片](docs/images/03-creative.png) | ![创作-视频](docs/images/03-creative-2.png) |
+
+| 长期记忆 | 自动化（工作流 / DAG 编排 / 定时任务） |
+|---|---|
+| ![记忆](docs/images/06-memory.png) | ![自动化](docs/images/07-auto.png) |
+
+| 运维监控与成本（OpsHub） | 管理后台（系统概览 / 用户 / 审计） |
+|---|---|
+| ![运维监控](docs/images/08-ops.png) | ![管理后台](docs/images/09-admin.png) |
 
 ---
 
@@ -233,7 +247,7 @@ docker compose -f docker-compose.app.yml up -d --build # 2) 应用（含前端�
 
 ```
 dcdr-agent/
-├── pom.xml                        # Maven 构建 (JDK 17, v3.1.0)
+├── pom.xml                        # Maven 构建 (JDK 17, v4.1.0)
 ├── Dockerfile / .dockerignore     # 多阶段构建; 凭据不进构建上下文
 ├── docker-compose.yml             # 只含依赖: postgres / redis / zipkin / searxng / opensandbox-server
 ├── docker-compose.app.yml         # 只含应用: agent（接入 dcdr-net 网络）
@@ -259,12 +273,12 @@ dcdr-agent/
 │   ├── images/                    # 产品截图
 │   └── eval/                      # 检索 / 联网评测
 ├── src/main/java/com/drwork/agent/
-│   ├── controller/                # REST 接口（29 个控制器 / ~150 端点）
+│   ├── controller/                # REST 接口（35 个控制器 / ~150 端点）
 │   ├── agent/                     # 编排核心 / 路由 / 定义与版本 / 工作流 / 记忆 / 治理 / 反馈
 │   ├── skill/  rag/  auth/  cluster/  tool/  model/
 │   ├── entity/ dto/ repository/
 │   └── service/ config/ common/ admin/ audit/
-├── src/test/                      # 744 条单元/装配测试 + 5 个 *IT 集成测试
+├── src/test/                      # 1374 条单元/装配测试（4 条既有基线失败，见 BUGS-v4.1.md）+ 5 个 *IT 集成测试
 └── data/                          # 运行时数据（文档/上传/生成物/备份），已 gitignore
 ```
 

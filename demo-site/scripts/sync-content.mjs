@@ -9,19 +9,23 @@ import { fileURLToPath } from 'node:url';
 const DEMO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO_ROOT = resolve(DEMO_ROOT, '..');
 
-// 截图文件名前缀 → 对外展示 caption（取自 README「产品截图」一节的真实图注）
+// 截图文件名（去扩展名）→ 对外展示 caption（取自 README「产品截图」一节的真实图注）；
+// 未列出的文件回退到前两位编号
 const SHOT_CAPTIONS = {
-  '01': '登录 / 注册',
-  '02': '对话工作台',
-  '03': '创作模式（图片 / 视频生成）',
-  '04': '知识库与检索测试',
-  '05': '专家工作台',
-  '06': '长期记忆',
-  '07': '自动化（工作流 / 定时任务）',
-  '08': '运维监控与成本',
-  '09': '管理后台',
-  '10': '产品自述',
-  '11': '空间模式（在目录里干活）',
+  '02-chat': '对话工作台（知识库检索引用）',
+  '03-creative': '创作模式（图片生成）',
+  '03-creative-2': '创作模式（视频生成）',
+  '04-knowledge': '知识库与检索测试',
+  '05-expert': '专家工作台（我的专家）',
+  '05-expert-skills': '专家工作台（技能）',
+  '06-memory': '长期记忆',
+  '07-auto': '自动化（工作流 / DAG 编排 / 定时任务）',
+  '08-ops': '运维监控与成本',
+  '09-admin': '管理后台（系统概览 / 用户 / 审计）',
+  '11-theme': '空间模式（深色主题与文件侧栏）',
+  '11-workspace': '空间模式（对话与产物）',
+  '11-workspace-product': '空间模式（HTML 产物预览）',
+  '11-workspace-tokens': '空间模式（Token 消耗明细）',
 };
 
 function walk(dir, ext) {
@@ -37,7 +41,7 @@ function walk(dir, ext) {
 
 function readVersion() {
   const pom = readFileSync(join(REPO_ROOT, 'pom.xml'), 'utf8');
-  const m = pom.match(/<artifactId>dcdr-agent<\/artifactId>[\s\S]{0,200}?<version>([^<]+)<\/version>/);
+  const m = pom.match(/<artifactId>(?:drwork-agent|dcdr-agent)<\/artifactId>[\s\S]{0,200}?<version>([^<]+)<\/version>/);
   return m ? m[1].trim() : 'unknown';
 }
 
@@ -79,8 +83,8 @@ export function syncProjectData() {
     .sort();
   const shots = shotFiles.map((file) => {
     copyFileSync(join(REPO_ROOT, 'docs', 'images', file), join(shotsDir, file));
-    const prefix = file.slice(0, 2);
-    return { file, src: `shots/${file}`, caption: SHOT_CAPTIONS[prefix] || file.replace(/\.[^.]+$/, '') };
+    const base = file.replace(/\.[^.]+$/, '');
+    return { file, src: `shots/${file}`, caption: SHOT_CAPTIONS[base] || SHOT_CAPTIONS[base.slice(0, 2)] || base };
   });
 
   const data = {
