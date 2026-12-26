@@ -155,6 +155,19 @@ agent:
     #   3 行足够看清 if/for/方法签名这一层的归属；0 = 退回只有命中行。
     search-context-lines: ${AGENT_WORKSPACE_SEARCH_CONTEXT_LINES:3}
     search-max-context-lines: ${AGENT_WORKSPACE_SEARCH_MAX_CONTEXT_LINES:10}
+    # ── 文件内容搜索后端（V4.1 优化）：workspace_search 的 rg 加速通道 ──────────
+    # auto（默认）= 本机 PATH/ripgrep-path 有 rg 就用 `rg --vimgrep` 只找命中行号，安全复检/解码/
+    #   上下文渲染仍走 Java；rg 缺失、Java 与 Rust 正则语法不兼容（exit 2）、启动失败时自动回退原
+    #   Java 扫描。为什么默认 auto：不强制部署方装新依赖，装了立刻获得大仓库搜索提速，没装功能不变。
+    # java = 强制旧实现、不拉起任何子进程（不允许子进程的部署或排查 rg 行为差异时用）。
+    # rg 参数固定、不经过 shell；拒绝名单/符号链接/大小限制仍由 Java 逐条复检，不依赖 rg 做安全闸。
+    # 超时（默认 10s）会强制终止子进程并提示缩小范围，避免大仓库扫描拖住工作线程。
+    search:
+      engine: ${AGENT_WORKSPACE_SEARCH_ENGINE:auto}
+      # 留空 = 先找项目自带 tools/ripgrep/<平台>/rg(.exe)，再找 PATH（Windows 同时试 rg.exe）；
+      # 固定绝对路径时从这里配，不从模型输入拼装。
+      ripgrep-path: ${AGENT_WORKSPACE_SEARCH_RIPGREP_PATH:}
+      ripgrep-timeout-ms: ${AGENT_WORKSPACE_SEARCH_RIPGREP_TIMEOUT_MS:10000}
     # 单次批量读取(workspace_read 的 paths 参数)的文件数上限。
     # 批量读省的是「往返次数」——每次工具调用都是一整轮模型请求，读 5 个文件就是 5 次往返；
     # 一次读完把 5 次压成 1 次。它不增加上下文体积：总量仍受 max-read-chars(20000) 约束，

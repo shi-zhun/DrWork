@@ -356,6 +356,50 @@ class WorkspaceFileServiceTest {
         assertFalse(out.contains("| l1"), "超过上限的部分不该出现: " + out);
     }
 
+    @Test
+    void 搜索会跳过denyRead敏感文件() throws IOException {
+        Files.writeString(root.resolve(".env"), "TOPSECRET_HIT=1\n");
+        Files.writeString(root.resolve("ok.txt"), "line\nTOPSECRET_HIT here\n");
+
+        String out = files.search(workspace, "TOPSECRET_HIT", null, null);
+
+        assertTrue(out.contains("ok.txt"), "普通文件应命中: " + out);
+        assertFalse(out.contains(".env"), "denyRead 文件不能出现在结果里: " + out);
+        assertFalse(out.contains("TOPSECRET_HIT=1"), "密钥内容不能泄漏: " + out);
+    }
+
+    @Test
+    void 搜索支持Java扩展正则并在rg不兼容时回退() throws IOException {
+        // lookahead 是 Java 正则支持、ripgrep(Rust regex) 不支持的特性：
+        // 有 rg 时应自动回退 Java；没有 rg 时直接走 Java —— 两条路径结果必须一致。
+        Files.writeString(root.resolve("look.txt"), "hit tail\nno match\n");
+        Files.writeString(root.resolve("other.txt"), "hit tail\n");
+
+        String out = files.search(workspace, "hit(?= tail)", null, "look.txt");
+
+        assertTrue(out.contains("look.txt"), "lookahead 应由 Java 回退命中: " + out);
+        assertTrue(out.contains("hit tail"));
+        assertFalse(out.contains("other.txt"), "path 限定应生效");
+    }
+
+    @Test
+    void 强制java搜索引擎时上下文结果正常() throws IOException {
+        WorkspaceProperties props = new WorkspaceProperties();
+        props.setDataDir(tempDir.resolve("data-java").toString());
+        props.getSearch().setEngine("java");
+        WorkspaceFileService javaOnly = new WorkspaceFileService(props,
+                new WorkspacePathResolver(props), new WorkspaceTrashService(props),
+                new WorkspaceJournal(props), new WorkspaceAuditor(mock(AuditService.class)));
+        Files.writeString(root.resolve("s.txt"), "l1\nl2 hit\nl3\n");
+
+        String out = javaOnly.search(workspace, "hit", null, null);
+
+        assertTrue(out.contains("命中 1 处"));
+        assertTrue(out.contains("> "));
+        assertTrue(out.contains("l2 hit"));
+        assertTrue(out.contains("| l3"), "Context should include following line");
+    }
+
     // ===== 批量读(2026-11) =====
 
     @Test

@@ -105,6 +105,12 @@ public class WorkspaceProperties {
     private int searchMaxContextLines = 10;
 
     /**
+     * {@code workspace_search} 的执行后端配置(默认 auto: 有 rg 用 rg, 没有或不支持则回退 Java 扫描)。
+     * <p>见 {@link SearchConfig}。命名与上面的 searchContextLines 分开: 那边是结果口径, 这边是引擎选型。
+     */
+    private SearchConfig search = new SearchConfig();
+
+    /**
      * 单次批量读取的文件数上限。
      * <p>批量读省的是"往返次数"(每次工具调用都是一整轮模型请求), 不是上下文体积 ——
      * 总量仍受 {@link #maxReadChars} 约束。上限设得太高只会让每个文件分到的额度都不够用。
@@ -293,6 +299,36 @@ public class WorkspaceProperties {
          * 为什么是单根目录: 展示实例只需要一个空的工作目录, 多根配置只会增加误放行的面。
          */
         private String allowedRoot = "/app/workspace";
+    }
+
+    /**
+     * {@code workspace_search} 后端配置(V4.1 优化)。
+     * <p>
+     * <b>为什么默认 auto 而不是强制 ripgrep</b>: DrWork 是自部署产品, 不要求用户额外装外部二进制;
+     * 有 {@code rg} 的机器自动吃到接近 ripgrep 的速度, 没有也能退回 Java 扫描照常可用。
+     * 强制走 {@code java} 用于"部署环境不允许子进程"或排查 rg 行为差异。
+     * <p>
+     * rg 通道只使用固定参数直接启动进程(不经过 shell), 仍由 Java 侧做拒绝列表/真实路径/文件大小
+     * 复检与上下文渲染, 不改变可访问范围。
+     */
+    @Data
+    public static class SearchConfig {
+
+        /** {@code auto} = 有 rg 用 rg、失败/正则不兼容回退 Java; {@code java} = 强制内置 Java 扫描 */
+        private String engine = "auto";
+
+        /**
+         * rg 可执行文件路径。留空表示先找项目自带工具 {@code tools/ripgrep/<平台>/rg(.exe)}，
+         * 再找 PATH({@code rg}，Windows 同时尝试 {@code rg.exe})。路径只接受配置值/项目内固定位置,
+         * 不从请求/模型输入拼装。
+         */
+        private String ripgrepPath = "";
+
+        /**
+         * 单次 rg 进程超时(毫秒)。超时强制终止进程并返回明确提示, 不阻塞 WebFlux 工作线程。
+         * 默认 10s: 大仓库搜索通常百毫秒级, 10s 仍未结束说明 pattern/范围太泛。
+         */
+        private int ripgrepTimeoutMs = 10000;
     }
 
     /**

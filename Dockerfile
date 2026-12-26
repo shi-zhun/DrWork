@@ -24,8 +24,8 @@ RUN mvn -B clean package -DskipTests
 # ===== Stage 2: 运行 =====
 FROM eclipse-temurin:17-jre-alpine
 
-# 时区设为上海(日志时间与业务一致)
-RUN apk add --no-cache tzdata curl \
+# 时区设为上海(日志时间与业务一致); ripgrep 是 workspace_search 的加速后端(缺失时 Java 自动回退)
+RUN apk add --no-cache tzdata curl ripgrep \
     && cp /usr/share/zoneinfo/Asia/Shanghai /etc/localtime \
     && echo "Asia/Shanghai" > /etc/timezone \
     && apk del tzdata

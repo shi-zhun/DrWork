@@ -17,8 +17,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.*;
-import java.util.regex.Pattern;
-import java.util.regex.PatternSyntaxException;
 
 /**
  * 工作区文件读写删的实际执行层(V3.3 F-49 §6.2 / §6.3)。
@@ -43,6 +41,9 @@ public class WorkspaceFileService {
 
     /** 截断点回退到自然边界时最多往回找多少行: 再多就等于用"不截断"换了"截断点好看" */
     private static final int MAX_BACKTRACK_LINES = 30;
+
+    /** 结果头部的字符预留(批量读取预算用; 搜索侧的同名常量在 WorkspaceSearchService) */
+    private static final int HEADER_RESERVE = 400;
 
     private final WorkspaceProperties properties;
     private final WorkspacePathResolver resolver;
@@ -324,204 +325,22 @@ public class WorkspaceFileService {
                 || trimmed.startsWith(");") || trimmed.startsWith("});");
     }
 
-    /** 按正则搜索文件内容(带默认上下文行数) */
+    /** 按正则搜索文件内容(带默认上下文行数)。实现已拆到 WorkspaceSearchService(支持 ripgrep 加速 + Java 回退) */
     public String search(WorkspaceEntity workspace, String pattern, String relPath, String glob) {
         return search(workspace, pattern, relPath, glob, null);
     }
 
     /**
      * 按正则搜索文件内容, 命中行前后带上下文。
-     * <p>
-     * <b>为什么带上下文</b>: 只回 {@code 文件:行号: 该行} 时模型没法判断这一行属于哪个方法,
-     * 结果必然是"搜到了还得把整个文件读一遍"—— 一次搜索又变成一次全文件读取。
-     * 给几行上下文后, "哪里用了 X""这个接口谁调的"往往直接就能答。
+     * <p>实现见 {@link WorkspaceSearchService}: 有 rg 时用 ripgrep 找命中行号, 不可用/正则不兼容
+     * 时回退本类原先的 Java 扫描; 安全规则、编码解码与输出格式由 WorkspaceSearchService 统一复检。
      *
      * @param contextLines 命中行前后各带几行; null = 用配置默认值, 超过上限按上限执行
      */
     public String search(WorkspaceEntity workspace, String pattern, String relPath, String glob,
                          Integer contextLines) {
-        if (pattern == null || pattern.isBlank()) {
-            throw new BusinessException(400, "请提供要搜索的 pattern(正则表达式)");
-        }
-        Pattern regex;
-        try {
-            regex = Pattern.compile(pattern);
-        } catch (PatternSyntaxException e) {
-            throw new BusinessException(400, "正则表达式非法: " + e.getMessage());
-        }
-        Path base = resolver.resolve(workspace, relPath, WorkspaceIntent.READ);
-        if (!Files.isDirectory(base)) {
-            throw new BusinessException(400, "搜索起点必须是目录: " + relPath);
-        }
-
-        int ctx = contextLines == null
-                ? properties.getSearchContextLines()
-                : Math.max(0, Math.min(contextLines, properties.getSearchMaxContextLines()));
-        int maxEntries = properties.getMaxEntries();
-        Set<String> ignored = new HashSet<>(properties.getDefaultIgnore());
-        // 正文预算扣掉头部(命中总数/截断提示那几行), 避免拼起来刚好越过压缩阈值
-        int bodyBudget = Math.max(2000, properties.getMaxReadChars() - HEADER_RESERVE);
-        StringBuilder body = new StringBuilder();
-
-        int[] scanned = {0};
-        int[] hits = {0};
-        boolean[] hitLimit = {false};
-        boolean[] budgetLimit = {false};
-        long maxFile = properties.getMaxFileSize().toBytes();
-
-        try {
-            Files.walkFileTree(base, EnumSet.noneOf(FileVisitOption.class), properties.getMaxDepth(),
-                    new SimpleFileVisitor<>() {
-                        @Override
-                        public FileVisitResult preVisitDirectory(Path d, BasicFileAttributes attrs) {
-                            if (!d.equals(base) && ignored.contains(d.getFileName().toString())) {
-                                return FileVisitResult.SKIP_SUBTREE;
-                            }
-                            // deny 名单目录整棵跳过(.ssh/.aws 等): 不跳过的话其下文件虽会被逐个拦,
-                            // 但目录本身的存在仍随搜索范围被遍历(逐文件校验在 visitFile)
-                            if (!d.equals(base) && isDenied(base, d)) {
-                                return FileVisitResult.SKIP_SUBTREE;
-                            }
-                            return FileVisitResult.CONTINUE;
-                        }
-
-                        @Override
-                        public FileVisitResult visitFile(Path f, BasicFileAttributes attrs) {
-                            if (hits[0] >= MAX_SEARCH_HITS || scanned[0] >= maxEntries) {
-                                hitLimit[0] = true;
-                                return FileVisitResult.TERMINATE;
-                            }
-                            String name = f.getFileName().toString();
-                            if (glob != null && !glob.isBlank() && !matchGlob(name, glob)) {
-                                return FileVisitResult.CONTINUE;
-                            }
-                            if (attrs.size() > maxFile || looksBinary(f)) {
-                                return FileVisitResult.CONTINUE;
-                            }
-                            // 逐文件过 denyRead: 此前只有搜索起点过了一次校验, 遍历到的 .env/.ssh 内部文件
-                            // 从不复检 —— READ 档靠一条正则即可捞出 .env 的密钥行(与 workspace_read 的拦截不一致)
-                            if (isDenied(base, f)) {
-                                return FileVisitResult.CONTINUE;
-                            }
-                            // 符号链接逃逸: walkFileTree 不跟随链接目录, 但链接文件本身仍会被读穿。
-                            // 真实路径必须仍在搜索根内(与 Resolver 闸3 同口径, 这里只读场景从严到搜索根)
-                            try {
-                                if (!f.toRealPath().startsWith(base)) {
-                                    return FileVisitResult.CONTINUE;
-                                }
-                            } catch (IOException e) {
-                                return FileVisitResult.CONTINUE;
-                            }
-                            scanned[0]++;
-                            try {
-                                Decoded d = decode(readAll(f));
-                                String[] lines = d.text().split("\n", -1);
-                                String rel = base.relativize(f).toString().replace('\\', '/');
-                                List<Integer> hitLines = new ArrayList<>();
-                                for (int i = 0; i < lines.length; i++) {
-                                    if (!regex.matcher(lines[i]).find()) continue;
-                                    hitLines.add(i + 1);
-                                    if (hits[0] + hitLines.size() >= MAX_SEARCH_HITS) {
-                                        hitLimit[0] = true;
-                                        break;
-                                    }
-                                }
-                                if (hitLines.isEmpty()) return FileVisitResult.CONTINUE;
-                                boolean firstFile = hits[0] == 0;
-                                hits[0] += hitLines.size();
-                                if (appendHitBlock(body, rel, lines, hitLines, ctx, bodyBudget, firstFile)) {
-                                    budgetLimit[0] = true;
-                                    return FileVisitResult.TERMINATE;
-                                }
-                            } catch (Exception e) {
-                                // 单个文件读失败不影响整体搜索
-                                log.debug("搜索跳过文件 {}: {}", f, e.getMessage());
-                            }
-                            return FileVisitResult.CONTINUE;
-                        }
-                    });
-        } catch (IOException e) {
-            throw new BusinessException(500, "搜索失败: " + e.getMessage());
-        }
-
-        if (hits[0] == 0) {
-            return "[workspace_search] 未找到匹配: " + pattern + "  (扫描 " + scanned[0] + " 个文件)";
-        }
-        StringBuilder head = new StringBuilder("[workspace_search] ").append(pattern)
-                .append("  命中 ").append(hits[0]).append(" 处");
-        if (hitLimit[0]) {
-            head.append(" (已达上限 ").append(MAX_SEARCH_HITS).append(" 处, 请缩小范围或指定 path/glob)");
-        }
-        if (budgetLimit[0]) {
-            head.append(" (结果已达字符上限, 后续命中未显示; 请缩小范围, 或用 workspace_read 精读具体位置)");
-        }
-        if (ctx == 0) {
-            head.append("  [仅命中行, 传 contextLines 可带上下文]");
-        }
-        return head.append('\n').append(body).toString();
-    }
-
-    /** 单次搜索最多回多少处命中: 带上下文后真正的上限通常先被字符预算撞到 */
-    private static final int MAX_SEARCH_HITS = 30;
-    /** 结果头部的字符预留(命中数 + 两条截断提示) */
-    private static final int HEADER_RESERVE = 400;
-    /** 单行展示上限: 压缩产物或超长 SQL 一行就能把预算吃光 */
-    private static final int MAX_HIT_LINE_CHARS = 300;
-
-    /**
-     * 把一个文件的命中渲染成「命中行 ± ctx 行」的块并追加到 out。
-     * <p>
-     * <b>重叠区间必须合并</b>: 十个相邻命中各带 3 行上下文, 不合并就是同一段代码输出十遍,
-     * 体积翻十倍而信息量不变。
-     *
-     * @param firstFile 是否是本次搜索第一个产出内容的文件。是的话即使预算已尽也要保底写一行 ——
-     *                  否则结果会是"某文件 5 处命中"却没有任何代码, 模型既答不了也改不了
-     * @return true 表示字符预算到顶, 还有内容没放进来
-     */
-    private static boolean appendHitBlock(StringBuilder out, String rel, String[] lines,
-                                          List<Integer> hitLines, int ctx, int budget,
-                                          boolean firstFile) {
-        Set<Integer> marks = new HashSet<>(hitLines);
-        List<int[]> ranges = new ArrayList<>();
-        for (int ln : hitLines) {
-            int from = Math.max(1, ln - ctx);
-            int to = Math.min(lines.length, ln + ctx);
-            int[] last = ranges.isEmpty() ? null : ranges.get(ranges.size() - 1);
-            // 与上一段相接或重叠就并进去, 否则另起一段
-            if (last != null && from <= last[1] + 1) {
-                last[1] = Math.max(last[1], to);
-            } else {
-                ranges.add(new int[]{from, to});
-            }
-        }
-
-        out.append('\n').append(rel).append("  (").append(hitLines.size()).append(" 处命中)\n");
-        int shown = 0;
-        int emitted = 0;
-        for (int[] range : ranges) {
-            // 两段之间被跳过时明确标出来, 否则看起来像连续代码
-            if (shown > 0 && range[0] > shown + 1) {
-                out.append("      …\n");
-            }
-            for (int n = range[0]; n <= range[1]; n++) {
-                String text = lines[n - 1];
-                if (text.length() > MAX_HIT_LINE_CHARS) {
-                    text = text.substring(0, MAX_HIT_LINE_CHARS) + "…";
-                }
-                String line = (marks.contains(n) ? "  > " : "    ")
-                        + String.format("%5d| ", n) + text;
-                if (out.length() + line.length() > budget) {
-                    if (emitted > 0 || !firstFile) return true;
-                    int room = Math.max(1, budget - out.length() - 16);
-                    out.append(line, 0, Math.min(line.length(), room)).append(" …\n");
-                    return true;
-                }
-                out.append(line).append('\n');
-                emitted++;
-            }
-            shown = range[1];
-        }
-        return false;
+        return new WorkspaceSearchService(properties, resolver, this)
+                .search(workspace, pattern, relPath, glob, contextLines);
     }
 
     // ===== 写 =====
@@ -1051,7 +870,7 @@ public class WorkspaceFileService {
      * 遍历场景的 denyRead 预检: 用相对搜索根的路径段走 Resolver 同一规则。
      * 命中即视为不存在(调用方跳过) —— 搜索/列表不回显被拒原因, 避免把拒绝规则本身当信息泄漏面。
      */
-    private boolean isDenied(Path base, Path target) {
+    boolean isDenied(Path base, Path target) {
         String rel = base.relativize(target).toString().replace('\\', '/');
         try {
             resolver.assertNotDeniedFor(rel, WorkspaceIntent.READ);
@@ -1061,7 +880,7 @@ public class WorkspaceFileService {
         }
     }
 
-    private boolean looksBinary(Path file) {
+    boolean looksBinary(Path file) {
         byte[] probe = new byte[BINARY_PROBE_BYTES];
         try (InputStream in = Files.newInputStream(file)) {
             int read = in.read(probe);
@@ -1079,7 +898,7 @@ public class WorkspaceFileService {
         return false;
     }
 
-    private byte[] readAll(Path file) {
+    byte[] readAll(Path file) {
         try {
             return Files.readAllBytes(file);
         } catch (IOException e) {
@@ -1114,10 +933,7 @@ public class WorkspaceFileService {
         return text.isEmpty() ? 0 : text.split("\n", -1).length;
     }
 
-    private static boolean matchGlob(String name, String glob) {
-        String regex = glob.replace(".", "\\.").replace("*", ".*").replace("?", ".");
-        return name.matches("(?i)" + regex);
-    }
+
 
     /** 变更摘要: 只回前若干行, 不回全文(全文在磁盘上, 需要可再 read) */
     private static String diffSnippet(String oldText, String newText) {
