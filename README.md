@@ -135,6 +135,10 @@ docker compose -f docker-compose.app.yml up -d --build # 2) 应用（含前端�
 
 > 以下截图取自本仓库的真实运行实例（PostgreSQL 中有真实测试数据，非设计稿、非 mock），界面为 DrWork v4.1.0。
 
+| 登录 / 注册（支持游客体验） | 空间模式（Todo 任务清单与执行进度） |
+|---|---|
+| ![登录页](docs/images/01-login.png) | ![空间模式 Todo 任务进度](docs/images/10-todo.png) |
+
 | 对话工作台（知识库检索引用） | 空间模式（对话与产物） |
 |---|---|
 | ![对话工作台](docs/images/02-chat.png) | ![空间模式](docs/images/11-workspace.png) |
