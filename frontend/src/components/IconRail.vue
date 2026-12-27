@@ -67,8 +67,9 @@ function readExpandedPref() {
   } catch {
     /* 隐私模式下按默认值走 */
   }
-  // 首次访问：桌面宽度下默认展开显示文字（UI Demo 的口径），窄屏保持图标轨
-  return window.innerWidth >= 1000
+  // 默认收起为 64px 图标轨：对话/空间页右侧还有二级侧栏，双栏展开会吃掉近 500px 主内容宽度
+  // （1440 屏只剩 944px，窗口一窄就拥挤）。用户点「展开侧栏」后仍记住选择。
+  return false
 }
 
 const expanded = ref(readExpandedPref())
@@ -117,7 +118,7 @@ function shortcutOf(value) {
 }
 
 .rail.is-expanded {
-  width: 232px;
+  width: 200px;
 }
 
 /* ---------- 展开 / 收起 ---------- */

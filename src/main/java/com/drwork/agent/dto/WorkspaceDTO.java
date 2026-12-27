@@ -48,6 +48,14 @@ public class WorkspaceDTO {
     @Schema(description = "部署方是否启用了命令执行能力(V4.0)；false 时空间开关整体不可用")
     private boolean execAvailable;
 
+    /**
+     * 部署方是否启用了空间 Git 分支能力(V4.2)。
+     * <p>与 {@link #execAvailable} 同口径：这是部署级能力标记，不是空间属性；
+     * 前端据此决定是否渲染分支徽标（关闭时不去请求永远 503 的 /git/* 接口）。
+     */
+    @Schema(description = "部署方是否启用了空间 Git 分支能力(V4.2)；false 时前端不显示分支入口")
+    private boolean gitAvailable;
+
     @Schema(description = "创建时间")
     private LocalDateTime createdAt;
 

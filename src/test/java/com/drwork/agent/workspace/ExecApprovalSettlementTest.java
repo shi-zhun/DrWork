@@ -39,16 +39,48 @@ class ExecApprovalSettlementTest {
     @Test
     @DisplayName("批准: 历史里的旧结果被改写成已批准, 并落库")
     void settlesApproved() {
-        Message m = pendingToolMessage("call_1", "npm run build", "hash1");
+        String token = ExecApprovalGate.issueToken("npm run build", "D:/work/demo");
+        Message m = pendingToolMessage("call_1", "npm run build", token);
         List<Message> history = new ArrayList<>(List.of(m));
 
         int settled = ExecApprovalSettlement.settle(memory, "s1", history,
-                List.of("hash1"), List.of());
+                List.of(token), List.of());
 
         assertEquals(1, settled);
         assertTrue(m.getContent().contains("已批准"));
         assertTrue(ExecApprovalGate.parsePending(m.getContent()) == null, "落定后不能再解析出待确认");
         verify(memory).updateToolResult(eq("s1"), eq("call_1"), anyString());
+    }
+
+    @Test
+    @DisplayName("批准过期/无效凭证: 不能写成已批准，改写为确认已过期")
+    void expiredApprovalNotMarkedAsApproved() {
+        Message m = pendingToolMessage("call_old", "dir /a", "deadbeef.123456");
+        List<Message> history = new ArrayList<>(List.of(m));
+
+        int settled = ExecApprovalSettlement.settle(memory, "s1", history,
+                List.of("deadbeef.123456"), List.of());
+
+        assertEquals(1, settled);
+        assertFalse(m.getContent().contains("已批准"));
+        assertTrue(m.getContent().contains("确认已过期"));
+        assertTrue(ExecApprovalGate.parsePending(m.getContent()) == null);
+        verify(memory).updateToolResult(eq("s1"), eq("call_old"), anyString());
+    }
+
+    @Test
+    @DisplayName("批准凭证命令不匹配: 也不能写成已批准")
+    void mismatchedTokenNotMarkedAsApproved() {
+        String tokenForOther = ExecApprovalGate.issueToken("rm -rf build", "D:/work/demo");
+        Message m = pendingToolMessage("call_mismatch", "npm run build", tokenForOther);
+        List<Message> history = new ArrayList<>(List.of(m));
+
+        int settled = ExecApprovalSettlement.settle(memory, "s1", history,
+                List.of(tokenForOther), List.of());
+
+        assertEquals(1, settled);
+        assertFalse(m.getContent().contains("已批准"));
+        assertTrue(m.getContent().contains("确认已过期"));
     }
 
     @Test

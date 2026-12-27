@@ -22,7 +22,8 @@ import static org.mockito.Mockito.when;
 class WorkspacePromptProviderTest {
 
     private final WorkspaceContextResolver resolver = mock(WorkspaceContextResolver.class);
-    private final WorkspacePromptProvider provider = new WorkspacePromptProvider(resolver);
+    private final WorkspacePromptProvider provider = new WorkspacePromptProvider(
+            resolver, org.mockito.Mockito.mock(com.drwork.agent.repository.SessionWorktreeRepository.class));
 
     @Test
     @DisplayName("对话会话: 完全不提空间(即使脏数据里带着 workspaceId)")

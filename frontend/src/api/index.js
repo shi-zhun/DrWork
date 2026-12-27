@@ -34,5 +34,7 @@ export * from './memories'
 export * from './skill'
 // V3.3 工作区(本地文件读写删 + 撤回)
 export * from './workspaces'
+// V4.2 Worktree 任务收尾（提交/合并/清理）
+export * from './worktrees'
 // V3.3 用户级推送配置
 export * from './notifyConfig'

@@ -166,3 +166,35 @@ export const exportWorkspaceArtifacts = (workspaceId, paths, days) =>
 /** 跨会话改动汇总：按会话分组，时间倒序；只读，不含任何撤回入口 */
 export const getWorkspaceActivity = (workspaceId, days) =>
   unwrap(api.get(`/api/workspaces/${workspaceId}/activity`, { params: days ? { days } : {} }))
+
+// ===== V4.2 空间 Git 分支开发模式 =====
+// 非 Git 空间 status 返回 gitRepo=false（不报错）；功能开关关闭时接口 503，
+// 前端先用 WorkspaceDTO.gitAvailable 判断，不会对关闭的部署发起请求。
+
+/** 当前分支 / detached / 脏计数与变更列表 */
+export const getGitStatus = (workspaceId) =>
+  unwrap(api.get(`/api/workspaces/${workspaceId}/git/status`))
+
+/** 本地 + 远程分支；refresh=true 先执行 git fetch --prune（失败降级带 fetchError） */
+export const getGitBranches = (workspaceId, refresh = false) =>
+  unwrap(api.get(`/api/workspaces/${workspaceId}/git/branches`, { params: refresh ? { refresh: true } : {} }))
+
+/** 切换分支；脏工作区必须带 dirtyStrategy（COMMIT / STASH / DISCARD） */
+export const checkoutGitBranch = (workspaceId, payload) =>
+  unwrap(api.post(`/api/workspaces/${workspaceId}/git/checkout`, payload))
+
+/** 基于当前 HEAD 新建本地分支并立即切换（dirty 工作区保留改动） */
+export const createGitBranch = (workspaceId, name) =>
+  unwrap(api.post(`/api/workspaces/${workspaceId}/git/branches`, { name }))
+
+/** 在非 Git 空间初始化仓库并指定初始分支（不提交、不改现有文件） */
+export const initWorkspaceGit = (workspaceId, initialBranch) =>
+  unwrap(api.post(`/api/workspaces/${workspaceId}/git/init`, { initialBranch }))
+
+/**
+ * 创建 Worktree 任务会话（V4.2 worktree-task）。
+ * payload: { baseType: 'local'|'remote', baseName, baseRemote?, title?, model? }
+ * 返回带 worktree 字段的 SessionDTO；失败整体回滚（不残留 worktree/分支/会话）。
+ */
+export const createWorktreeSession = (workspaceId, payload) =>
+  unwrap(api.post(`/api/workspaces/${workspaceId}/worktrees`, payload))

@@ -1,6 +1,8 @@
 package com.drwork.agent.agent.loop;
 
 import com.drwork.agent.agent.memory.Message;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.util.List;
 import java.util.Map;
@@ -70,6 +72,78 @@ public final class WebSearchBudget {
             }
         }
         return count;
+    }
+
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    /**
+     * 数<b>本次请求内</b>模型主动调用 {@code web_extract} 已经抓取的 URL 总数。
+     *
+     * <p><b>为什么按 URL 数而不是调用次数</b>: {@code web_extract} 一次可以传多个 URL,
+     * 只数调用次数的话, 模型一次传 3 个 URL 就能绕过上限; 按 URL 数才真正约束抓取篇数。
+     * 单次调用超过 {@code maxUrlsPerCall} 的部分会被 {@code WebExtractTool} 截掉,
+     * 所以这里同样按上限截断后再累加, 避免把"传了但不会执行"的 URL 也算进预算。
+     *
+     * <p><b>只数到最近一条 user 消息为止</b>: 与 {@link #searchesSinceLastUser} 同口径,
+     * 否则用户追问第二个问题时会被上一个问题用掉的抓取额度卡住。
+     *
+     * @param history         应当已经排除掉本轮的 {@code assistant(tool_calls)}
+     * @param extractToolName 抓取工具名({@code web_extract})
+     * @param maxUrlsPerCall  单次调用最多处理的 URL 数; {@code <=0} 表示不截断
+     */
+    public static int extractUrlsSinceLastUser(List<Message> history, String extractToolName,
+                                               int maxUrlsPerCall) {
+        if (history == null || history.isEmpty()) {
+            return 0;
+        }
+        int count = 0;
+        for (int i = history.size() - 1; i >= 0; i--) {
+            Message m = history.get(i);
+            if ("user".equals(m.getRole())) {
+                break;
+            }
+            if (m.getToolCalls() == null || m.getToolCalls().isEmpty()) {
+                continue;
+            }
+            for (Map<String, Object> call : m.getToolCalls()) {
+                if (extractToolName.equals(String.valueOf(call.get("name")))) {
+                    count += countUrls(call.get("arguments"), maxUrlsPerCall);
+                }
+            }
+        }
+        return count;
+    }
+
+    /**
+     * 解析一次 {@code web_extract} 调用参数里的 URL 数(兼容数组与单值两种传法)。
+     * <p>解析失败按 0 处理: 宁可漏计一次, 也不能因为脏参数打断整轮工具执行。
+     */
+    public static int countUrls(Object arguments, int maxUrlsPerCall) {
+        if (arguments == null) {
+            return 0;
+        }
+        try {
+            JsonNode node = arguments instanceof String s
+                    ? MAPPER.readTree(s)
+                    : MAPPER.valueToTree(arguments);
+            if (node == null || !node.isObject()) {
+                return 0;
+            }
+            JsonNode urls = node.get("urls");
+            int n = 0;
+            if (urls != null && urls.isArray()) {
+                for (JsonNode u : urls) {
+                    if (u != null && !u.asText("").isBlank()) {
+                        n++;
+                    }
+                }
+            } else if (urls != null && urls.isTextual() && !urls.asText().isBlank()) {
+                n = 1;
+            }
+            return maxUrlsPerCall > 0 ? Math.min(n, maxUrlsPerCall) : n;
+        } catch (Exception e) {
+            return 0;
+        }
     }
 
     /**

@@ -200,13 +200,23 @@ public class ToolsProperties {
          * 只剩摘要, 而它们可能才是主题最相关的那几个。
          * <p>
          * <b>取值口径</b>: 单次搜索抓 1 篇({@code EXTRACT_TOP_N}=1, 只做正文兜底),
-         * 故 6 = 允许<b>六次</b>搜索都拿到一篇正文, 正常对话基本用不到这么多 ——
+         * 故 3 = 允许<b>三次</b>搜索各拿到一篇正文, 覆盖"1~2 个 query + 1 次重试"的正常节奏;
          * 超出预算后的搜索只返回摘要, 模型可通过 web_extract 自行补抓。
-         * 设小(如 2~3)会让更多条目退化为纯摘要, 换取更快响应;
          * 设为 0 表示不做任何串联抓取(全部交给模型按需抓)。
          * <p>按"延迟优先还是信息优先"调这一个数字即可。
          */
-        private int extractBudgetPerRound = 6;
+        private int extractBudgetPerRound = 3;
+
+        /**
+         * 单次请求内模型主动调用 {@code web_extract} 最多抓取的 URL 总数(按实际 URL 数计, 不是调用次数)。
+         *
+         * <p><b>为什么需要这道闸</b>: {@link #extractBudgetPerRound} 只约束搜索后的自动串联抓取,
+         * 模型自己发起的 {@code web_extract} 此前只靠提示词和循环检测兜底 —— 换不同 URL 就能绕过
+         * 循环检测, 一轮对话可能抓十几篇正文把上下文撑爆。与 OpenCode / WorkBuddy 的"按需抓取"
+         * 对齐: 搜索摘要优先, 只有摘要缺关键细节时才抓, 且总量有硬上限。
+         * <p>0 = 禁止模型主动抓取(只保留搜索后的自动串联抓取)。
+         */
+        private int maxExtractPerTurn = 6;
 
         /**
          * 单次请求内允许发起的 {@code web_search} 次数上限。
@@ -239,7 +249,7 @@ public class ToolsProperties {
         private int maxResults = 8;
 
         /** 单次搜索最多返回条数上限 */
-        private int maxResultsLimit = 12;
+        private int maxResultsLimit = 10;
 
         /** HTTP 超时(秒): 搜索与抓取共用 */
         private int timeoutSeconds = 15;

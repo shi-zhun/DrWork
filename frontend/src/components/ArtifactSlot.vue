@@ -110,7 +110,7 @@ async function onDownload(item) {
      一个字的宽度，于是逐字换行，看起来就是"竖排"。.turn 同样是显式 width: 100%。
      给死宽度后 auto margin 才有剩余空间可吸收，max-width + 居中照常生效。 */
   width: 100%;
-  max-width: 900px;
+  max-width: var(--chat-col-w, 900px);
   margin: 4px auto 0;
   padding: 0 0 0 54px;
 }

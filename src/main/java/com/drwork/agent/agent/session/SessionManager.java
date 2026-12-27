@@ -8,9 +8,12 @@ import com.drwork.agent.dto.MessageDTO;
 import com.drwork.agent.dto.SessionDTO;
 import com.drwork.agent.entity.MessageEntity;
 import com.drwork.agent.entity.SessionEntity;
+import com.drwork.agent.entity.SessionWorktreeEntity;
 import com.drwork.agent.model.registry.ModelRegistry;
 import com.drwork.agent.repository.MessageRepository;
 import com.drwork.agent.repository.SessionRepository;
+import com.drwork.agent.repository.SessionWorktreeRepository;
+import com.drwork.agent.workspace.git.WorktreeDtos;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -53,6 +56,8 @@ public class SessionManager {
      * 会话按批收敛时会出现"会话删了、消息还在"的孤儿数据。
      */
     private final SessionCleanupService cleanupService;
+    /** V4.2: Worktree 任务元数据（会话列表批量补齐 worktree 视图，避免 N+1） */
+    private final SessionWorktreeRepository sessionWorktreeRepository;
 
     /** 会话 ID 前缀, 与 WorkspaceJournal / ToolResultSpillStore 的目录命名沿用同一风格 */
     private static final String ID_PREFIX = "sess_";
@@ -129,13 +134,42 @@ public class SessionManager {
 
     /** 获取会话 */
     public SessionDTO getSession(String id) {
-        return sessionRepository.findById(id).map(SessionManager::toDTO).orElse(null);
+        return sessionRepository.findById(id).map(this::toDTOWithWorktree).orElse(null);
     }
 
     /** 获取会话(按 userId 隔离, V2.2) */
     public SessionDTO getSession(String id, String userId) {
         if (userId == null) return getSession(id);
-        return sessionRepository.findByIdAndUserId(id, userId).map(SessionManager::toDTO).orElse(null);
+        return sessionRepository.findByIdAndUserId(id, userId).map(this::toDTOWithWorktree).orElse(null);
+    }
+
+    /** 单会话补齐 Worktree 视图（普通会话为 null） */
+    private SessionDTO toDTOWithWorktree(SessionEntity e) {
+        SessionDTO dto = toDTO(e);
+        sessionWorktreeRepository.findBySessionId(e.getId())
+                .map(WorktreeDtos.WorktreeView::from)
+                .ifPresent(dto::setWorktree);
+        return dto;
+    }
+
+    /** 会话列表批量补齐 Worktree 视图：一次 IN 查询，不按会话逐条查 */
+    private List<SessionDTO> enrichWorktrees(List<SessionDTO> dtos) {
+        if (dtos == null || dtos.isEmpty()) return dtos;
+        List<String> ids = dtos.stream().map(SessionDTO::getId).toList();
+        Map<String, SessionWorktreeEntity> bySession = new HashMap<>();
+        for (SessionWorktreeEntity w : sessionWorktreeRepository.findBySessionIdIn(ids)) {
+            bySession.put(w.getSessionId(), w);
+        }
+        for (SessionDTO dto : dtos) {
+            dto.setWorktree(WorktreeDtos.WorktreeView.from(bySession.get(dto.getId())));
+        }
+        return dtos;
+    }
+
+    /** V4.2: 是否为 Worktree 任务会话（空间与分支创建后锁定） */
+    public boolean isWorktreeSession(String sessionId) {
+        if (sessionId == null || sessionId.isBlank()) return false;
+        return sessionWorktreeRepository.findBySessionId(sessionId).isPresent();
     }
 
     /**
@@ -212,7 +246,7 @@ public class SessionManager {
         }
         e.setPlanState(PlanState.PLANNED.code());
         e.setUpdatedAt(LocalDateTime.now());
-        return toDTO(sessionRepository.save(e));
+        return toDTOWithWorktree(sessionRepository.save(e));
     }
 
     /**
@@ -239,6 +273,7 @@ public class SessionManager {
         List<SessionDTO> dtos = sessionRepository.findBySourceInAndModeInOrderByUpdatedAtDesc(sources, modes).stream()
                 .map(SessionManager::toDTO)
                 .toList();
+        enrichWorktrees(dtos);
         return withPreviews(dtos);
     }
 
@@ -266,6 +301,7 @@ public class SessionManager {
         List<SessionDTO> dtos = sessionRepository.findByUserIdAndSourceInAndModeInOrderByUpdatedAtDesc(userId, sources, modes).stream()
                 .map(SessionManager::toDTO)
                 .toList();
+        enrichWorktrees(dtos);
         return withPreviews(dtos);
     }
 

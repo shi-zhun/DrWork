@@ -138,8 +138,11 @@ public class ExecApprovalRequestService {
             if (command == null || command.isBlank()) continue;
 
             String hash = ExecApprovalGate.hash(command, workspace.getRootPath());
-            // 已批准/已拒绝的走工具自身的既有分支(A 形态路径), 这里不重复挂起
-            if (ExecApprovalHolder.approved(hash) || ExecApprovalHolder.denied(hash)) continue;
+            // 已批准/已拒绝的走工具自身的既有分支(A 形态路径), 这里不重复挂起。
+            // 必须用 approvedFor/deniedFor（按「命令+目录」匹配带时效 token），不能只查裸 hash：
+            // 旧 inline 卡片切到 resume 默认后，用户点旧卡仍带 token 回来，这里若匹配不上会再次挂起。
+            if (ExecApprovalHolder.approvedFor(command, workspace.getRootPath())
+                    || ExecApprovalHolder.deniedFor(command, workspace.getRootPath())) continue;
 
             int timeoutSeconds = timeoutOf(params);
             ExecApprovalRequestEntity row = persist(workspace, tc.getId(), command.strip(), hash, timeoutSeconds);
@@ -298,7 +301,9 @@ public class ExecApprovalRequestService {
         }
 
         Set<String> approved = new LinkedHashSet<>();
-        approved.add(row.getCommandHash());
+        // 执行体第 3.5 道闸校验的是「服务端签发的带时效凭证」(<hash>.<issuedAt>)，
+        // 不是落库的裸 16 位 commandHash —— 这里刚完成 CAS 审批，现签一张新凭证给它消费。
+        approved.add(ExecApprovalGate.issueToken(row.getCommand(), row.getCwd()));
         WorkspaceContextHolder.set(userId, row.getSessionId());
         ExecApprovalHolder.set(approved, Set.of());
         try {

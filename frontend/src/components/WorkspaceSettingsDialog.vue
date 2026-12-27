@@ -15,6 +15,9 @@
         <span class="ws-head-name">{{ workspace.name }}</span>
         <span class="ws-level" :class="'lv-' + workspace.accessLevel">{{ levelLabel(workspace.accessLevel) }}</span>
         <span v-if="execActive" class="ws-exec">可执行</span>
+        <!-- 空间级 Git 分支入口：不用先开一个会话也能看到当前分支并切换 -->
+        <GitBranchBadge v-if="workspace.gitAvailable" :workspace-id="workspace.id"
+                        :git-available="workspace.gitAvailable" />
       </div>
       <div class="ws-head-path mono" :title="workspace.rootPath">{{ workspace.rootPath }}</div>
 
@@ -81,6 +84,7 @@
 import { computed, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { updateWorkspace, deleteWorkspace } from '@/api'
+import GitBranchBadge from '@/components/GitBranchBadge.vue'
 
 const props = defineProps({
   visible: { type: Boolean, default: false },

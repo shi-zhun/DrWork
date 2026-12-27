@@ -92,6 +92,7 @@ public class SessionWorkspaceController {
             @RequestBody Map<String, String> body) {
         return ownershipGuard.currentContext().flatMap(ctx -> onBlocking(() -> {
             SessionEntity session = requireSession(id, ctx.userId(), ctx.admin());
+            requireNotWorktree(id);
             String raw = body.get("workspaceId");
             // 空串与 null 同义(解绑); 统一成一个值, 后面不用再判两次
             String workspaceId = (raw == null || raw.isBlank()) ? null : raw;
@@ -127,9 +128,17 @@ public class SessionWorkspaceController {
             @Parameter(description = "会话 ID", required = true) @PathVariable String id) {
         return ownershipGuard.currentContext().flatMap(ctx -> onBlocking(() -> {
             requireSession(id, ctx.userId(), ctx.admin());
+            requireNotWorktree(id);
             sessionManager.bindWorkspace(id, null);
             return Result.<Void>success();
         }));
+    }
+
+    /** V4.2: Worktree 任务会话的空间在创建时锁定（内部空间承载 worktree 根），绑定/解绑一律 409 */
+    private void requireNotWorktree(String sessionId) {
+        if (sessionManager.isWorktreeSession(sessionId)) {
+            throw new BusinessException(409, "Worktree 会话的空间在创建时锁定，不能更换");
+        }
     }
 
     @Operation(summary = "查看可撤回点", description = "返回会话内的用户消息列表, 供前端在消息旁显示「撤回此轮」")

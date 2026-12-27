@@ -30,7 +30,10 @@ const LONG_URL_PATTERNS = [
   /\/api\/projects\/import/,                               // 项目包导入(落盘 + 重建记录)
   /\/api\/skills\/import/,                                 // 技能包落地
   /\/api\/skill-market\/install/,                          // 市场安装(下载 + 落地)
-  /\/api\/sessions\/[^/]+\/rewind/                         // 回滚工作区文件
+  /\/api\/sessions\/[^/]+\/rewind/,                        // 回滚工作区文件
+  /\/api\/workspaces\/[^/]+\/worktrees\//,                 // 创建 Worktree（检出大仓库可能数十秒）
+  /\/api\/sessions\/[^/]+\/worktree\/(merge|cleanup)/,     // Worktree 合并/清理（git 操作可能较慢）
+  /\/api\/workspaces\/[^/]+\/worktrees\/cleanup/           // 批量清理 Worktree
 ]
 
 const TOKEN_KEY = 'dcdr_access_token'

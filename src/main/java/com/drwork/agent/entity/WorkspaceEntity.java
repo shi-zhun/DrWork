@@ -21,7 +21,8 @@ import java.time.LocalDateTime;
 @EntityListeners(OwnershipFillListener.class)
 @Schema(description = "工作区实体")
 @Table(name = "workspaces", indexes = {
-        @Index(name = "idx_workspace_user", columnList = "userId")
+        @Index(name = "idx_workspace_user", columnList = "userId"),
+        @Index(name = "idx_workspace_parent", columnList = "parentWorkspaceId")
 })
 public class WorkspaceEntity implements OwnedEntity {
 
@@ -41,6 +42,15 @@ public class WorkspaceEntity implements OwnedEntity {
     @Schema(description = "解析后的真实绝对路径")
     @Column(nullable = false, length = 1024)
     private String rootPath;
+
+    /**
+     * 父空间 ID (V4.2 分支开发模式)。
+     * <p>非空表示这是某个 Worktree 任务的内部空间：不对外列出、不能改绑，
+     * 档位/命令开关跟随父空间同步；会话的 workspaceId 指向它，从而让所有会话级链路自动落在 worktree 根。
+     */
+    @Schema(description = "父空间 ID(V4.2); 非空表示 Worktree 任务内部空间，不对用户列出")
+    @Column(length = 64)
+    private String parentWorkspaceId;
 
     @Schema(description = "授权档位: READ / WRITE / FULL")
     @Enumerated(EnumType.STRING)

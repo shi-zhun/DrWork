@@ -218,3 +218,11 @@
 - **根因**：`application.yml` 中 `agent.rag.retrieval.rerank.enabled=true`，但当前环境没有 `DASHSCOPE_API_KEY`，`RagRetrievalConfig` 按条件不注册 `ScoringModel` Bean；`KnowledgeBaseContentRetriever` 构造器用 `@Lazy @Nullable ScoringModel` 注入，Spring 仍创建了懒加载代理，检索走到重排分支时解析代理抛出 `NoSuchBeanDefinitionException`。配置注释写着“Bean 不注册则自动禁用”，实际未自动禁用，纯向量检索被一起拖垮。
 - **修复**：`KnowledgeBaseContentRetriever` 改为注入 `ObjectProvider<ScoringModel>`，构造时 `getIfAvailable()` 取不到则 `scoringModel=null`，重排分支自动跳过，检索退回纯向量 + BM25 混合检索；同时将 `application.yml` 的 `rerank.enabled` 改回 `false`，与“随仓默认关闭”的注释一致。
 - **防复发**：`mvn -q -o compile -DskipTests` 通过；重启后知识库检索测试命中 4 条片段，产品答疑专家对话成功返回带来源引用的回答。注：全量 `mvn -o test` 仍有 4 个与本次改动无关的既有失败（`PermissionTest`、`SkillDiscoveryTest`、`SkillFormatTest`、`SkillInstallToolTest`）。
+
+### [联网搜索] 自动抓取正文偏多、模型主动抓取无硬上限、结果条数配置不一致（2026-12-26）
+
+- **状态**：✅ 已修复（随本次提交）
+- **现象**：一次联网问答可能抓取过多网页正文；模型主动调用 `web_extract` 换不同 URL 即可绕过循环检测，单次请求可抓十几篇；`application.yml` 的 `max-results: 12` 被 `max-results-limit: 10` 钳到 10，与工具 schema / 提示词写的“默认 8”不一致。
+- **根因**：`extract-budget-per-round` 默认 6 偏大（正常 1~2 个 query + 1 次重试用不到 6 篇）；`extractBudgetPerRound` 只约束搜索后的自动串联抓取，模型主动发起的 `web_extract` 仅靠提示词与循环检测兜底；默认条数配置与上限、schema 三处口径未对齐。
+- **修复**：`extract-budget-per-round` 默认 6→3；`max-results` 12→8（上限仍 10，`ToolsProperties.maxResultsLimit` 默认同步为 10）；新增 `max-extract-per-turn`（默认 6 个 URL，0 = 禁止主动抓取），`AgentOrchestrator` 按 URL 数统计本次请求内模型主动 `web_extract` 的抓取量，超限直接跳过并回灌停止提示；`WebSearchBudget` 新增 `extractUrlsSinceLastUser` / `countUrls`；同步更新 `runtime-web-search.md` 与配置注释。
+- **防复发**：`WebSearchBudgetTest` 新增按 URL 数统计、跨 user 边界、单次调用截断、单值/脏参数兼容用例；`mvn -q -o compile -DskipTests` 与相关单测通过。

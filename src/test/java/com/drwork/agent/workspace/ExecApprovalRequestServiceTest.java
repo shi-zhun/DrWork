@@ -159,8 +159,14 @@ class ExecApprovalRequestServiceTest {
         when(repository.compareAndSetStatus(eq(11L), eq("pending"), eq("approved"), any(), eq(UID))).thenReturn(1);
         when(workspaceService.requireOwned("ws_1", UID, false)).thenReturn(workspace());
         when(execService.execute(any(), eq("npm run build"), eq(120)))
-                .thenReturn(new WorkspaceExecService.ExecResult("done", 0, false, false, 12, 120,
-                        null, "host", null));
+                .thenAnswer(inv -> {
+                    // 恢复执行前必须把「闸能校验通过的时效凭证」放进 holder，而不是裸 commandHash；
+                    // 否则真实 WorkspaceExecService 的第 3.5 道闸会误判为未确认。
+                    assertTrue(ExecApprovalHolder.consumePresented("npm run build", ROOT),
+                            "恢复执行前必须放入可由 ExecApprovalGate 校验的凭证");
+                    return new WorkspaceExecService.ExecResult("done", 0, false, false, 12, 120,
+                            null, "host", null);
+                });
         when(memory.load(SID)).thenReturn(List.of(toolMessage("call_11")));
 
         ExecApprovalRequestService.Resumed resumed = service.decide(SID, 11L, "allow", UID, false);
@@ -260,6 +266,21 @@ class ExecApprovalRequestServiceTest {
         assertEquals(ExecApprovalMode.INLINE, ExecApprovalMode.parse(null));
         assertEquals(ExecApprovalMode.INLINE, ExecApprovalMode.parse("resumex"));
         assertEquals(ExecApprovalMode.RESUME, ExecApprovalMode.parse("RESUME"));
+    }
+
+    @Test
+    @DisplayName("resume 形态: 旧 inline 卡片带有效 token 批准后不再重复挂起，交工具执行")
+    void resumeDoesNotRehaltWhenInlineTokenApproved() {
+        approvalProperties.setApprovalMode("resume");
+        enteringToolScope();
+        ExecApprovalHolder.set(new java.util.HashSet<>(
+                java.util.Set.of(ExecApprovalGate.issueToken("npm run build", ROOT))), new java.util.HashSet<>());
+
+        ExecApprovalRequestService.Halt halt = service.haltIfNeeded(
+                List.of(execCall("call_1", "npm run build")));
+
+        assertFalse(halt.halted(), "有效 inline 凭证已批准的命令不应再次挂起");
+        verify(repository, never()).save(any());
     }
 
     @Test

@@ -15,9 +15,18 @@ export function useSpaceHome(switchSession, sessions, currentSessionId) {
   /** 主页是否展开 */
   const spaceHomeVisible = ref(false)
 
-  /** 当前会话绑定的空间：打开主页时预填，用户可改选 */
-  const currentWorkspaceId = computed(
-    () => sessions.value.find((s) => s.id === currentSessionId.value)?.workspaceId || ''
+  /** 当前会话所在的容器空间（Worktree 会话归到父空间）：侧栏分组/空间主页用 */
+  const currentWorkspaceId = computed(() => {
+    const s = sessions.value.find((x) => x.id === currentSessionId.value)
+    return s?.worktree?.parentWorkspaceId || s?.workspaceId || ''
+  })
+
+  /**
+   * 当前会话的有效工作目录（V4.2）：Worktree 会话是内部空间 ID（worktree 根），
+   * 文件侧栏/产物导出/输入区面板必须用它；普通会话与 currentWorkspaceId 相同。
+   */
+  const currentEffectiveWorkspaceId = computed(
+    () => sessions.value.find((x) => x.id === currentSessionId.value)?.workspaceId || ''
   )
 
   function openSpaceHome() {
@@ -29,5 +38,8 @@ export function useSpaceHome(switchSession, sessions, currentSessionId) {
     if (sessionId && sessionId !== currentSessionId.value) switchSession(sessionId)
   }
 
-  return { spaceHomeVisible, currentWorkspaceId, openSpaceHome, onOpenSessionFromHome }
+  return {
+    spaceHomeVisible, currentWorkspaceId, currentEffectiveWorkspaceId,
+    openSpaceHome, onOpenSessionFromHome
+  }
 }

@@ -34,7 +34,7 @@ class WorkspaceExecGrantTest {
 
     @BeforeEach
     void setUp() {
-        service = new WorkspaceService(repository, properties);
+        service = new WorkspaceService(repository, properties, new GitConfig());
         entity = new WorkspaceEntity();
         entity.setId("ws_1");
         entity.setName("demo");

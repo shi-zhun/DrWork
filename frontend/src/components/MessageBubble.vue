@@ -398,7 +398,7 @@ function onBubbleClick(e) {
 <style scoped src="@/styles/bubble.css"></style>
 
 <style scoped>
-.msg-item { display: flex; gap: 14px; margin-bottom: 28px; max-width: 900px; margin-left: auto; margin-right: auto; width: 100%; animation: fadeInUp 0.3s ease; }
+.msg-item { display: flex; gap: 14px; margin-bottom: 28px; max-width: var(--chat-col-w, 900px); margin-left: auto; margin-right: auto; width: 100%; animation: fadeInUp 0.3s ease; }
 @keyframes fadeInUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 .msg-content { flex: 1; min-width: 0; }
 .msg-role { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-3); margin-bottom: 6px; font-weight: var(--dcdr-fw-medium); }

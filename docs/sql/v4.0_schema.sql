@@ -434,3 +434,51 @@ DROP TABLE IF EXISTS skill_definitions;
 -- =============================================================================
 ALTER TABLE messages ADD COLUMN IF NOT EXISTS token_detail_json TEXT;
 COMMENT ON COLUMN messages.token_detail_json IS '本轮回答的 Token 消耗明细(JSON: input/output/cache/reasoning + calls)';
+
+-- =============================================================================
+-- V4.2 分支开发模式: Worktree 任务隔离
+-- 内部空间记录（parent_workspace_id 非空，不对外列出）承载 worktree 根目录；
+-- session_worktrees 保存任务分支/基础分支/路径等元数据（删会话保留记录供清理模块处理）。
+-- =============================================================================
+ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS parent_workspace_id VARCHAR(64);
+COMMENT ON COLUMN workspaces.parent_workspace_id IS '父空间 ID(V4.2): 非空表示 Worktree 任务内部空间，不对外列出';
+CREATE INDEX IF NOT EXISTS idx_workspace_parent ON workspaces(parent_workspace_id);
+
+CREATE TABLE IF NOT EXISTS session_worktrees (
+    id                      VARCHAR(64)   PRIMARY KEY,
+    session_id              VARCHAR(64)   NOT NULL,
+    parent_workspace_id     VARCHAR(64)   NOT NULL,
+    worktree_workspace_id   VARCHAR(64)   NOT NULL,
+    path                    VARCHAR(1024) NOT NULL,
+    branch                  VARCHAR(255)  NOT NULL,
+    base_type               VARCHAR(16)   NOT NULL,
+    base_remote             VARCHAR(128),
+    base_branch             VARCHAR(255)  NOT NULL,
+    base_commit             VARCHAR(64)   NOT NULL,
+    created_at              TIMESTAMP     NOT NULL DEFAULT now(),
+    updated_at              TIMESTAMP     NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_session_worktree_session ON session_worktrees(session_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_session_worktree_workspace ON session_worktrees(worktree_workspace_id);
+CREATE INDEX IF NOT EXISTS idx_session_worktree_parent ON session_worktrees(parent_workspace_id);
+COMMENT ON TABLE session_worktrees IS 'Worktree 任务元数据(V4.2): 任务分支/基础分支/工作目录路径';
+COMMENT ON COLUMN session_worktrees.session_id IS '所属会话 ID; 会话删除后记录保留供清理';
+COMMENT ON COLUMN session_worktrees.parent_workspace_id IS '父空间(用户原选空间) ID';
+COMMENT ON COLUMN session_worktrees.worktree_workspace_id IS '内部空间记录 ID(会话 workspaceId 指向它)';
+COMMENT ON COLUMN session_worktrees.path IS 'worktree 绝对路径(应用数据目录下)';
+COMMENT ON COLUMN session_worktrees.branch IS '任务分支名 drwork/<base>-<8hex>';
+COMMENT ON COLUMN session_worktrees.base_type IS '基础分支类型 local/remote';
+COMMENT ON COLUMN session_worktrees.base_remote IS '基础分支远程名(base_type=remote 时)';
+COMMENT ON COLUMN session_worktrees.base_branch IS '基础分支短名';
+COMMENT ON COLUMN session_worktrees.base_commit IS '创建时解析的基础分支 commit SHA';
+
+-- =============================================================================
+-- V4.2 worktree-finish: 收尾状态（active 进行中 / merged 已合并 / cleaned 已清理）
+-- 老记录由默认值回填为 active；cleaned 保留会话/内部空间/元数据，只删除 worktree 目录与任务分支。
+-- =============================================================================
+ALTER TABLE session_worktrees ADD COLUMN IF NOT EXISTS status VARCHAR(16) NOT NULL DEFAULT 'active';
+ALTER TABLE session_worktrees ADD COLUMN IF NOT EXISTS merged_at TIMESTAMP;
+ALTER TABLE session_worktrees ADD COLUMN IF NOT EXISTS cleaned_at TIMESTAMP;
+COMMENT ON COLUMN session_worktrees.status IS '任务状态(V4.2): active 进行中 / merged 已合并 / cleaned 已清理';
+COMMENT ON COLUMN session_worktrees.merged_at IS '合并回基础分支的时间（status=merged）';
+COMMENT ON COLUMN session_worktrees.cleaned_at IS '清理 worktree 目录与分支的时间（status=cleaned）';

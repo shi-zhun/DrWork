@@ -34,7 +34,7 @@ class WorkspaceBrowseTest {
         props = new WorkspaceProperties();
         props.setEnabled(true);
         props.setBrowseEnabled(true);
-        service = new WorkspaceService(mock(WorkspaceRepository.class), props);
+        service = new WorkspaceService(mock(WorkspaceRepository.class), props, new GitConfig());
 
         Files.createDirectories(tempDir.resolve("alpha"));
         Files.createDirectories(tempDir.resolve("beta"));

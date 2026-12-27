@@ -12,6 +12,7 @@
       :is-agent="isAgent"
       :plan-enabled="planEnabled"
       :streaming="streaming"
+      :branch-refresh-key="branchRev"
       @select="switchSession"
       @new="newSession()"
       @new-plan="newPlanSession"
@@ -21,6 +22,7 @@
       @workspace-home="openSpaceHomeFor"
       @removed="onSessionRemoved"
       @renamed="loadSessions"
+      @git-switched="onGitSwitched"
     />
 
 
@@ -381,8 +383,9 @@
         :current-plan-state="currentPlanState"
         :approval-busy="approvalBusy"
         :session-id="currentSessionId || ''"
-        :workspace-id="currentWorkspaceId || ''"
+        :workspace-id="currentEffectiveWorkspaceId || ''"
         :workspace-rev="workspaceRev"
+        :git-available="currentWorkspaceGitAvailable"
         :todos="todos"
         :streaming="streaming"
         :interject-enabled="interjectEnabled"
@@ -407,6 +410,7 @@
         @workspace-bound="onWorkspaceBound"
         @workspace-created="onWorkspaceCreated"
         @changed="onChangesReverted"
+        @git-switched="onGitSwitched"
         @open-file="onOpenFile"
         @open-files="onOpenFiles"
         @picker-open="onPickerOpen"
@@ -419,7 +423,7 @@
     <WorkspaceFileSidebar
       v-if="isAgent"
       :visible="fileVisible"
-      :workspace-id="currentWorkspaceId || ''"
+      :workspace-id="currentEffectiveWorkspaceId || ''"
       :path="filePath"
       :line="fileLine"
       @update:visible="fileVisible = $event"
@@ -466,6 +470,7 @@ const WorkspaceSettingsDialog = defineAsyncComponent(() => import('@/components/
 // 整文件侧栏内含 Monaco（库在组件内按需再拆一层），这里先按视图异步加载，不进对话首屏 chunk
 const WorkspaceFileSidebar = defineAsyncComponent(() => import('@/components/WorkspaceFileSidebar.vue'))
 import { listWorkspaces } from '@/api/workspaces'
+import { sessionGroupKey } from '@/utils/worktree'
 import { useExecApproval } from '@/composables/useExecApproval'
 import { useTodoList } from '@/composables/useTodoList'
 import { useContextUsage } from '@/composables/useContextUsage'
@@ -624,7 +629,7 @@ const planEnabled = ref(false)
  */
 const interjectEnabled = ref(false)
 /** 空间主页（只读）的开关状态：同上，抽到 useSpaceHome 后这里只解构 */
-const { spaceHomeVisible, currentWorkspaceId, onOpenSessionFromHome } =
+const { spaceHomeVisible, currentWorkspaceId, currentEffectiveWorkspaceId, onOpenSessionFromHome } =
   useSpaceHome(switchSession, sessions, currentSessionId)
 /**
  * 空间主页的"从哪个空间打开"。
@@ -647,7 +652,7 @@ function onLocateArtifact(item) {
 
 // 右侧整文件侧栏：状态与 open-file 入口在 useFileSidebar（读文件 / 停靠 / Esc 在 WorkspaceFileSidebar）
 const { fileVisible, filePath, fileLine, onOpenFile, onOpenFiles } =
-  useFileSidebar(isAgent, currentWorkspaceId, currentSessionId)
+  useFileSidebar(isAgent, currentEffectiveWorkspaceId, currentSessionId)
 
 /**
  * 当前会话的计划态。
@@ -850,6 +855,20 @@ const sessionQuery = ref('')
 const workspaces = ref([])
 /** 空间容器改动版本号：传给输入区的徽标，让它在组头改档位后立刻反映，而不必切会话 */
 const workspaceRev = ref(0)
+/** 分支徽标刷新信号：侧栏组头分支入口在每轮结束/切会话/切换分支后重拉状态 */
+const branchRev = ref(0)
+watch(currentSessionId, () => { branchRev.value++ })
+/** 当前会话空间是否启用 Git 分支能力（部署级标记来自 WorkspaceDTO.gitAvailable） */
+const currentWorkspaceGitAvailable = computed(() => {
+  const ws = workspaces.value.find((w) => w.id === currentWorkspaceId.value)
+  return ws?.gitAvailable === true
+})
+/** 分支切换成功后重拉空间列表并通知其他分支徽标刷新（侧栏组头 ↔ 输入区/弹窗同步） */
+function onGitSwitched() {
+  workspaceRev.value++
+  branchRev.value++
+  loadWorkspaces()
+}
 
 async function loadWorkspaces() {
   if (!isAgent.value) return
@@ -888,6 +907,12 @@ async function newSession(plan = false, workspaceId = '') {
     plan: plan === true ? true : undefined,
     ...(workspaceId ? { workspaceId } : {})
   })
+  adoptSession(s)
+}
+
+/** 新会话落地（普通新建 / Worktree 创建共用）：插入列表并选中、清空上一会话的会话级状态 */
+function adoptSession(s) {
+  if (!s) return
   sessions.value.unshift(s)
   // 清掉搜索词: 否则新建的会话被上一轮的过滤条件挡住, 用户会以为"新建没成功"
   sessionQuery.value = ''
@@ -921,7 +946,7 @@ const createWsVisible = ref(false)
 const settingsVisible = ref(false)
 const settingsWorkspace = ref(null)
 
-/** 组头 +：在这个空间里新建对话（一次请求建好并绑定，不经过「未选空间」） */
+/** 组头 +：在当前空间里新建工作会话；分支在空间组头下选择（用户视角只有「分支」，不暴露 Worktree） */
 async function newSessionInGroup(w) {
   if (!w) return
   try {
@@ -937,9 +962,9 @@ function openWorkspaceSettings(w) {
   settingsVisible.value = true
 }
 
-/** 该空间下有多少个会话：移除空间前用于把影响说清楚 */
+/** 该空间下有多少个会话：移除空间前用于把影响说清楚（Worktree 会话按父空间归组统计） */
 function sessionCountOf(workspaceId) {
-  return sessions.value.filter((s) => s.workspaceId === workspaceId).length
+  return sessions.value.filter((s) => sessionGroupKey(s) === workspaceId).length
 }
 
 /** 新建空间成功：插到列表最前（后端按 updatedAt 排序，新建即最新） */
@@ -1447,6 +1472,12 @@ const {
   onRoundDone: ({ sessionId }) => requestFollowUps(sessionId)
 })
 
+// 一轮对话里 agent 可能执行了 git init / git checkout / git branch，结束后刷新侧栏分支状态
+// 必须放在 useChatStream 之后：streaming 在该 const 才初始化，提前 watch 会触发 TDZ 白屏。
+watch(streaming, (now, was) => {
+  if (was && !now) branchRev.value++
+})
+
 /**
  * 追问建议：一轮结束后异步取，点一条只填草稿、不发送。
  * <p>声明在 useChatStream 之后没问题：回调是闭包，真正执行时这些 const 早已初始化。
@@ -1644,7 +1675,7 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 <style scoped src="@/styles/bubble.css"></style>
 
 <style scoped>
-.chat-mode { flex: 1; display: flex; overflow: hidden; height: 100%; position: relative; }
+.chat-mode { --chat-col-w: 1080px; flex: 1; display: flex; overflow: hidden; height: 100%; position: relative; }
 
 /* 侧栏与弹窗的样式随组件搬走: 见 components/ChatSessionSidebar.vue / ChatDialogs.vue。
    scoped 样式不会穿透子组件内部元素, 所以这些规则必须住在各自的 .vue 里 */
@@ -1835,7 +1866,7 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 .ask-slot :deep(.ask-card) { margin-left: 0; max-width: 100%; }
 
 /* 流式期间的审批卡片: 与消息区同宽居中 —— 它要用户在流还没结束时就做决定 */
-.approval-live { max-width: 844px; margin: 8px auto 0; padding: 0 4px; }
+.approval-live { max-width: calc(var(--chat-col-w, 900px) - 56px); margin: 8px auto 0; padding: 0 4px; }
 
 
 /* 续接块(提问已回答之后继续生成的这一条): 不重复头像, 与上一块贴紧 —— 视觉上是一轮回答的继续 */
@@ -1843,7 +1874,7 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 .msg-item.msg-continuation .msg-content { padding-left: 54px; }
 
 /* 流式输出项(复用消息项样式) */
-.msg-item { display: flex; gap: 14px; margin-bottom: 28px; max-width: 900px; margin-left: auto; margin-right: auto; width: 100%; animation: fadeInUp 0.3s ease; }
+.msg-item { display: flex; gap: 14px; margin-bottom: 28px; max-width: var(--chat-col-w, 900px); margin-left: auto; margin-right: auto; width: 100%; animation: fadeInUp 0.3s ease; }
 @keyframes fadeInUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 .msg-content { flex: 1; min-width: 0; }
 .msg-role { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-3); margin-bottom: 6px; font-weight: var(--dcdr-fw-medium); }
@@ -1871,7 +1902,7 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 .pstep-text i { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); font-style: normal; }
 
 /* 上下文警告 */
-.context-warning { max-width: 900px; margin: 12px auto 0; display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: linear-gradient(135deg, var(--dcdr-surface) 0%, var(--dcdr-surface) 100%); border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-inner); font-size: var(--dcdr-fs-sm); color: var(--dcdr-warning); animation: fadeInUp 0.3s ease; }
+.context-warning { max-width: var(--chat-col-w, 900px); margin: 12px auto 0; display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: linear-gradient(135deg, var(--dcdr-surface) 0%, var(--dcdr-surface) 100%); border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-inner); font-size: var(--dcdr-fs-sm); color: var(--dcdr-warning); animation: fadeInUp 0.3s ease; }
 .context-warning .cw-icon { width: 15px; height: 15px; flex: none; }
 .context-warning .cw-text { flex: 1; line-height: 1.5; }
 .context-warning .cw-new { border: none; background: linear-gradient(135deg, var(--dcdr-warning) 0%, color-mix(in srgb, var(--dcdr-warning) 78%, #fff) 100%); color: #fff; padding: 6px 14px; border-radius: 8px; cursor: pointer; font-size: var(--dcdr-fs-sm); font-weight: var(--dcdr-fw-medium); flex-shrink: 0; transition: 0.2s; transition-property: var(--dcdr-transition-props); }

@@ -28,8 +28,10 @@ public class SessionDTO {
     private List<String> knowledgeBaseIds = new ArrayList<>();
     @Schema(description = "本会话使用的自定义 Agent ID (V3.1; 为空表示通用助手)。用于 Agent 级长期记忆归属")
     private String agentId;
-    @Schema(description = "绑定的工作区 ID (V3.3 F-49; 为空表示未授权任何目录)") 
+    @Schema(description = "绑定的工作区 ID (V3.3 F-49; 为空表示未授权任何目录)")
     private String workspaceId;
+    @Schema(description = "Worktree 任务信息 (V4.2); 普通会话为 null。workspaceId 指向其内部空间（有效工作目录）")
+    private com.drwork.agent.workspace.git.WorktreeDtos.WorktreeView worktree;
     @Schema(description = "计划态 (V4.0 批 3): none / planned / approved。"
             + "planned = 只出计划待确认, 此时前端显示「确认计划」入口")
     private String planState;

@@ -229,6 +229,16 @@ public class AgentOrchestrator {
             """;
 
     /**
+     * 模型主动调用 {@code web_extract} 达到单次请求抓取上限时回灌的提示。
+     * <p>与搜索次数上限同一口径: 给明确出口, 不让模型换 URL 继续试探。
+     */
+    private static final String EXTRACT_COUNT_LIMIT_MESSAGE = """
+            [网页抓取次数已达上限] 本次对话已抓取足够多的网页，为避免重复劳动，本次调用被跳过（未执行）。
+            请基于已获取的搜索结果摘要与已抓取正文作答；确实缺少关键细节时，在回答里说明"未抓取到 XXX"，
+            不要继续换 URL 抓取，也不要改用其他工具反复试探。
+            """;
+
+    /**
      * 连续若干次搜索都没有带来任何新 URL 时回灌的提示。
      * <p>
      * 这是比"搜索次数上限"更准的停止信号: 次数用完才停是<b>猜</b>, 新增为 0 才是<b>证据</b> ——
@@ -293,8 +303,8 @@ public class AgentOrchestrator {
      * 为一个可调数值再加一个会让所有装配点都跟着改; 项目内 {@code ScheduledTaskService#lockTtlSeconds}
      * 同样是这个写法。配置口径与 {@code agent-tools.web.extract-budget-per-round} 保持一致。
      */
-    @org.springframework.beans.factory.annotation.Value("${agent-tools.web.extract-budget-per-round:6}")
-    private int extractBudgetPerRound = 6;
+    @org.springframework.beans.factory.annotation.Value("${agent-tools.web.extract-budget-per-round:3}")
+    private int extractBudgetPerRound = 3;
 
     /**
      * 单次请求内允许发起的 web_search 次数上限(见 {@code ToolsProperties.WebToolsConfig})。
@@ -303,6 +313,14 @@ public class AgentOrchestrator {
      */
     @org.springframework.beans.factory.annotation.Value("${agent-tools.web.max-search-per-turn:8}")
     private int maxSearchPerTurn = 8;
+
+    /** 单次请求内模型主动调用 web_extract 最多抓取的 URL 总数(0 = 禁止主动抓取) */
+    @org.springframework.beans.factory.annotation.Value("${agent-tools.web.max-extract-per-turn:6}")
+    private int maxExtractPerTurn = 6;
+
+    /** 单次 web_extract 最多处理的 URL 数(与 WebExtractTool 的截断口径保持一致) */
+    @org.springframework.beans.factory.annotation.Value("${agent-tools.web.max-extract-urls:3}")
+    private int maxExtractUrls = 3;
 
     /** 去重来源数达到该值后不再允许新的搜索(本轮第一次除外) */
     @org.springframework.beans.factory.annotation.Value("${agent-tools.web.source-saturation:30}")
@@ -1785,6 +1803,10 @@ public class AgentOrchestrator {
         // 来源数在这里以累积列表为准重算一次: 上一轮若走了早退分支没回写, 用旧值判饱和/收敛就会错。
         int searchesDone = com.drwork.agent.agent.loop.WebSearchBudget.searchesSinceLastUser(
                 historyBeforeCurrentRound(history), WebSearchTool.NAME);
+        // 模型主动抓取预算: 按 URL 数计(单次调用可带多个 URL), 只数本次请求内的历史调用
+        int extractsDone = com.drwork.agent.agent.loop.WebSearchBudget.extractUrlsSinceLastUser(
+                historyBeforeCurrentRound(history),
+                com.drwork.agent.tool.websearch.WebExtractTool.NAME, maxExtractUrls);
         webState.distinctSources = (int) com.drwork.agent.agent.loop.WebSearchBudget
                 .distinctSources(collectedSources);
         int searchesThisRound = 0;
@@ -1810,9 +1832,21 @@ public class AgentOrchestrator {
                 outResultsById.put(tc.getId(), SEARCH_UNAVAILABLE_MESSAGE);
                 continue;
             }
-            // 联网搜索的四道闸(次数 / 可达性 / 饱和度 / 收敛度; 只拦 web_search)。
-            // 抓取不在这里限: 模型主动调 web_extract 由上面的熔断兜底;
-            // extractBudgetPerRound 只约束"搜索后自动串联的那 1 篇", 与模型自己发起的抓取无关
+            // 模型主动抓取的总量闸: extractBudgetPerRound 只管搜索后的自动串联抓取,
+            // 这里管模型自己发起的 web_extract —— 换不同 URL 能绕过循环检测, 必须有硬上限
+            int extractUrlsThisCall = 0;
+            if (com.drwork.agent.tool.websearch.WebExtractTool.NAME.equals(tc.getTool())) {
+                extractUrlsThisCall = com.drwork.agent.agent.loop.WebSearchBudget
+                        .countUrls(tc.getArgs(), maxExtractUrls);
+                if (extractUrlsThisCall > 0
+                        && extractsDone + extractUrlsThisCall > Math.max(0, maxExtractPerTurn)) {
+                    log.warn("网页抓取已跳过: 已抓 {}/{} 个 URL, 本次请求 {} 个, args={}",
+                            extractsDone, maxExtractPerTurn, extractUrlsThisCall, tc.getArgs());
+                    outResultsById.put(tc.getId(), EXTRACT_COUNT_LIMIT_MESSAGE);
+                    continue;
+                }
+            }
+            // 联网搜索的四道闸(次数 / 可达性 / 饱和度 / 收敛度; 只拦 web_search)
             if (WebSearchTool.NAME.equals(tc.getTool())) {
                 boolean overCount = searchesDone >= maxSearchPerTurn;
                 // 饱和判定: 本轮第一次搜索总是放行 —— 否则模型连"补一次"的机会都没有
@@ -1846,6 +1880,9 @@ public class AgentOrchestrator {
                 searchesThisRound++;
             }
             if (seenFingerprints.add(fingerprint)) {
+                if (extractUrlsThisCall > 0) {
+                    extractsDone += extractUrlsThisCall;
+                }
                 effectiveCalls.add(tc);
             } else {
                 log.warn("检测到 LLM 重复的工具调用，已拦截: 工具={}, 指纹={}", tc.getTool(), fingerprint);

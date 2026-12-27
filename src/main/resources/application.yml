@@ -191,6 +191,31 @@ agent:
     max-export-bytes: ${AGENT_WORKSPACE_MAX_EXPORT_BYTES:500MB}
     # 条目 200：与产物聚合的 MAX_ITEMS 对齐，界面上选不出更大的集合。
     max-export-entries: ${AGENT_WORKSPACE_MAX_EXPORT_ENTRIES:200}
+    # ── 空间 Git 分支开发模式（V4.2）───────────────────────────────────────
+    # 打开后：空间是 Git 仓库时可查看当前分支/状态、列本地与远程分支、安全切换分支。
+    # 为什么代码默认 false、仓库 yml 覆盖 true：切换分支会改用户工作区（写操作），部署方要显式知情；
+    #   关闭后 /api/workspaces/{id}/git/* 全部 503、前端不显示分支入口，行为回到上一版。
+    # Git 命令由后端直接调 git CLI（参数数组、不经 shell，不依赖空间「允许执行命令」开关）；
+    #   部署环境需要已安装 git，缺失时接口返回明确提示而非 500 堆栈。
+    git:
+      enabled: ${AGENT_WORKSPACE_GIT_ENABLED:true}
+      # 状态接口返回的变更文件上限：只给切换确认面板的提交勾选用，整仓几万变更全返回会拖垮首屏；
+      #   超出置 changesTruncated=true（分支名与脏计数仍准确）
+      max-status-files: ${AGENT_WORKSPACE_GIT_MAX_STATUS_FILES:200}
+      # 分支列表上限（本地优先、剩余额度给远程）；超出置 truncated=true
+      max-branches: ${AGENT_WORKSPACE_GIT_MAX_BRANCHES:500}
+      # 只读 git 命令超时（秒）：status / for-each-ref / symbolic-ref 等
+      status-timeout-seconds: ${AGENT_WORKSPACE_GIT_STATUS_TIMEOUT_SECONDS:10}
+      # 写 git 命令超时（秒）：add / commit / checkout / stash
+      checkout-timeout-seconds: ${AGENT_WORKSPACE_GIT_CHECKOUT_TIMEOUT_SECONDS:30}
+      # fetch 超时（秒）：网络远端慢时不无限等；失败降级返回已有本地引用并带 fetchError
+      fetch-timeout-seconds: ${AGENT_WORKSPACE_GIT_FETCH_TIMEOUT_SECONDS:20}
+      # Worktree 创建超时（秒，V4.2 worktree-task）：git worktree add 检出大仓库可能数十秒到一分钟；
+      #   超时强杀进程树并整体回滚（目录/分支/DB 都不残留），不改变其它超时。默认 120 秒。
+      worktree-timeout-seconds: ${AGENT_WORKSPACE_GIT_WORKTREE_TIMEOUT_SECONDS:120}
+      # 每个空间未清理的 Worktree 任务上限（V4.2 worktree-finish）。达到上限时新建 Worktree 返回 409
+      #   errorCode=WORKTREE_LIMIT，前端引导先批量清理后再创建；≤0 不限制；只拦新建，不影响已有任务。
+      worktree-max-per-workspace: ${AGENT_WORKSPACE_GIT_WORKTREE_MAX_PER_WORKSPACE:25}
     # 回收区：app-data（默认，不污染用户仓库）| workspace（同卷 move 为 O(1)）
     trash-location: ${AGENT_WORKSPACE_TRASH_LOCATION:app-data}
     trash-dir: ".workspace-trash"
@@ -285,12 +310,14 @@ agent:
         run-as-user: "${AGENT_WORKSPACE_EXEC_CONTAINER_RUN_AS_USER:65534:65534}"
 
   # ── 命令审批通道（V4.0 批 3）──────────────────────────────────────
-  # inline（默认）= 批 2 的 A 形态：拦截 → 本轮结束 → 用户答复 → 模型下一轮凭凭证重发同一条命令。
-  # resume = B 形态：挂起落库 + SSE 主动结束；用户点允许时服务端直接执行并续跑，不再问模型"要不要执行"。
-  # 为什么默认 inline：V4.0 一次发版，回退粒度不能合并 —— 新通道出问题时只改这一个值就能退回已验证的
-  #   批 2 行为，而不用回滚代码。非法值同样按 inline 处理（见 ExecApprovalMode#parse）。
+  # inline = 批 2 的 A 形态：拦截 → 本轮结束 → 用户答复 → 模型下一轮凭凭证重发同一条命令
+  #   （界面上会多出「允许执行上述命令」一轮用户消息，像开了个新回合）。
+  # resume = B 形态：挂起落库 + SSE 主动结束；用户点允许时服务端直接执行并续跑，
+  #   卡片原地变成执行结果、不产生新用户消息（对齐 WorkBuddy 的审批体验）。
+  # 仓库 yml 默认 resume；代码默认与非法值仍按 inline（见 ExecApprovalMode#parse），
+  #   需要回退旧行为时设 AGENT_EXEC_APPROVAL_MODE=inline，不用回滚代码。
   exec:
-    approval-mode: ${AGENT_EXEC_APPROVAL_MODE:inline}
+    approval-mode: ${AGENT_EXEC_APPROVAL_MODE:resume}
 
   # ── Plan 模式（V4.0 批 3）：先出计划，确认后再执行 ─────────────────
   # 默认 false：它属于"应该"档，且关掉时行为必须等于批 2 —— 会话永远停在 plan_state=none，
@@ -1257,9 +1284,13 @@ agent-tools:
 
     # 单轮内「串联抓取」的总篇数预算(本轮多次搜索共享)。每次搜索只抓 1 篇做正文兜底, 故:
     #   0 = 不做串联抓取, 全部交给模型按需调 web_extract
-    #   2~3 = 只有前两三次搜索有正文, 其余退化为摘要(最快)
-    #   6 = 默认, 六次搜索都能拿到一篇正文; 超出部分模型可自行 web_extract 补抓
-    extract-budget-per-round: ${AGENT_TOOLS_WEB_EXTRACT_BUDGET:6}
+    #   3 = 默认, 覆盖"1~2 个 query + 1 次重试"的正常节奏, 每次搜索各拿一篇正文
+    #   6 = 六次搜索都能拿到一篇正文; 超出部分模型可自行 web_extract 补抓
+    extract-budget-per-round: ${AGENT_TOOLS_WEB_EXTRACT_BUDGET:3}
+    # 单次请求内模型主动调用 web_extract 最多抓取的 URL 总数(按 URL 数计, 不是调用次数)。
+    # 自动串联抓取只受 extract-budget-per-round 约束; 这里管的是模型自己发起的抓取,
+    # 防止换不同 URL 绕过循环检测把上下文撑爆。0 = 禁止模型主动抓取(只保留自动串联抓取)。
+    max-extract-per-turn: ${AGENT_TOOLS_WEB_MAX_EXTRACT:6}
     # 单次请求内最多发起几次 web_search。
     # 模型会在一轮里并行发 3~4 个**不同关键词**的搜索, 循环检测按"相同签名"判重, 关键词不同就拦不住,
     # 于是能一路搜到工具轮次上限(默认 500) —— 实测一次对话 40 次搜索、约 0.2 元, 回答只用到其中几条。
@@ -1271,8 +1302,8 @@ agent-tools:
     # 本机跑 jar 用 localhost; 若应用跑在 compose 内则改为 http://searxng:8080
     searxng-url: ${AGENT_TOOLS_WEB_SEARXNG_URL:http://localhost:8888}
     language: zh-CN
-    # 结果清洗管线会过滤掉大量聚合页(实测约砍掉一半), 故默认取 12 条以保证过滤后仍有足够条数
-    max-results: 12
+    # 单次搜索默认返回条数(与 WebSearchTool schema 的"默认 8"保持一致), 上限 10 由 max-results-limit 钳制
+    max-results: 8
     max-results-limit: 10
     timeout-seconds: 15
     # 单页正文最大长度(字符), 超出截断

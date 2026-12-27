@@ -2,7 +2,9 @@ package com.drwork.agent.workspace;
 
 import com.drwork.agent.agent.session.SessionMode;
 import com.drwork.agent.config.SystemPromptProperties;
+import com.drwork.agent.entity.SessionWorktreeEntity;
 import com.drwork.agent.entity.WorkspaceEntity;
+import com.drwork.agent.repository.SessionWorktreeRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -37,6 +39,8 @@ public class WorkspacePromptProvider {
     public static final String PENDING_FRAGMENT_NAME = "workspace:pending";
 
     private final WorkspaceContextResolver resolver;
+    /** V4.2: Worktree 任务信息（普通会话查不到记录，不影响原提示词） */
+    private final SessionWorktreeRepository sessionWorktreeRepository;
 
     /**
      * 生成本轮的工作区摘要片段(三态)。
@@ -59,7 +63,9 @@ public class WorkspacePromptProvider {
         if (ws == null) return fragment(PENDING_FRAGMENT_NAME, buildPending());
 
         WorkspaceAccess access = resolveAccess(ws);
-        return fragment(FRAGMENT_NAME, build(ws, access));
+        SessionWorktreeEntity worktree = sessionWorktreeRepository == null ? null
+                : sessionWorktreeRepository.findBySessionId(sessionId).orElse(null);
+        return fragment(FRAGMENT_NAME, build(ws, access, worktree));
     }
 
     /**
@@ -84,12 +90,20 @@ public class WorkspacePromptProvider {
         return WorkspaceCapability.of(resolver.resolveForSession(sessionId));
     }
 
-    private String build(WorkspaceEntity ws, WorkspaceAccess access) {
+    private String build(WorkspaceEntity ws, WorkspaceAccess access, SessionWorktreeEntity worktree) {
         StringBuilder sb = new StringBuilder(512);
         sb.append("## 工作区\n")
                 .append("当前会话已绑定工作区「").append(ws.getName()).append("」，根目录 `")
-                .append(ws.getRootPath()).append("`，权限：").append(access.label()).append("。\n")
-                .append("该目录内的文件操作必须使用 ").append(access.tools()).append("；")
+                .append(ws.getRootPath()).append("`，权限：").append(access.label()).append("。\n");
+        if (worktree != null) {
+            // V4.2: 独立 Worktree 任务——告诉模型这不是主工作目录且分支已锁定，避免它尝试切/合并分支
+            String base = (worktree.getBaseRemote() == null || worktree.getBaseRemote().isBlank())
+                    ? worktree.getBaseBranch()
+                    : worktree.getBaseRemote() + "/" + worktree.getBaseBranch();
+            sb.append("本会话运行在独立 Git Worktree 中：任务分支 `").append(worktree.getBranch())
+                    .append("`，基于 `").append(base).append("`。不要尝试切换、合并或删除分支，改动只影响该工作树。\n");
+        }
+        sb.append("该目录内的文件操作必须使用 ").append(access.tools()).append("；")
                 .append("这些工具只能访问这个目录，路径一律用相对路径（如 `src/main/App.java`），")
                 .append("绝对路径和 `..` 都会被拒绝。\n")
                 .append("改已有文件优先用 `workspace_edit`（精确替换），不要整文件覆盖 —— ")

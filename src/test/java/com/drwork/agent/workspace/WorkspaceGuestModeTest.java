@@ -46,7 +46,7 @@ class WorkspaceGuestModeTest {
         properties.getGuestMode().setAllowedRoot(allowedRoot.toString());
         when(repository.findFirstByUserIdAndRootPath(anyString(), anyString())).thenReturn(Optional.empty());
         when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        service = new WorkspaceService(repository, properties);
+        service = new WorkspaceService(repository, properties, new GitConfig());
     }
 
     @Test

@@ -64,6 +64,16 @@
           </span>
         </div>
         <div v-else class="session-group">{{ g.label }}</div>
+        <!-- V4.2: Git 空间在组头下直接展示当前分支并点开切换器（非 Git 空间由组件自身不渲染） -->
+        <GitBranchBadge
+          v-if="isAgent && g.workspace && g.workspace.gitAvailable"
+          class="ws-group-branch"
+          :workspace-id="g.workspace.id"
+          :git-available="g.workspace.gitAvailable"
+          :refresh-key="branchRefreshKey"
+          hide-init
+          @switched="$emit('git-switched', $event)"
+        />
       <!-- 可键盘操作(第 20 项): Tab 聚焦, Enter / 空格切换; 编辑标题时让给输入框 -->
       <div v-for="s in visibleGroupItems(g)" :key="s.id" class="session-item" :class="{active: s.id===currentSessionId}"
            role="button" :tabindex="editingId === s.id ? -1 : 0" :aria-current="s.id===currentSessionId ? 'true' : undefined"
@@ -126,6 +136,8 @@
 import { computed, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { buildExportUrl, deleteSession, renameSession } from '@/api'
+import GitBranchBadge from '@/components/GitBranchBadge.vue'
+import { sessionGroupKey } from '@/utils/worktree'
 
 /**
  * 会话侧栏（从 ChatView 拆出，第 1 批）。
@@ -144,12 +156,14 @@ const props = defineProps({
   collapsed: { type: Boolean, default: false },
   query: { type: String, default: '' },
   /** 流式期间不允许删除当前会话（后端还在往里写） */
-  streaming: { type: Boolean, default: false }
+  streaming: { type: Boolean, default: false },
+  /** 分支徽标刷新信号：每轮对话结束 / 切会话后 +1，agent 建了分支/初始化 git 后无需手刷即可显示 */
+  branchRefreshKey: { type: Number, default: 0 }
 })
 
 const emit = defineEmits([
   'select', 'new', 'new-plan', 'new-in-workspace', 'new-workspace',
-  'workspace-settings', 'workspace-home', 'removed', 'renamed',
+  'workspace-settings', 'workspace-home', 'removed', 'renamed', 'git-switched',
   'update:collapsed', 'update:query'
 ])
 
@@ -231,7 +245,8 @@ const sessionGroups = computed(() => {
   if (props.isAgent) {
     const buckets = new Map()
     for (const s of filteredSessions.value) {
-      const key = s.workspaceId || 'unbound'
+      // Worktree 会话的 workspaceId 是内部空间，归到父空间分组下（与普通会话同组）
+      const key = sessionGroupKey(s)
       if (!buckets.has(key)) buckets.set(key, [])
       buckets.get(key).push(s)
     }
@@ -330,9 +345,9 @@ function exportSession(s, format) {
 
 <style scoped>
 /* 常驻侧栏用实色底不用毛玻璃(清单 R4): 它贴着消息滚动区常年存在, blur 每帧重算 */
-.sidebar { width: 264px; flex: none; contain: layout; background: var(--dcdr-surface); border-right: 1px solid var(--dcdr-border); display: flex; flex-direction: column; transition: width 0.25s ease; }
+.sidebar { width: 288px; flex: none; contain: layout; background: var(--dcdr-surface); border-right: 1px solid var(--dcdr-border); display: flex; flex-direction: column; transition: width 0.25s ease; }
 /* 侧栏内容固定宽度: 折叠过程中只裁切, 不再每帧把会话标题重新折行 */
-.sidebar > * { min-width: 264px; }
+.sidebar > * { min-width: 288px; }
 .sidebar.collapsed { width: 0; min-width: 0; border-right: none; overflow: hidden; }
 .sidebar-header { display: flex; align-items: center; gap: 8px; padding: 14px 12px 6px; }
 /* 侧栏标题要压过列表: 比条目大一档, 字号与全站页头标准对齐 */
@@ -385,6 +400,9 @@ function exportSession(s, format) {
 .ws-caret { width: 12px; height: 12px; flex: none; color: var(--dcdr-text-3); transition: transform 0.15s ease; }
 .ws-group-head.collapsed .ws-caret { transform: rotate(-90deg); }
 .ws-group-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 空间组头下的当前分支入口（仅真实 Git 空间渲染）：对齐组名缩进，视觉上是组头的第二行 */
+.ws-group-branch { margin: 0 6px 6px 26px; max-width: calc(100% - 32px); }
+.ws-group-branch :deep(.git-badge) { height: 24px; padding: 0 8px; max-width: 100%; font-size: var(--dcdr-fs-2xs); }
 .ws-group-acts {
   display: flex; align-items: center; gap: 2px; padding-left: 6px;
   opacity: 0; pointer-events: none; transition: opacity 0.16s ease;

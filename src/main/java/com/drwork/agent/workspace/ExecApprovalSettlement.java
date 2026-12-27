@@ -53,10 +53,15 @@ public final class ExecApprovalSettlement {
             if (pending == null) continue;
             String hash = String.valueOf(pending.get("hash"));
             String command = String.valueOf(pending.getOrDefault("command", ""));
+            String cwd = String.valueOf(pending.getOrDefault("cwd", ""));
 
             String text = null;
             if (approved.contains(hash)) {
-                text = ExecApprovalGate.approvedSettledResult(command);
+                // 凭证有 30 分钟有效期且密钥化绑定命令+目录：旧卡片过了有效期再点批准时，
+                // 执行侧会拒绝并重新出卡；这里不能改写成「已批准」（否则用户看到"批准了却没执行"）。
+                text = ExecApprovalGate.matchesPresented(command, cwd, hash)
+                        ? ExecApprovalGate.approvedSettledResult(command)
+                        : ExecApprovalGate.expiredResult(command);
             } else if (denied.contains(hash)) {
                 text = ExecApprovalGate.deniedResult(command);
             }

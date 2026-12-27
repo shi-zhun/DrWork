@@ -215,7 +215,67 @@ class WebSearchBudgetTest {
         assertEquals(1, WebSearchBudget.extractTake(1, 2, 3));
     }
 
+    // ===== 模型主动抓取预算 =====
+
+    @Test
+    @DisplayName("按 URL 数统计 web_extract: 一次传多个 URL 不能绕过上限")
+    void countsExtractUrlsNotCalls() {
+        List<Message> history = new ArrayList<>();
+        history.add(user());
+        history.add(assistantCallWithArgs("web_extract",
+                "{\"urls\":[\"https://a.com/1\",\"https://a.com/2\",\"https://a.com/3\"]}",
+                "{\"urls\":[\"https://b.com/1\"]}"));
+
+        assertEquals(4, WebSearchBudget.extractUrlsSinceLastUser(history, "web_extract", 3));
+    }
+
+    @Test
+    @DisplayName("抓取预算只数本次请求: 遇到上一条 user 消息就停")
+    void extractStopsAtLastUserMessage() {
+        List<Message> history = new ArrayList<>();
+        history.add(user());
+        history.add(assistantCallWithArgs("web_extract",
+                "{\"urls\":[\"https://old.com/1\",\"https://old.com/2\"]}"));
+        history.add(user());
+        history.add(assistantCallWithArgs("web_extract",
+                "{\"urls\":[\"https://new.com/1\"]}"));
+
+        assertEquals(1, WebSearchBudget.extractUrlsSinceLastUser(history, "web_extract", 3));
+    }
+
+    @Test
+    @DisplayName("单次调用超过 maxUrlsPerCall 的部分不计入(WebExtractTool 会截掉)")
+    void extractCapsPerCall() {
+        assertEquals(3, WebSearchBudget.countUrls(
+                "{\"urls\":[\"https://a.com/1\",\"https://a.com/2\",\"https://a.com/3\",\"https://a.com/4\"]}",
+                3));
+    }
+
+    @Test
+    @DisplayName("urls 兼容单值字符串; 空值/脏参数按 0 处理")
+    void extractHandlesSingleAndMalformedArgs() {
+        assertEquals(1, WebSearchBudget.countUrls("{\"urls\":\"https://a.com/1\"}", 3));
+        assertEquals(0, WebSearchBudget.countUrls("{\"urls\":[]}", 3));
+        assertEquals(0, WebSearchBudget.countUrls("not-json", 3));
+        assertEquals(0, WebSearchBudget.countUrls(null, 3));
+    }
+
     // ===== 辅助 =====
+
+    private static Message assistantCallWithArgs(String name, String... args) {
+        List<Map<String, Object>> calls = new ArrayList<>();
+        for (int i = 0; i < args.length; i++) {
+            Map<String, Object> c = new LinkedHashMap<>();
+            c.put("id", name + "-" + i + "-" + System.nanoTime());
+            c.put("name", name);
+            c.put("arguments", args[i]);
+            calls.add(c);
+        }
+        Message m = new Message();
+        m.setRole("assistant");
+        m.setToolCalls(calls);
+        return m;
+    }
 
     private static Message user() {
         Message m = new Message();

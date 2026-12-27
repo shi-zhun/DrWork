@@ -196,15 +196,7 @@
           </el-select>
         </el-form-item>
         <el-form-item label="执行模型">
-          <el-select v-model="form.model" clearable filterable
-                     placeholder="可选: 留空则用专家配置的模型 / 平台默认" style="width:100%">
-            <el-option-group label="平台模型">
-              <el-option v-for="m in platformChatModels" :key="m.key" :label="m.label" :value="m.key" />
-            </el-option-group>
-            <el-option-group v-if="customChatModels.length" label="我的自定义模型">
-              <el-option v-for="m in customChatModels" :key="m.key" :label="m.label" :value="m.key" />
-            </el-option-group>
-          </el-select>
+          <ModelSelect v-model="form.model" placeholder="可选: 留空则用专家配置的模型 / 平台默认" />
           <div class="notify-hint">指定后优先级最高：即使专家配置了别的模型，也按这里执行。</div>
         </el-form-item>
         <el-form-item label="执行时间" required>
@@ -345,6 +337,7 @@ import {
   getAgents, getNotifyConfigs, extractMessage
 } from '@/api'
 import NotifyConfigDialog from '@/components/NotifyConfigDialog.vue'
+import ModelSelect from '@/components/ModelSelect.vue'
 import { useModelStore } from '@/stores/model'
 import ErrorState from '@/components/ErrorState.vue'
 import SkeletonState from '@/components/SkeletonState.vue'
@@ -497,11 +490,6 @@ const effectiveCron = computed(() => {
 })
 
 // ===== 模型 =====
-const platformChatModels = computed(() =>
-  modelStore.chatModels.filter((m) => !String(m.key).startsWith('custom:')))
-const customChatModels = computed(() =>
-  modelStore.chatModels.filter((m) => String(m.key).startsWith('custom:')))
-
 function modelLabel(name) {
   if (!name) return '跟随专家/平台默认'
   // 统一走 store.labelOf: 自定义模型是 custom:<uuid>, 查不到时也不能把 UUID 直接摆到界面上

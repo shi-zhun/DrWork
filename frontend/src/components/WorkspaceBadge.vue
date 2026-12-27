@@ -18,6 +18,10 @@
     </span>
 
     <button v-else-if="!loaded" class="ws-badge" type="button" disabled>加载空间…</button>
+    <!-- V4.2 Worktree 会话：空间创建后锁定，即使父空间被移除也只读展示，不提供重新绑定 -->
+    <span v-else-if="isWorktree" class="ws-badge" title="原空间已移除（Worktree 会话空间创建后锁定）">
+      原空间已移除
+    </span>
     <button v-else class="ws-badge ws-badge-action" type="button" @click="pickerOpen = true"
             title="本会话还没有空间：选择一个目录后才能读写文件">
       {{ orphan ? '空间已移除 · 重新选择' : '未选空间 · 选择空间' }}
@@ -85,6 +89,8 @@ const boundId = ref('')
 const loaded = ref(false)
 const pickerOpen = ref(false)
 const createOpen = ref(false)
+/** V4.2: 当前会话是否为 Worktree 任务（空间创建后锁定，展示父空间且不可改绑） */
+const isWorktree = ref(false)
 
 const current = computed(() => workspaces.value.find((w) => w.id === boundId.value) || null)
 /** 绑着一个列表里不存在的空间：说明空间被移除了，文案不能还说"未选空间" */
@@ -100,16 +106,20 @@ async function load() {
   if (!props.sessionId) {
     workspaces.value = []
     boundId.value = ''
+    isWorktree.value = false
     loaded.value = true
     return
   }
   try {
     const [list, session] = await Promise.all([listWorkspaces(), getSession(props.sessionId)])
     workspaces.value = list || []
-    boundId.value = session?.workspaceId || ''
+    // Worktree 会话的 workspaceId 是内部空间，侧栏/徽标要展示其父空间（用户原选空间）
+    isWorktree.value = !!session?.worktree
+    boundId.value = session?.worktree?.parentWorkspaceId || session?.workspaceId || ''
   } catch (e) {
     workspaces.value = []
     boundId.value = ''
+    isWorktree.value = false
   } finally {
     loaded.value = true
   }

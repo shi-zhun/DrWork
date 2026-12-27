@@ -54,6 +54,15 @@
         <WorkspaceBadge :session-id="sessionId" :refresh-key="workspaceRev"
                         @bound="$emit('workspace-bound', $event)"
                         @created="$emit('workspace-created', $event)" />
+        <!-- V4.2 Git 分支徽标：用户只看到「当前分支 + 切换」；非 Git 空间 / 部署关闭时组件自身不渲染 -->
+        <GitBranchBadge
+          v-if="gitAvailable && workspaceId"
+          :workspace-id="workspaceId"
+          :git-available="gitAvailable"
+          :refresh-key="workspaceRev"
+          :streaming="streaming"
+          @switched="$emit('git-switched', $event)"
+        />
         <!-- 文件侧栏：目录树 + 多页签 + Monaco 查看器；打开某个工具步骤/改动面板的文件也会落到这里 -->
         <WorkspaceFileButton @open="$emit('open-files')" />
         <!-- 变更面板: 模型改完文件后, 用户必须能看清"改了什么"并一键退回 -->
@@ -152,6 +161,7 @@ import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import AgentContextPicker from '@/components/AgentContextPicker.vue'
 import ModelPicker from '@/components/ModelPicker.vue'
 import WorkspaceBadge from '@/components/WorkspaceBadge.vue'
+import GitBranchBadge from '@/components/GitBranchBadge.vue'
 import WorkspaceFileButton from '@/components/WorkspaceFileButton.vue'
 import WorkspaceChangePanel from '@/components/WorkspaceChangePanel.vue'
 import ArtifactPanel from '@/components/ArtifactPanel.vue'
@@ -188,6 +198,8 @@ const props = defineProps({
   approvalBusy: { type: Boolean, default: false },
   sessionId: { type: String, default: '' },
   workspaceId: { type: String, default: '' },
+  /** 部署级 Git 分支能力（workspace.gitAvailable）；false 时不挂分支徽标、不请求 /git/* */
+  gitAvailable: { type: Boolean, default: false },
   /** 空间容器改动版本号：组头改档位/开关后 +1，会话内徽标据此刷新 */
   workspaceRev: { type: Number, default: 0 },
   todos: { type: Object, default: () => ({ total: 0, items: [], done: 0 }) },
@@ -217,7 +229,7 @@ const props = defineProps({
 defineEmits([
   'send', 'stop', 'send-image', 'remove-file', 'files-selected',
   'approve-plan', 'workspace-bound', 'workspace-created', 'changed', 'picker-open',
-  'remove-kb', 'remove-skill', 'open-file', 'open-files'
+  'remove-kb', 'remove-skill', 'open-file', 'open-files', 'git-switched'
 ])
 
 const inputEl = ref(null)
@@ -300,7 +312,7 @@ defineExpose({
 <style scoped>
 /* 输入列 = 消息列: 宽度上限与消息行一致(900), 左缩进 54px 让出头像+间距,
    于是输入框左右边缘正好压在气泡/用户消息的左右边缘上 */
-.input-col { width: 100%; max-width: 900px; margin: 0 auto; padding-left: 54px; box-sizing: border-box; }
+.input-col { width: 100%; max-width: var(--chat-col-w, 900px); margin: 0 auto; padding-left: 54px; box-sizing: border-box; }
 
 /* 任务清单进度: 与输入框同宽, 不参与消息滚动 */
 .todo-line { margin: 0 0 8px; padding: 0 4px; }

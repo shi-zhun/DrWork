@@ -37,6 +37,8 @@ public class WorkspaceService {
 
     private final WorkspaceRepository workspaceRepository;
     private final WorkspaceProperties properties;
+    /** V4.2: 空间 Git 分支部署级能力标记（gitAvailable 口径同 execAvailable） */
+    private final GitConfig gitConfig;
 
     // ===== 查询 =====
 
@@ -48,9 +50,10 @@ public class WorkspaceService {
             // 这条路径理论上走不到(接口需要认证), 但默认放全部是错的默认值。
             return List.of();
         }
+        // V4.2: 过滤掉 Worktree 内部空间（parentWorkspaceId 非空）—— 它只是会话的有效工作目录，不是用户可选的空间
         List<WorkspaceEntity> entities = isAdmin
-                ? workspaceRepository.findAllByOrderByUpdatedAtDesc()
-                : workspaceRepository.findByUserIdOrderByUpdatedAtDesc(userId);
+                ? workspaceRepository.findByParentWorkspaceIdIsNullOrderByUpdatedAtDesc()
+                : workspaceRepository.findByUserIdAndParentWorkspaceIdIsNullOrderByUpdatedAtDesc(userId);
         return entities.stream().map(this::view).toList();
     }
 
@@ -195,7 +198,26 @@ public class WorkspaceService {
         e.setExecRequireApproval(targetApproval);
         e.setUpdatedAt(LocalDateTime.now());
         workspaceRepository.save(e);
+        syncWorktreeChildren(e);
         return view(e);
+    }
+
+    /**
+     * V4.2: Worktree 内部空间继承父空间的档位与命令开关。
+     * <p>不复制的话，用户在父空间降档/关命令后，已有 Worktree 会话仍握着旧权限 —— 与界面显示矛盾。
+     */
+    private void syncWorktreeChildren(WorkspaceEntity parent) {
+        if (parent.getParentWorkspaceId() != null) return;
+        List<WorkspaceEntity> children = workspaceRepository.findByParentWorkspaceId(parent.getId());
+        if (children == null || children.isEmpty()) return;
+        LocalDateTime now = LocalDateTime.now();
+        for (WorkspaceEntity c : children) {
+            c.setAccessLevel(parent.getAccessLevel());
+            c.setExecEnabled(Boolean.TRUE.equals(parent.getExecEnabled()));
+            c.setExecRequireApproval(!Boolean.FALSE.equals(parent.getExecRequireApproval()));
+            c.setUpdatedAt(now);
+        }
+        workspaceRepository.saveAll(children);
     }
 
     /** 兼容旧调用: 只改名 / 改档位 / 命令开关 */
@@ -352,6 +374,7 @@ public class WorkspaceService {
     WorkspaceDTO view(WorkspaceEntity e) {
         WorkspaceDTO dto = toDTO(e);
         dto.setExecAvailable(properties.getExec().isEnabled());
+        dto.setGitAvailable(gitConfig != null && gitConfig.isEnabled());
         return dto;
     }
 

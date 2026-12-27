@@ -1,6 +1,7 @@
 package com.drwork.agent.common.util;
 
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -24,15 +25,30 @@ public final class ProcessEnvAllowlist {
             "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS",
             "JAVA_HOME");
 
+    /**
+     * 白名单大写入库：Windows 上 System.getenv() 的键名大小写不固定（实际是 {@code Path} / {@code ComSpec}，
+     * 不是 {@code PATH} / {@code COMSPEC}）。按原大小写 contains 会把 PATH 静默过滤掉，
+     * 导致 {@code cmd.exe /c git ...} 这类外部命令报「不是内部或外部命令」——本机 git 明明可用。
+     */
+    private static final Set<String> ALLOWED_UPPER = ALLOWED.stream()
+            .map(s -> s.toUpperCase(Locale.ROOT))
+            .collect(java.util.stream.Collectors.toUnmodifiableSet());
+
     private ProcessEnvAllowlist() {
     }
 
     /** 从当前进程环境里按白名单挑出子进程该带的一份 */
     public static Map<String, String> filtered() {
+        return filtered(System.getenv());
+    }
+
+    /** 供测试注入环境变量；键名按大小写不敏感匹配（保留原键名原样传给子进程） */
+    static Map<String, String> filtered(Map<String, String> env) {
         Map<String, String> out = new LinkedHashMap<>();
-        for (Map.Entry<String, String> e : System.getenv().entrySet()) {
-            if (ALLOWED.contains(e.getKey())) {
-                out.put(e.getKey(), e.getValue());
+        for (Map.Entry<String, String> e : env.entrySet()) {
+            String key = e.getKey();
+            if (key != null && ALLOWED_UPPER.contains(key.toUpperCase(Locale.ROOT))) {
+                out.put(key, e.getValue());
             }
         }
         return out;

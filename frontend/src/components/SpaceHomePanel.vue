@@ -6,6 +6,12 @@
           <b>空间主页</b>
           <span class="sh-sub">只读：看目录与产物，不在这里改文件</span>
         </div>
+        <!-- V4.2：选中空间是 Git 仓库且部署开启时显示当前分支（点击可切换） -->
+        <GitBranchBadge
+          v-if="workspaceId && currentGitAvailable"
+          :workspace-id="workspaceId"
+          :git-available="currentGitAvailable"
+        />
         <el-select v-model="workspaceId" class="sh-ws" size="small" placeholder="选择空间" aria-label="选择空间" @change="onWorkspaceChange">
           <el-option v-for="w in workspaces" :key="w.id" :label="w.name" :value="w.id" />
         </el-select>
@@ -88,6 +94,7 @@ import {
   revealWorkspacePath
 } from '@/api/workspaces'
 import ArtifactPreview from '@/components/ArtifactPreview.vue'
+import GitBranchBadge from '@/components/GitBranchBadge.vue'
 import SpaceTree from '@/components/SpaceTree.vue'
 import SpaceActivityTab from '@/components/SpaceActivityTab.vue'
 import SpaceArtifactList from '@/components/SpaceArtifactList.vue'
@@ -105,6 +112,10 @@ const emit = defineEmits(['update:visible', 'open-session'])
 
 const workspaces = ref([])
 const workspaceId = ref('')
+/** 当前选中的空间是否启用 Git 分支能力（部署级标记） */
+const currentGitAvailable = computed(() =>
+  workspaces.value.find((w) => w.id === workspaceId.value)?.gitAvailable === true
+)
 const days = 30
 /** 「最近改动」的窗口：7 天是"扫一眼最近做了什么"，与产物默认 30 天不同 */
 const activityDays = 7
