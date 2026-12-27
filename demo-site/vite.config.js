@@ -67,4 +67,10 @@ export default defineConfig({
   base: './',
   plugins: [syncPlugin],
   server: { port: 5174 },
+  preview: {
+    host: '0.0.0.0',
+    port: 4173,
+    // 通过 frp 暴露时 Host 头是公网 IP/域名，Vite 默认只放行 localhost，这里放开静态预览
+    allowedHosts: true,
+  },
 });

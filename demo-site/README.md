@@ -1,6 +1,6 @@
 # 静态演示站（demo-site）
 
-个人开源作品 dcdr-agent 的项目导览页：架构分层、执行链路、攻坚记录、质量工程、真实运行截图与复现命令。
+个人开源作品 DrWork 的项目导览页：架构分层、执行链路、攻坚记录、质量工程、真实运行截图与复现命令。
 纯静态产物，可部署到任意静态托管；数据与截图**不是手写的**——构建时从主仓库自动扫描生成，
 改主仓库代码即可更新（本地预览时可验证同步）。
 
@@ -50,9 +50,11 @@ Nginx 静态目录、Cloudflare Pages 等均可）：
 
 ## 内容维护
 
-页面文案在 `index.html`（单页结构），样式在 `src/style.css`（色板取自主项目
-`frontend/src/styles/theme.css` 的深色令牌），动态绑定逻辑在 `src/main.js`。
-新增卡片直接在对应区块（如 `#stories`、`#quality`）加一张 `.card` 即可。
+页面文案在 `index.html`（单页结构），样式入口在 `src/style.css`（按关注点拆分到
+`src/styles/`，色板取自主项目 `frontend/src/styles/theme.css` 的双主题令牌），
+动态绑定逻辑在 `src/main.js`（`ui.js` / `hero.js` / `shots.js` 分模块）。
+新增卡片直接在对应区块（如 `#stories`、`#quality`）加一张 `.card` 即可；
+截图的图注、分类与叙事顺序在 `scripts/sync-content.mjs` 的 `SHOT_META` 中维护。
 
 注意：本页是个人开源作品的对外展示，内容必须与仓库实况一致。不要把密钥、内部评审结论、
 未发布规划细节写进来；版本号、统计数字、截图一律走自动同步，不要手写死数字；

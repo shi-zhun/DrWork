@@ -1,0 +1,98 @@
+/* 首屏与数据条：左侧文案 + 右侧真实运行截图（图片缺失时回退到示意窗口）。 */
+.hero { padding: 72px 0 56px; }
+.hero-grid { display: grid; grid-template-columns: 1fr 1.05fr; gap: 48px; align-items: center; }
+.hero-grid > * { min-width: 0; }
+.eyebrow { color: var(--success); font-size: 13px; font-weight: 500; letter-spacing: 0.08em; margin: 0 0 12px; }
+.hero h1 { font-size: clamp(30px, 4.6vw, 46px); line-height: 1.25; margin: 0 0 16px; font-weight: 500; }
+.grad-text { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.lead { color: var(--text-2); font-size: 16px; margin: 0 0 20px; max-width: 34em; }
+.hero-tags { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 20px; }
+.hero-tags span {
+  font-family: var(--font-mono); font-size: 12px; color: var(--text-2);
+  background: var(--faint); border: 1px solid var(--border);
+  padding: 3px 10px; border-radius: 999px;
+}
+.hero-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+.btn {
+  display: inline-block; padding: 10px 20px; border-radius: var(--radius-inner);
+  font-size: 15px; font-weight: 500; text-decoration: none; cursor: pointer;
+  transition: background-color var(--dcdr-dur) var(--dcdr-ease), color var(--dcdr-dur) var(--dcdr-ease), border-color var(--dcdr-dur) var(--dcdr-ease), transform var(--dcdr-dur) var(--dcdr-ease), filter var(--dcdr-dur) var(--dcdr-ease), box-shadow var(--dcdr-dur) var(--dcdr-ease);
+}
+.btn:hover { transform: translateY(-1px); }
+/* 主按钮面两档主题都是饱和蓝（深 #2ea7ff→#9381ff 渐变 / 浅 #2997ff→#0071e3），白字在两档都成立 */
+/* 主按钮悬停反馈与主站 EP 主按钮同值（提亮 1.1 + 蓝投影，见 styles/element.css）；幽灵钮悬停走 hover 底 + 强描边 */
+.btn-primary { background: var(--grad); color: #fff; box-shadow: 0 2px 10px rgba(46, 167, 255, 0.2); }
+.btn-primary:hover { color: #fff; filter: brightness(1.1); box-shadow: 0 4px 16px rgba(46, 167, 255, 0.3); }
+.btn-ghost { border: 1px solid var(--border-strong); color: var(--text-1); background: var(--surface); }
+.btn-ghost:hover { background: var(--hover); border-color: var(--border-strong); }
+.hero-points { margin: 0; padding-left: 18px; color: var(--text-2); font-size: 14px; }
+.hero-points li { margin: 4px 0; }
+.hero-points li::marker { color: var(--accent); }
+
+/* 窗口圆点：首屏截图框与兜底示意窗口共用 */
+.dot { width: 11px; height: 11px; border-radius: 50%; background: #ff5f57; flex: none; }
+.dot:nth-child(2) { background: #febc2e; }
+.dot:nth-child(3) { background: #28c840; }
+
+/* 真实运行截图窗口 */
+.hero-shot {
+  min-width: 0;
+  background: var(--surface); border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card); overflow: hidden;
+  box-shadow: var(--mock-shadow);
+}
+.hero-shot-bar {
+  display: flex; align-items: center; gap: 7px; padding: 10px 14px;
+  background: var(--surface-2); border-bottom: 1px solid var(--border);
+}
+.mock-title { margin-left: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); font-size: 13px; }
+.mode-switch { margin-left: auto; display: inline-flex; background: var(--hover); border: 1px solid var(--border); border-radius: 999px; padding: 2px; }
+.mode-switch button {
+  border: 0; background: transparent; color: var(--text-2); cursor: pointer;
+  font: inherit; font-size: 13px; padding: 4px 12px; border-radius: 999px;
+}
+.mode-switch button.is-active { background: var(--accent-wash); color: var(--accent); }
+.hero-shot-stage { background: var(--bg-subtle); }
+.hero-shot-img {
+  display: block; width: 100%; height: auto;
+  aspect-ratio: 1819 / 963; object-fit: cover;
+}
+.hero-shot-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  flex-wrap: wrap; padding: 10px 14px;
+  border-top: 1px solid var(--border); background: var(--surface);
+  font-size: 12px; color: var(--text-3);
+}
+.hero-shot-live { display: inline-flex; align-items: center; gap: 6px; color: var(--success); font-weight: 500; }
+.hero-shot-live .sync-dot { margin-right: 0; }
+.hero-shot-caption { color: var(--text-2); }
+
+/* 兜底示意窗口（真实截图缺失时显示） */
+.hero-shot-fallback { background: var(--surface); }
+.hero-shot-fallback .mock-body { min-height: 280px; }
+.mock-body { display: grid; grid-template-columns: 200px 1fr; min-height: 280px; }
+.mock-side { padding: 16px; border-right: 1px solid var(--border); background: var(--faint); }
+.mock-side-title { margin: 0 0 10px; font-size: 12px; color: var(--text-3); letter-spacing: 0.08em; }
+.mock-steps { list-style: none; margin: 0 0 14px; padding: 0; font-size: 13px; color: var(--text-3); }
+.mock-steps li { padding: 5px 0 5px 22px; position: relative; }
+.mock-steps li::before { content: '○'; position: absolute; left: 2px; }
+.mock-steps li.done { color: var(--text-2); }
+.mock-steps li.done::before { content: '✓'; color: var(--success); }
+.mock-steps li.now { color: var(--text-1); font-weight: 500; }
+.mock-steps li.now::before { content: '▸'; color: var(--accent); }
+.mock-note { font-size: 13px; color: var(--text-3); border-top: 1px dashed var(--border); padding-top: 10px; margin: 0; }
+.mock-main { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.bubble { margin: 0; padding: 10px 14px; border-radius: 14px; font-size: 14px; max-width: 88%; }
+.bubble-user { align-self: flex-end; background: var(--accent-wash); border-bottom-right-radius: 4px; }
+.bubble-ai { align-self: flex-start; background: var(--hover); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+.mock-files { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.file-chip { font-family: var(--font-mono); font-size: 12px; color: var(--success); border: 1px solid var(--success-line); background: var(--success-wash); padding: 3px 10px; border-radius: 999px; }
+.mock-hint { margin-top: auto; font-size: 12px; color: var(--text-3); }
+
+/* ---------- 数据条 ---------- */
+.stats-band { border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); background: var(--faint); padding: 28px 0 18px; }
+.stats-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; }
+.stat { text-align: center; }
+.stat strong { display: block; font-size: 28px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.stat span { color: var(--text-2); font-size: 13px; }
+.stats-note { font-size: 13px; color: var(--text-3); text-align: center; margin: 14px auto 0; }

@@ -1,0 +1,107 @@
+/* 滚动入场与全站交互层（与主站 theme.css 交互段同源，JS 见 src/fx.js）：
+   .dcdr-spot 光标跟随径向光 + 边缘辉光、[data-tilt] 弹簧倾斜的 preserve-3d、
+   .dcdr-magnetic 磁吸位移变量、光标氛围光（慢跟随）、点击涟漪、[data-cursor] 标签、
+   [data-seg] 页签滑动块（520ms 弹簧曲线）。颜色一律走 --dcdr-* 别名，两档主题共用同一套手感。 */
+.reveal { opacity: 0; transform: translateY(10px); transition: opacity 450ms var(--dcdr-ease), transform 450ms var(--dcdr-ease); }
+.reveal.in { opacity: 1; transform: none; }
+
+.dcdr-spot { position: relative; overflow: hidden; }
+.dcdr-spot::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: radial-gradient(320px circle at var(--dcdr-sx, 50%) var(--dcdr-sy, 50%), color-mix(in srgb, var(--dcdr-accent) 12%, transparent), transparent 65%);
+  transition: opacity var(--dcdr-dur) ease;
+}
+.dcdr-spot::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px;
+  pointer-events: none; opacity: 0;
+  background: radial-gradient(240px circle at var(--dcdr-sx, 50%) var(--dcdr-sy, 50%), color-mix(in srgb, var(--dcdr-accent) 55%, transparent), transparent 70%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  transition: opacity var(--dcdr-dur) ease;
+}
+.dcdr-spot:hover::before,
+.dcdr-spot:hover::after { opacity: 1; }
+[data-tilt] { transform-style: preserve-3d; will-change: transform; }
+.dcdr-magnetic {
+  transform: translate(var(--dcdr-mx, 0), var(--dcdr-my, 0));
+  will-change: transform;
+  /* .btn 的过渡含 transform，会与弹簧逐帧写入叠成橡皮筋；这里只留颜色类过渡（同主站） */
+  transition-property: background-color, border-color, color;
+}
+/* .btn:hover 的上浮位移会压过磁吸位移变量，磁吸中的按钮改由弹簧接管位移 */
+.btn.dcdr-magnetic:hover { transform: translate(var(--dcdr-mx, 0), var(--dcdr-my, 0)); }
+[data-seg] { position: relative; }
+[data-seg] > button,
+[data-seg] > a { position: relative; z-index: 1; }
+.seg-indicator {
+  position: absolute; left: 0; top: 0; z-index: 0;
+  border-radius: 999px; background: var(--dcdr-accent-wash);
+  border: 1px solid var(--dcdr-accent-line);
+  opacity: 0; pointer-events: none;
+  transition:
+    transform 520ms var(--dcdr-ease-spring),
+    width 520ms var(--dcdr-ease-spring),
+    height 520ms var(--dcdr-ease-spring),
+    opacity 180ms ease;
+}
+/* 活跃子项底色改透明、让滑动块承担（同主站 :root 前缀提特异性的做法） */
+:root [data-seg] > button.is-active { background: transparent; }
+.dcdr-cursor-glow {
+  position: fixed; top: 0; left: 0; z-index: 3;
+  width: 560px; height: 560px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, rgba(70, 145, 255, 0.16) 0%, rgba(70, 145, 255, 0.05) 42%, transparent 68%);
+  mix-blend-mode: screen; opacity: 0; transition: opacity 600ms ease;
+}
+body.dcdr-cursor-visible .dcdr-cursor-glow { opacity: 1; }
+.dcdr-cursor-tag {
+  position: fixed; top: 0; left: 0; z-index: 300; pointer-events: none;
+  background: #1d1d1f; color: #f5f5f7;
+  font-size: 12px; font-weight: 500; letter-spacing: 0.03em; white-space: nowrap;
+  padding: 7px 13px; border-radius: 999px;
+  box-shadow: 0 8px 24px rgba(29, 29, 31, 0.25);
+  opacity: 0; transition: opacity 220ms ease;
+}
+.dcdr-cursor-tag.is-on { opacity: 1; }
+.dcdr-cursor-ripple {
+  position: fixed; top: 0; left: 0; z-index: 299;
+  width: 14px; height: 14px; border-radius: 50%; pointer-events: none;
+  border: 1.5px solid rgba(0, 113, 227, 0.55);
+  transform: translate(-50%, -50%) scale(1);
+  animation: dcdr-ripple-expand 640ms var(--dcdr-ease) forwards;
+}
+@keyframes dcdr-ripple-expand {
+  to { transform: translate(-50%, -50%) scale(5.2); opacity: 0; }
+}
+/* Hero 入场：与主站 .app-main 子级入场同一条曲线、同一时长、同时起播（主站无逐项延迟，这里也不加） */
+.hero-copy > *,
+.hero .hero-shot { animation: dcdr-ui-in 450ms var(--dcdr-ease) backwards; }
+/* 切主题瞬间全站 200ms 过渡（与主站 base.css 的 .theme-switching 同值，类只挂 220ms） */
+html.theme-switching,
+html.theme-switching * {
+  transition:
+    background-color 200ms var(--dcdr-ease),
+    border-color 200ms var(--dcdr-ease),
+    color 200ms var(--dcdr-ease),
+    box-shadow 200ms var(--dcdr-ease) !important;
+}
+/* Lightbox 入场：淡入 + 轻微上浮，与全站入场同一条曲线（时长取交互档 180ms 的近邻 220ms）；遮罩同步淡入 */
+.lightbox[open] { animation: dcdr-ui-in 220ms var(--dcdr-ease) backwards; }
+.lightbox[open]::backdrop { animation: dcdr-backdrop-in 220ms var(--dcdr-ease); }
+@keyframes dcdr-backdrop-in { from { opacity: 0; } }
+@keyframes dcdr-ui-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .reveal { opacity: 1; transform: none; transition: none; }
+  .card, .shot, .btn, .steps li { transition: none; }
+  .card:hover, .shot:hover, .btn:hover, .steps li:hover { transform: none; }
+  .sync-dot { animation: none; }
+  .seg-indicator { transition: none; }
+  .dcdr-cursor-glow, .dcdr-cursor-tag, .dcdr-cursor-ripple { display: none !important; }
+  .hero-copy > *, .hero .hero-shot { animation: none; }
+  body::before, body::after { animation: none; }
+  html.theme-switching, html.theme-switching * { transition: none !important; }
+}

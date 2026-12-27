@@ -9,23 +9,25 @@ import { fileURLToPath } from 'node:url';
 const DEMO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO_ROOT = resolve(DEMO_ROOT, '..');
 
-// 截图文件名（去扩展名）→ 对外展示 caption（取自 README「产品截图」一节的真实图注）；
-// 未列出的文件回退到前两位编号
-const SHOT_CAPTIONS = {
-  '02-chat': '对话工作台（知识库检索引用）',
-  '03-creative': '创作模式（图片生成）',
-  '03-creative-2': '创作模式（视频生成）',
-  '04-knowledge': '知识库与检索测试',
-  '05-expert': '专家工作台（我的专家）',
-  '05-expert-skills': '专家工作台（技能）',
-  '06-memory': '长期记忆',
-  '07-auto': '自动化（工作流 / DAG 编排 / 定时任务）',
-  '08-ops': '运维监控与成本',
-  '09-admin': '管理后台（系统概览 / 用户 / 审计）',
-  '11-theme': '空间模式（深色主题与文件侧栏）',
-  '11-workspace': '空间模式（对话与产物）',
-  '11-workspace-product': '空间模式（HTML 产物预览）',
-  '11-workspace-tokens': '空间模式（Token 消耗明细）',
+// 截图文件名（去扩展名）→ 对外展示元数据：caption 取自 README「产品截图」一节的真实图注；
+// category 用于截图墙筛选；order 按叙事顺序排列（对话 → 空间 → 创作 → 知识库 → 专家 → 记忆 → 自动化 → 运维 → 管理）。
+// 未列出的文件回退到文件名，排在最后。
+const SHOT_META = {
+  '02-chat': { caption: '对话工作台（知识库检索引用）', category: '对话', order: 10 },
+  '11-workspace-product': { caption: '空间模式（HTML 产物预览）', category: '空间', order: 20 },
+  '11-workspace': { caption: '空间模式（对话与产物）', category: '空间', order: 21 },
+  '11-theme': { caption: '空间模式（深色主题与文件侧栏）', category: '空间', order: 22 },
+  '11-workspace-tokens': { caption: '空间模式（Token 消耗明细）', category: '空间', order: 23 },
+  '10-todo': { caption: '空间模式（任务清单与代码改动）', category: '空间', order: 24 },
+  '03-creative': { caption: '创作模式（图片生成）', category: '创作', order: 30 },
+  '03-creative-2': { caption: '创作模式（视频生成）', category: '创作', order: 31 },
+  '04-knowledge': { caption: '知识库与检索测试', category: '知识库', order: 40 },
+  '05-expert': { caption: '专家工作台（我的专家）', category: '专家', order: 50 },
+  '05-expert-skills': { caption: '专家工作台（技能）', category: '专家', order: 51 },
+  '06-memory': { caption: '长期记忆', category: '记忆', order: 60 },
+  '07-auto': { caption: '自动化（工作流 / DAG 编排 / 定时任务）', category: '自动化', order: 70 },
+  '08-ops': { caption: '运维监控与成本', category: '运维', order: 80 },
+  '09-admin': { caption: '管理后台（系统概览 / 用户 / 审计）', category: '管理', order: 90 },
 };
 
 function walk(dir, ext) {
@@ -81,11 +83,20 @@ export function syncProjectData() {
   const shotFiles = readdirSync(join(REPO_ROOT, 'docs', 'images'))
     .filter((f) => /\.(png|jpe?g|webp)$/i.test(f))
     .sort();
-  const shots = shotFiles.map((file) => {
-    copyFileSync(join(REPO_ROOT, 'docs', 'images', file), join(shotsDir, file));
-    const base = file.replace(/\.[^.]+$/, '');
-    return { file, src: `shots/${file}`, caption: SHOT_CAPTIONS[base] || SHOT_CAPTIONS[base.slice(0, 2)] || base };
-  });
+  const shots = shotFiles
+    .map((file) => {
+      copyFileSync(join(REPO_ROOT, 'docs', 'images', file), join(shotsDir, file));
+      const base = file.replace(/\.[^.]+$/, '');
+      const meta = SHOT_META[base] || {};
+      return {
+        file,
+        src: `shots/${file}`,
+        caption: meta.caption || base,
+        category: meta.category || '其他',
+        order: meta.order ?? 999,
+      };
+    })
+    .sort((a, b) => a.order - b.order || a.file.localeCompare(b.file));
 
   const data = {
     generatedAt: new Date().toISOString(),
