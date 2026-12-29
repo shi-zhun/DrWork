@@ -63,6 +63,7 @@ class SessionWorkspaceControllerWorktreeTest {
                 mock(ExecOutputService.class),
                 mock(ExecApprovalRequestService.class),
                 mock(AgentOrchestrator.class),
+                mock(com.drwork.agent.agent.subagent.SubagentRunService.class),
                 guard,
                 mock(SseKeepAlive.class));
     }

@@ -68,13 +68,28 @@ export const getContextUsage = (sessionId, model, contextWindow) =>
  * 总上下文设置(生效值 / 来源 / 模型窗口 / 用户设置值 / 部署默认 / 允许范围)。
  * <p>必须带当前模型: 上下文长度是模型层级, 该模型声明了 maxInputTokens 时 source=MODEL、limit 即模型窗口;
  * 不传就只能拿到用户设置/部署默认, 界面上会显示成一个"用户自己选的"数字。
+ * <p>按模型做进程内缓存: 对话/空间两个入口各自挂载 ChatView 都会拉一次, 不缓存会在切页时重复请求;
+ * 失败不写入缓存, 下次仍可重试; 更新总上下文时同步刷新缓存。
  */
-export const getContextLimit = (model) =>
-  unwrap(api.get('/api/chat/context-limit', { params: model ? { model } : {} }))
+const contextLimitCache = new Map()
+function contextLimitKey(model) { return model || '' }
+export const getContextLimit = (model) => {
+  const key = contextLimitKey(model)
+  if (!contextLimitCache.has(key)) {
+    const req = unwrap(api.get('/api/chat/context-limit', { params: model ? { model } : {} }))
+      .catch((e) => { contextLimitCache.delete(key); throw e })
+    contextLimitCache.set(key, req)
+  }
+  return contextLimitCache.get(key)
+}
 
 /** 设置总上下文; limit 传 null 表示恢复默认(清除个人设置)。model 用于回传按模型解析后的视图 */
 export const updateContextLimit = (limit, model) =>
   unwrap(api.put('/api/chat/context-limit', { limit }, { params: model ? { model } : {} }))
+    .then((res) => {
+      contextLimitCache.set(contextLimitKey(model), Promise.resolve(res))
+      return res
+    })
 
 // ===== 历史摘要 (V3.4) =====
 /**
@@ -120,7 +135,14 @@ export { stopChat }
  * 本部署是否启用「中途插话」。关着时不显示插话入口 ——
  * 否则用户会看到一个点了就 400 的按钮。
  */
-export const getInterjectCapability = () => unwrap(api.get('/api/chat/interject-capability'))
+let interjectCapabilityReq = null
+export const getInterjectCapability = () => {
+  if (!interjectCapabilityReq) {
+    interjectCapabilityReq = unwrap(api.get('/api/chat/interject-capability'))
+      .catch((e) => { interjectCapabilityReq = null; throw e })
+  }
+  return interjectCapabilityReq
+}
 
 /**
  * 流式中途插话: 把这句话排进当前回合的队列，**不中断**模型调用。
@@ -137,7 +159,15 @@ export const interjectChat = (sessionId, message) =>
  * <p>前端不能自己猜：按钮显示出来却每次创建都被 400，用户只会以为坏了；
  * 而隐藏起来由部署方开关决定，语义才和「部署方未启用命令执行」一致。
  */
-export const getPlanCapability = () => unwrap(api.get('/api/sessions/plan-capability'))
+// 部署开关在运行期不变: 缓存成功结果, 失败不缓存以便下次重试
+let planCapabilityReq = null
+export const getPlanCapability = () => {
+  if (!planCapabilityReq) {
+    planCapabilityReq = unwrap(api.get('/api/sessions/plan-capability'))
+      .catch((e) => { planCapabilityReq = null; throw e })
+  }
+  return planCapabilityReq
+}
 
 /**
  * 确认计划并开始执行(SSE)。

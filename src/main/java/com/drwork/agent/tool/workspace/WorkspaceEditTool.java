@@ -2,6 +2,7 @@ package com.drwork.agent.tool.workspace;
 
 import com.drwork.agent.entity.WorkspaceEntity;
 import com.drwork.agent.workspace.WorkspaceContextResolver;
+import com.drwork.agent.workspace.WorkspaceFileLocks;
 import com.drwork.agent.workspace.WorkspaceFileService;
 import dev.langchain4j.model.chat.request.json.JsonBooleanSchema;
 import dev.langchain4j.model.chat.request.json.JsonObjectSchema;
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * 精确替换文件片段(V3.3 F-49)。
@@ -30,6 +32,7 @@ public class WorkspaceEditTool extends AbstractWorkspaceTool {
 
     private final WorkspaceContextResolver contextResolver;
     private final WorkspaceFileService fileService;
+    private final WorkspaceFileLocks fileLocks;
 
     @Override
     public String getName() {
@@ -64,8 +67,15 @@ public class WorkspaceEditTool extends AbstractWorkspaceTool {
             WorkspaceEntity ws = contextResolver.current();
             String sessionId = contextResolver.currentSessionId();
             boolean replaceAll = Boolean.TRUE.equals(params.get("replace_all"));
-            return fileService.edit(ws, sessionId, getString(params, "path"),
-                    getString(params, "old_string"), getString(params, "new_string"), replaceAll);
+            // 并行子智能体会同时改工作区：读旧内容 + 快照 + 写回必须原子，否则后写者的 beforeSha 对不上
+            ReentrantLock lock = fileLocks.lockFor(ws.getId());
+            lock.lock();
+            try {
+                return fileService.edit(ws, sessionId, getString(params, "path"),
+                        getString(params, "old_string"), getString(params, "new_string"), replaceAll);
+            } finally {
+                lock.unlock();
+            }
         });
     }
 }

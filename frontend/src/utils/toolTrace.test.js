@@ -150,6 +150,41 @@ test('不同文件动作使用不同图标，未知工具退回通用图标', ()
   assert.ok(Array.isArray(generic) && generic.length > 0)
 })
 
+test('子智能体任务行显示「已派发」与任务短标题', () => {
+  const info = describeTool('task', JSON.stringify({ description: '统一日志格式', prompt: '把 src/A.java 的日志统一' }))
+  assert.equal(info.label, '已派发')
+  assert.equal(info.target, '统一日志格式')
+})
+
+test('思考流历史把 task 子任务收成一行轻量标识，不展开成工具步骤', () => {
+  const segs = buildTraceSegments({
+    reasoningContent: '想了',
+    trace: [{ t: 'reason', n: 2 }, { t: 'tool', id: 't1' }, { t: 'tool', id: 'r1' }],
+    toolInvocations: [
+      { id: 't1', name: 'task', arguments: '{"description":"改A"}' },
+      { id: 'r1', name: 'workspace_read', arguments: '{"path":"a.txt"}' }
+    ]
+  })
+  assert.deepEqual(segs.map(s => s.kind), ['reason', 'subtask', 'tool'])
+  assert.equal(segs[1].description, '改A')
+  assert.equal(segs[1].status, 'done')
+  assert.equal(segs.some(s => s.kind === 'tool' && s.name === 'task'), false)
+  assert.ok(segs.some(s => s.kind === 'tool' && s.name === 'workspace_read'))
+
+  const failed = buildTraceSegments({
+    toolInvocations: [{ id: 't2', name: 'task', arguments: '{"description":"改B"}', result: '结论：失败\n超时' }]
+  })
+  assert.deepEqual(failed.map(s => s.kind), ['subtask'])
+  assert.equal(failed[0].description, '改B')
+  assert.equal(failed[0].status, 'failed')
+
+  const noTrace = buildTraceSegments({
+    toolInvocations: [{ id: 't1', name: 'task', arguments: '{}' }, { id: 'r1', name: 'workspace_read', arguments: '{}' }]
+  })
+  assert.deepEqual(noTrace.map(s => s.kind), ['subtask', 'tool'])
+  assert.equal(noTrace[1].name, 'workspace_read')
+})
+
 test('未收录的工具退回原名，不报错也不编摘要', () => {
   const info = describeTool('some_tool', '{"x":1}')
   assert.equal(info.label, 'some_tool')

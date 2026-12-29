@@ -10,6 +10,8 @@
       <span v-else-if="!live && durationText" class="tt-meta">{{ durationText }}</span>
       <span v-if="reasonCount > 1" class="tt-meta">{{ reasonCount }} 轮</span>
       <span v-if="toolCount" class="tt-meta">{{ toolCount }} 个工具</span>
+      <span v-if="runningTasks.length" class="tt-meta">{{ runningTasks.length > 1 ? runningTasks.length + ' 个子任务并行中' : '子任务运行中' }}</span>
+      <span v-else-if="subtaskCount" class="tt-meta">{{ subtaskCount }} 个子任务</span>
       <svg class="tt-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10l4 4 4-4"/></svg>
     </button>
 
@@ -39,9 +41,9 @@
       </template>
 
       <!-- 思考中/工具执行中的实时提示，跟在最后一步后面，像"正在读第 3 个文件" -->
-      <div v-if="live && liveNote" class="tt-live">
+      <div v-if="live && liveText" class="tt-live">
         <span class="think-dots"><i></i><i></i><i></i></span>
-        <span>{{ liveNote }}</span>
+        <span>{{ liveText }}</span>
       </div>
         </div>
       </div>
@@ -111,23 +113,39 @@ const toolCount = computed(() => props.segments.filter(s => s.kind === 'tool').l
 /** 本轮想过几轮：外层总览与内层序号共用同一个值 */
 const reasonCount = computed(() => props.segments.filter(s => s.kind === 'reason').length)
 
+/** 正在跑的子任务：并行时单条 statusHint 会被后一条覆盖，以标识自身的 running 状态为准 */
+const runningTasks = computed(() =>
+  props.segments.filter(s => s.kind === 'subtask' && s.status === 'running'))
+/** 时间线里出现过的子任务数（头部总览「N 个子任务」） */
+const subtaskCount = computed(() => props.segments.filter(s => s.kind === 'subtask').length)
+
+const liveText = computed(() => {
+  const tasks = runningTasks.value
+  if (!tasks.length) return props.liveNote
+  const names = tasks.map(t => t.description).filter(Boolean)
+  const head = tasks.length > 1 ? `正在并行执行 ${tasks.length} 个子任务` : '正在执行子任务'
+  return names.length ? `${head}：${names.join('、')}` : head
+})
+
 /**
  * 这一段是不是"仍在生成的那一轮思考"。
  * <p>三个条件缺一不可：整体仍在流式；正文还没开始输出（一开始输出就说明思考已经结束，
  * 只是 segments 里没有正文这个段落，靠位置判断不出来）；而且是最后一段。
  */
-function isLiveReason(i) {
-  return props.live && !props.hasAnswer && i === props.segments.length - 1
+function isLiveReason(i, len) {
+  return props.live && !props.hasAnswer && i === len - 1
 }
 
-/** 模板视图：思考段落补上序号/当前轮标记，工具段落原样交给 ToolStepItem 自行翻译 */
+/** 模板视图：思考段落补上序号/当前轮标记，工具段落原样交给 ToolStepItem 自行翻译。
+ *  subtask 片段不在这里铺开（顶部「子任务」分派块已展示明细），只用于头部计数/并行提示。 */
 const view = computed(() => {
+  const visible = props.segments.filter(s => s.kind !== 'subtask')
   const total = reasonCount.value
   let ord = -1
-  return props.segments.map((seg, i) => {
+  return visible.map((seg, i) => {
     if (seg.kind === 'reason') {
       ord += 1
-      return { kind: 'reason', text: seg.text, ord, total, live: isLiveReason(i) }
+      return { kind: 'reason', text: seg.text, ord, total, live: isLiveReason(i, visible.length) }
     }
     return seg
   })

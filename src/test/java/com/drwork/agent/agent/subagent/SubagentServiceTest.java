@@ -12,9 +12,13 @@ import com.drwork.agent.workspace.WorkspacePromptProvider;
 import dev.langchain4j.agent.tool.ToolSpecification;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
 
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -64,14 +68,15 @@ class SubagentServiceTest {
         ChatRequest parent = new ChatRequest();
         parent.setSessionId("s1");
         parent.setModel("m1");
-        return SubagentTaskRequest.of("s1", "u1", "统一日志", "把 src/A.java 的日志改成 log.info",
+        return SubagentTaskRequest.of("s1", "call_1", "u1", "统一日志", "把 src/A.java 的日志改成 log.info",
                 provider, parent, parentSpecs(), List.of(), null,
                 tokens, 0, 0, 0);
     }
 
     private static SubagentService service(SubagentProperties props, FrameworkToolExecutorBridge bridge,
                                            CostTracker costTracker) {
-        return new SubagentService(props, bridge, costTracker, mock(WorkspacePromptProvider.class));
+        return new SubagentService(props, bridge, costTracker, mock(WorkspacePromptProvider.class),
+                mock(SubagentRunService.class));
     }
 
     @Test
@@ -173,7 +178,7 @@ class SubagentServiceTest {
             return ToolInfo.text("[workspace_read] 读到内容");
         });
         SubagentService service = new SubagentService(props(true), bridge, mock(CostTracker.class),
-                mock(WorkspacePromptProvider.class));
+                mock(WorkspacePromptProvider.class), mock(SubagentRunService.class));
         holder[0] = service;
 
         String report = service.run(request(provider, new AtomicLong())).blockLast();
@@ -193,13 +198,96 @@ class SubagentServiceTest {
         SubagentService service = service(props(true), bridge, mock(CostTracker.class));
         ChatRequest parent = new ChatRequest();
         parent.setSessionId("s1");
-        SubagentTaskRequest req = SubagentTaskRequest.of("s1", "u1", "查调用链", "看 src/A.java 谁在调它",
+        SubagentTaskRequest req = SubagentTaskRequest.of("s1", "call_2", "u1", "查调用链", "看 src/A.java 谁在调它",
                 provider, parent, List.of(), List.of(), null, new AtomicLong(), 0, 0, 0);
 
         String report = service.run(req).blockLast();
 
         assertTrue(report.contains("没有可以交给子智能体的工具"), report);
         verifyNoInteraction(provider, bridge);
+    }
+
+    @Test
+    @DisplayName("默认并发上限: 未配置时为 1, 小于 1 归一到 1, 配置值原样生效")
+    void maxParallelDefaultsToOne() {
+        SubagentService service = service(props(true), mock(FrameworkToolExecutorBridge.class),
+                mock(CostTracker.class));
+        assertEquals(1, service.maxParallel());
+
+        SubagentProperties configured = props(true);
+        configured.setMaxParallel(4);
+        assertEquals(4, service(configured, mock(FrameworkToolExecutorBridge.class),
+                mock(CostTracker.class)).maxParallel());
+
+        configured.setMaxParallel(0);
+        assertEquals(1, service(configured, mock(FrameworkToolExecutorBridge.class),
+                mock(CostTracker.class)).maxParallel());
+    }
+
+    @Test
+    @DisplayName("并行两个子任务: token 都累加进父任务计数器, 成本各记一条 SUBAGENT")
+    void parallelTokenSumsIntoParentBudget() throws Exception {
+        ChatModelProvider p1 = mock(ChatModelProvider.class);
+        ChatModelProvider p2 = mock(ChatModelProvider.class);
+        when(p1.getKey()).thenReturn("mock-model");
+        when(p2.getKey()).thenReturn("mock-model");
+        when(p1.stream(any(), anyList(), anyBoolean()))
+                .thenReturn(Flux.just(ChatChunk.usage(10, 5, 15), ChatChunk.chunk("任务一完成")));
+        when(p2.stream(any(), anyList(), anyBoolean()))
+                .thenReturn(Flux.just(ChatChunk.usage(20, 10, 30), ChatChunk.chunk("任务二完成")));
+        CostTracker costTracker = mock(CostTracker.class);
+        SubagentService service = service(props(true), mock(FrameworkToolExecutorBridge.class), costTracker);
+        AtomicLong tokens = new AtomicLong();
+
+        List<String> reports = Flux.merge(
+                service.run(request(p1, tokens)),
+                service.run(request(p2, tokens))).collectList().block();
+
+        assertEquals(45, tokens.get(), "并行子任务的 token 必须都累加进父任务计数器");
+        assertNotNull(reports);
+        assertEquals(2, reports.size());
+        verify(costTracker, times(2)).record(any(), eq("s1"), any(), eq(CostSource.SUBAGENT),
+                eq("mock-model"), any());
+        long deadline = System.currentTimeMillis() + 3000;
+        while (service.isRunning("s1") && System.currentTimeMillis() < deadline) {
+            Thread.sleep(10);
+        }
+        assertFalse(service.isRunning("s1"), "并行子任务结束后不能残留运行句柄");
+    }
+
+    @Test
+    @DisplayName("并行: 同一父会话可同时登记多个子任务, cancel 一起终止且互不挤掉")
+    void parallelRunsAreBothTrackedAndCancelled() throws Exception {
+        ChatModelProvider provider = mock(ChatModelProvider.class);
+        when(provider.getKey()).thenReturn("mock-model");
+        CountDownLatch subscribed = new CountDownLatch(2);
+        AtomicInteger cancelled = new AtomicInteger();
+        when(provider.stream(any(), anyList(), anyBoolean())).thenAnswer(inv ->
+                Flux.<com.drwork.agent.dto.ChatChunk>never()
+                        .doOnSubscribe(s -> subscribed.countDown())
+                        .doOnCancel(cancelled::incrementAndGet));
+        SubagentService service = service(props(true), mock(FrameworkToolExecutorBridge.class),
+                mock(CostTracker.class));
+
+        Disposable first = service.run(request(provider, new AtomicLong())).subscribe();
+        Disposable second = service.run(request(provider, new AtomicLong())).subscribe();
+        try {
+            assertTrue(subscribed.await(3, TimeUnit.SECONDS), "两个子任务都应发起模型调用，不能被后一个挤掉");
+            assertTrue(service.isRunning("s1"));
+            assertTrue(service.cancel("s1"), "cancel 应取消全部在跑子任务");
+            long deadline = System.currentTimeMillis() + 3000;
+            while (cancelled.get() < 2 && System.currentTimeMillis() < deadline) {
+                Thread.sleep(10);
+            }
+            assertTrue(cancelled.get() >= 2, "两个子任务的在途模型流都应被取消: " + cancelled.get());
+            while (service.isRunning("s1") && System.currentTimeMillis() < deadline) {
+                Thread.sleep(10);
+            }
+            assertFalse(service.isRunning("s1"), "全部取消后不能残留运行句柄");
+        } finally {
+            first.dispose();
+            second.dispose();
+        }
     }
 
     private static void verifyNoInteraction(ChatModelProvider provider, FrameworkToolExecutorBridge bridge) {

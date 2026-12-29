@@ -198,10 +198,10 @@ public class V3Properties {
     public static class RateLimit {
         /** 是否启用限流; 关闭时不拦截 */
         private boolean enabled = false;
-        /** 登录用户请求上限 (次/分钟) */
-        private int userRequestsPerMinute = 60;
+        /** 登录用户请求上限 (次/分钟); 300 是给单用户 SPA 多次进出会话留出正常余量, 不再按 60 误伤 */
+        private int userRequestsPerMinute = 300;
         /** 匿名/按 IP 请求上限 (次/分钟), 主要保护未认证接口 */
-        private int ipRequestsPerMinute = 120;
+        private int ipRequestsPerMinute = 240;
     }
 
     /**

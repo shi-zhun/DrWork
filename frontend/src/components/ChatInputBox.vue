@@ -35,6 +35,13 @@
       当前模型不支持工具调用，无法读写文件或执行命令。请在上方切换到支持 function calling 的模型。
     </div>
 
+    <!-- V4.1 多 Agent 面板: 子任务展示在输入框上面（不占思考流），点击叶子进只读子对话 -->
+    <MultiAgentPanel
+      :items="subagentItems"
+      :active="activeSubagent"
+      @select="(value, item) => $emit('open-subagent', value, item)"
+    />
+
     <div class="input-box">
       <!-- V3.3 F-49 工作区: 绑定在会话上, 徽标常驻显示当前授权目录与档位。
            V3.4 起放进输入框内部 —— 它和"这轮带什么上下文"是同一类信息(知识库/技能/工作区),
@@ -168,6 +175,7 @@ import ArtifactPanel from '@/components/ArtifactPanel.vue'
 import ExecOutputPanel from '@/components/ExecOutputPanel.vue'
 import ContextUsageRing from '@/components/ContextUsageRing.vue'
 import TodoProgress from '@/components/TodoProgress.vue'
+import MultiAgentPanel from '@/components/MultiAgentPanel.vue'
 
 /**
  * 草稿(输入框内容)**归本组件所有**, 这是拆分的核心:
@@ -203,6 +211,9 @@ const props = defineProps({
   /** 空间容器改动版本号：组头改档位/开关后 +1，会话内徽标据此刷新 */
   workspaceRev: { type: Number, default: 0 },
   todos: { type: Object, default: () => ({ total: 0, items: [], done: 0 }) },
+  /** 多 Agent 面板分组项（BranchedMenu sections），会话无子任务时为空数组 */
+  subagentItems: { type: Array, default: () => [] },
+  activeSubagent: { type: String, default: '' },
   /* ---- 流式状态 ---- */
   streaming: { type: Boolean, default: false },
   interjectEnabled: { type: Boolean, default: false },
@@ -229,7 +240,7 @@ const props = defineProps({
 defineEmits([
   'send', 'stop', 'send-image', 'remove-file', 'files-selected',
   'approve-plan', 'workspace-bound', 'workspace-created', 'changed', 'picker-open',
-  'remove-kb', 'remove-skill', 'open-file', 'open-files', 'git-switched'
+  'remove-kb', 'remove-skill', 'open-file', 'open-files', 'git-switched', 'open-subagent'
 ])
 
 const inputEl = ref(null)

@@ -64,6 +64,8 @@ public class SessionWorkspaceController {
     private final com.drwork.agent.workspace.ExecApprovalRequestService execApprovalService;
     /** V4.0 批 3: 恢复后要接着生成, 走与对话相同的编排链路 */
     private final com.drwork.agent.agent.AgentOrchestrator orchestrator;
+    /** V4.1 多 Agent: 子任务列表与只读子对话详情 */
+    private final com.drwork.agent.agent.subagent.SubagentRunService subagentRunService;
     private final OwnershipGuard ownershipGuard;
     /** SSE 空转保活: 恢复后立刻是长命令 + 长生成, 没有字节的时段会被反代/前端看门狗判为空闲 */
     private final com.drwork.agent.common.util.SseKeepAlive sseKeepAlive;
@@ -428,6 +430,30 @@ public class SessionWorkspaceController {
                     ? SessionRewindService.Scope.ALL
                     : SessionRewindService.Scope.FILES;
             return Result.success(rewindService.rewindAll(id, ctx.userId(), ctx.admin(), scope));
+        }));
+    }
+
+    @Operation(summary = "查看会话的子智能体列表（V4.1 多 Agent 面板）",
+            description = "按创建时间升序返回该父会话下的全部子任务（含 task_call_id、短标题、状态、轮次、工具调用数、token）。")
+    @GetMapping("/subagents")
+    public Mono<Result<List<com.drwork.agent.agent.subagent.SubagentRunService.RunSummary>>> subagents(
+            @Parameter(description = "父会话 ID", required = true) @PathVariable String id) {
+        return ownershipGuard.currentContext().flatMap(ctx -> onBlocking(() -> {
+            requireSession(id, ctx.userId(), ctx.admin());
+            return Result.success(subagentRunService.list(id));
+        }));
+    }
+
+    @Operation(summary = "查看某个子智能体的只读子对话（V4.1 多 Agent 面板）",
+            description = "返回子任务摘要、prompt、结案报告与转录消息列表（user/assistant/tool）。"
+                    + "归父会话所有：不存在、不属于该父会话或越权统一 404。")
+    @GetMapping("/subagents/{runId}")
+    public Mono<Result<com.drwork.agent.agent.subagent.SubagentRunService.RunDetail>> subagentDetail(
+            @Parameter(description = "父会话 ID", required = true) @PathVariable String id,
+            @Parameter(description = "子任务运行 ID（sub_ 开头）", required = true) @PathVariable String runId) {
+        return ownershipGuard.currentContext().flatMap(ctx -> onBlocking(() -> {
+            requireSession(id, ctx.userId(), ctx.admin());
+            return Result.success(subagentRunService.detail(id, runId));
         }));
     }
 

@@ -22,6 +22,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * 两者不同步就意味着"子任务烧的钱不在任何账上"，上限永远不触发（§15.7.6 成本不变量）。
  *
  * @param parentSessionId     父会话 ID：工作区解析、成本归属、输出留存都按它走
+ * @param taskCallId          父回合里的 task tool_call_id：面板实时项与持久化子任务对齐用
  * @param userId              父会话的用户
  * @param description         短标题（界面展示）
  * @param prompt              完整任务说明（子智能体唯一的任务来源）
@@ -37,6 +38,7 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public record SubagentTaskRequest(
         String parentSessionId,
+        String taskCallId,
         String userId,
         String description,
         String prompt,
@@ -57,7 +59,7 @@ public record SubagentTaskRequest(
      * @param parentDefs  父会话同一批工具的 OpenAI 兼容定义（legacy Provider 回退路径要用；
      *                    两条出口必须给出一致的集合，否则换个 Provider 就换了权限）
      */
-    public static SubagentTaskRequest of(String parentSessionId, String userId,
+    public static SubagentTaskRequest of(String parentSessionId, String taskCallId, String userId,
                                          String description, String prompt,
                                          ChatModelProvider provider, ChatRequest parentRequest,
                                          List<ToolSpecification> parentTools,
@@ -76,7 +78,7 @@ public record SubagentTaskRequest(
         sub.setToolSpecifications(subTools);
         sub.setTools(filter(parentDefs, names));
 
-        return new SubagentTaskRequest(parentSessionId, userId, description, prompt,
+        return new SubagentTaskRequest(parentSessionId, taskCallId, userId, description, prompt,
                 provider, provider != null ? provider.getKey() : null,
                 sub, subTools, names,
                 taskTokens, taskTokenLimit, sessionTokenLimit, sessionTokensBefore);

@@ -9,6 +9,7 @@
  * <p>未收录的工具不隐藏、不报错：退回原始工具名 + 默认图标。新增工具时界面照常可用，
  * 只是少了一句中文，不需要同步改前端。
  */
+import { taskDescription, isSubagentFailure } from './subagents.js'
 
 /**
  * 工具名 → {label, 目标字段候选, 图标分类}；与后端 tool/* 的 NAME 常量一一对应。
@@ -42,7 +43,8 @@ const TOOL_META = {
   image_generation: { label: '已生成', target: ['prompt'], icon: 'image' },
   skill_load: { label: '加载技能', target: ['name'], icon: 'layers' },
   ask_user: { label: '向你确认', target: [], icon: 'tool' },
-  tool_result_read: { label: '查看结果', target: ['id'], icon: 'read' }
+  tool_result_read: { label: '查看结果', target: ['id'], icon: 'read' },
+  task: { label: '已派发', target: ['description'], icon: 'layers' }
 }
 
 /**
@@ -290,6 +292,25 @@ function toToolSegment(t) {
 }
 
 /**
+ * 子任务 task → 思考流里的轻量标识（不是可展开的工具步骤）。
+ *
+ * <p>子任务的完整过程在输入框上方「子任务」面板 / 只读详情里；思考流只留一行
+ * 「子任务 · 短标题」，让用户知道这一轮思考中途派发过子任务，又不把工具往返铺进时间线。
+ */
+function toSubtaskSegment(t) {
+  return {
+    kind: 'subtask',
+    id: t?.id || '',
+    description: taskDescription(t?.arguments),
+    status: isSubagentFailure(t?.result) ? 'failed' : 'done'
+  }
+}
+
+function invocationSegment(t) {
+  return t?.name === 'task' ? toSubtaskSegment(t) : toToolSegment(t)
+}
+
+/**
  * 历史消息 → 思考流时间线。
  *
  * <p>优先用后端落库的 {@code trace}：它是「这段思考有多少字符」+「接着调了哪个工具」的有序列表，
@@ -304,13 +325,16 @@ function toToolSegment(t) {
  */
 export function buildTraceSegments(msg) {
   if (!msg) return []
-  const invocations = Array.isArray(msg.toolInvocations) ? msg.toolInvocations : []
+  // task 子任务不在时间线里展开：只收成一行轻量标识，完整过程看上方「子任务」面板 / 只读详情
+  const invocations = Array.isArray(msg.toolInvocations)
+    ? msg.toolInvocations.filter(Boolean)
+    : []
   const reasoning = msg.reasoningContent || ''
   const steps = Array.isArray(msg.trace) ? msg.trace : []
 
   if (!steps.length) {
     const segs = reasoning ? [{ kind: 'reason', text: reasoning }] : []
-    invocations.forEach(t => segs.push(toToolSegment(t)))
+    invocations.forEach(t => segs.push(invocationSegment(t)))
     return segs
   }
 
@@ -329,11 +353,11 @@ export function buildTraceSegments(msg) {
       const idx = invocations.findIndex((t, i) => !used.has(i) && t?.id && t.id === step.id)
       if (idx < 0) continue
       used.add(idx)
-      segs.push(toToolSegment(invocations[idx]))
+      segs.push(invocationSegment(invocations[idx]))
     }
   }
   // 兜底 1: 时间线没引用到的调用（id 缺失或配对失败）补在末尾，至少不丢信息
-  invocations.forEach((t, i) => { if (!used.has(i)) segs.push(toToolSegment(t)) })
+  invocations.forEach((t, i) => { if (!used.has(i)) segs.push(invocationSegment(t)) })
   // 兜底 2: 切片没覆盖完的思考尾段（截断/改写过）补一段，避免文字凭空消失
   if (offset < reasoning.length) segs.push({ kind: 'reason', text: reasoning.slice(offset) })
   return segs

@@ -31,6 +31,13 @@
         </div>
       </div>
 
+      <!-- 子任务分派块（参考 WorkBuddy 协作分派）：放在思考流上方，完成/刷新后仍在顶部可见 -->
+      <SubtaskDispatch
+        v-if="subtaskItems.length"
+        :items="subtaskItems"
+        @open="$emit('open-subagent', $event)"
+      />
+
       <!-- 思考流: 思考文本 + 工具步骤在同一个折叠容器里, 与流式态同构 -->
       <ThinkingTrace
         v-if="traceSegments.length"
@@ -149,7 +156,9 @@ import WidgetFrame from '@/components/WidgetFrame.vue'
 import MessageSources from '@/components/MessageSources.vue'
 import MessageActions from '@/components/MessageActions.vue'
 import TokenDetailPopover from '@/components/TokenDetailPopover.vue'
+import SubtaskDispatch from '@/components/SubtaskDispatch.vue'
 import { buildTraceSegments } from '@/utils/toolTrace'
+import { buildSubtaskDispatchItems } from '@/utils/subagents'
 import { widgetsFromInvocations } from '@/utils/widget'
 import { isInterjection, stripInterjectMarker } from '@/utils/interject'
 import { hideBrokenFavicon, topFavicons } from '@/utils/sources'
@@ -199,9 +208,11 @@ const props = defineProps({
    * <p>两轮在库里是两条 assistant 消息(中间隔着用户对提问的回答), 展示上要合成一轮 ——
    * 时间线也就得由调用方拼好传进来, 否则本组件只能看到自己那一条的片段。
    */
-  mergedTrace: { type: Array, default: null }
+  mergedTrace: { type: Array, default: null },
+  /** taskCallId → 持久化子任务记录（消息内「子任务」区块用；有记录即可点击打开只读详情） */
+  subagentRuns: { type: Object, default: () => ({}) }
 })
-const emit = defineEmits(['update:editBuffer', 'start-edit', 'save-edit', 'cancel-edit', 'retry', 'rewind', 'undo-op', 'preview-image', 'preview-code', 'open-file', 'cite-click', 'feedback'])
+const emit = defineEmits(['update:editBuffer', 'start-edit', 'save-edit', 'cancel-edit', 'retry', 'rewind', 'undo-op', 'preview-image', 'preview-code', 'open-file', 'cite-click', 'feedback', 'open-subagent'])
 
 // ===== 编辑态 textarea: 打开即聚焦, 高度按内容长(同 ChatInputBox.autoGrowInput 的长法, 上限一致) =====
 const editTaRef = ref(null)
@@ -333,6 +344,10 @@ const isHidden = computed(() => {
 const traceSegments = computed(() => (props.mergedTrace != null
   ? props.mergedTrace
   : buildTraceSegments(props.msg)))
+/** 消息内的「子任务」分派项：完整过程在只读详情，这里保证回答完成后列表仍可见 */
+const subtaskItems = computed(() => props.msg?.role === 'assistant'
+  ? buildSubtaskDispatchItems(props.msg, props.subagentRuns, traceSegments.value)
+  : [])
 /** 来源组件的句柄: 点正文角标时让它展开并高亮对应卡片（卡片 DOM 在它内部） */
 const sourcesRef = ref(null)
 // 正文上方汇总行要的 favicon（来源卡片自己算一份，两处走同一个 util，避免图标不一致）
@@ -415,6 +430,8 @@ function onBubbleClick(e) {
 /* 让子元素各自收缩到内容宽度并靠右; 不加这句的话 .msg-content 是 flex:1 的满宽块,
    气泡会被拉满整行, "靠右"就看不出来了 */
 .msg-user .msg-content { display: flex; flex-direction: column; align-items: flex-end; }
+/* 用户气泡不必占满整行：限宽后长短提问都聚在右上方，阅读时不会和助手正文抢宽度 */
+.msg-user .msg-bubble-wrap { max-width: min(76%, 720px); }
 .msg-user .msg-bubble { max-width: 100%; padding: 8px 14px; line-height: var(--dcdr-lh-snug); background: var(--dcdr-accent-wash); border-color: var(--dcdr-accent-line); }
 /* 气泡首尾块去掉默认外边距: 单行短消息(如"继续")原先被 <p> 的 8px 上下边距撑成近乎正方形 */
 .msg-user .msg-bubble :deep(> :first-child) { margin-top: 0; }

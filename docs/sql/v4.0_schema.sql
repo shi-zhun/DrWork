@@ -480,5 +480,32 @@ ALTER TABLE session_worktrees ADD COLUMN IF NOT EXISTS status VARCHAR(16) NOT NU
 ALTER TABLE session_worktrees ADD COLUMN IF NOT EXISTS merged_at TIMESTAMP;
 ALTER TABLE session_worktrees ADD COLUMN IF NOT EXISTS cleaned_at TIMESTAMP;
 COMMENT ON COLUMN session_worktrees.status IS '任务状态(V4.2): active 进行中 / merged 已合并 / cleaned 已清理';
+
+-- =============================================================================
+-- V4.1 多 Agent 展示：子智能体执行记录与只读子对话转录
+-- 子任务内部消息不写入父会话 messages（保持上下文隔离），按 runId 单独保存 JSON 转录；
+-- 随父会话删除级联清理（SessionCleanupService）。
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS subagent_runs (
+    id                VARCHAR(64)  PRIMARY KEY,
+    parent_session_id VARCHAR(64)  NOT NULL,
+    task_call_id      VARCHAR(128),
+    description       VARCHAR(512),
+    prompt            TEXT,
+    status            VARCHAR(16)  NOT NULL DEFAULT 'done',
+    model             VARCHAR(128),
+    rounds            INTEGER      NOT NULL DEFAULT 0,
+    tool_calls        INTEGER      NOT NULL DEFAULT 0,
+    tokens            BIGINT       NOT NULL DEFAULT 0,
+    transcript_json   TEXT,
+    report_text       TEXT,
+    created_at        TIMESTAMP    NOT NULL DEFAULT now(),
+    finished_at       TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_subagent_run_session_time ON subagent_runs(parent_session_id, created_at);
+COMMENT ON TABLE subagent_runs IS '子智能体执行记录(V4.1 多 Agent): 面板列表 + 只读子对话转录';
+COMMENT ON COLUMN subagent_runs.task_call_id IS '父回合 task 工具的 tool_call_id，用于实时项与持久化项对齐';
+COMMENT ON COLUMN subagent_runs.transcript_json IS '子对话消息转录 JSON（user/assistant/tool，不含 system 契约）';
+COMMENT ON COLUMN subagent_runs.report_text IS '回传父模型的结案报告原文';
 COMMENT ON COLUMN session_worktrees.merged_at IS '合并回基础分支的时间（status=merged）';
 COMMENT ON COLUMN session_worktrees.cleaned_at IS '清理 worktree 目录与分支的时间（status=cleaned）';

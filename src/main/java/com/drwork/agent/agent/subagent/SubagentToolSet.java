@@ -90,13 +90,38 @@ public final class SubagentToolSet {
                 + "请只用清单里列出的工具，或在报告里写明这项能力是主智能体才有的。";
     }
 
-    /** 本轮第一个 task 调用；没有则 null（同一回合只跑一个子任务，见 §15.7.4） */
-    public static ChatChunk firstTaskCall(List<ChatChunk> calls) {
-        if (calls == null) return null;
+    /**
+     * 本轮全部 task 调用（按模型给出顺序）；没有则空列表。
+     * <p>编排层按 {@code agent.subagent.max-parallel} 决定并发数：默认 1 时仍只启动第一个、
+     * 其余回"未执行"，&gt;1 时用 Flux.merge 限流并行。
+     */
+    public static List<ChatChunk> taskCalls(List<ChatChunk> calls) {
+        if (calls == null) return List.of();
+        List<ChatChunk> out = new ArrayList<>();
         for (ChatChunk c : calls) {
-            if (TaskTool.NAME.equals(c.getTool())) return c;
+            if (TaskTool.NAME.equals(c.getTool())) out.add(c);
         }
-        return null;
+        return out;
+    }
+
+    /** 串行分支里其余 task 的显式回执：必须配对每个 tool_call，否则下一轮配对修复只能靠猜 */
+    public static final String SERIAL_SKIP_RESULT =
+            "未执行：同一回合已有子任务在跑（串行约束），本次调用被跳过。"
+                    + "如需再派一个，请在下一回合重新发起，或把 agent.subagent.max-parallel 调大。";
+
+    /**
+     * 本轮 task 调度计划：串行（maxParallel ≤ 1）时只跑第一个，其余列在 skipped；
+     * 并行时 toRun 为全部调用（限流由调用方的 Flux.merge 负责）。
+     */
+    public record RoundPlan(List<ChatChunk> toRun, List<ChatChunk> skipped, boolean parallel) {
+    }
+
+    public static RoundPlan planRound(List<ChatChunk> taskCalls, int maxParallel) {
+        if (taskCalls == null || taskCalls.isEmpty()) return new RoundPlan(List.of(), List.of(), maxParallel > 1);
+        if (maxParallel <= 1) {
+            return new RoundPlan(List.of(taskCalls.get(0)), taskCalls.subList(1, taskCalls.size()), false);
+        }
+        return new RoundPlan(List.copyOf(taskCalls), List.of(), true);
     }
 
     /** 去掉 task 调用后的其余调用（它们照旧走 executeTools 的同步执行） */

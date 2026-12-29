@@ -57,9 +57,11 @@ import java.util.stream.Collectors;
  * 打不断、线程一直被占着、中间过程也没法反馈给界面。这里返回一条 Flux，挂在父回合的工具链上：
  * 父被 dispose 时它跟着停；{@link #cancel(String)} 还能在同步工具执行的空档里把它按住。
  *
- * <h2>串行</h2>
- * {@link #active} 按父会话保存"当前唯一在跑的子任务"。串行的三条硬理由见 {@code docs/02-版本规划/V4.0-规划} §15.7.4
- * （journal 快照会交错 / 改动面板无法归属 / 记账是单任务累加器）。
+ * <h2>并行与上限</h2>
+ * {@code agent.subagent.max-parallel}（默认 1 = 保持串行）控制同一父会话内同时运行的子任务数：
+ * 编排层用 {@code Flux.merge(..., maxParallel)} 限流，{@link #active} 按父会话登记<b>多个</b>
+ * {@link SubagentRun}，取消时一起终止。工作区写/改/删由工具层的 {@code WorkspaceFileLocks}
+ * 按工作区串行落盘，避免 journal 快照交错；模型调用与只读工具真正并行。
  */
 @Slf4j
 @Component
@@ -73,13 +75,19 @@ public class SubagentService {
     private final FrameworkToolExecutorBridge toolBridge;
     private final CostTracker costTracker;
     private final WorkspacePromptProvider workspacePromptProvider;
+    private final SubagentRunService runService;
     private final ObjectMapper mapper = new ObjectMapper();
 
-    /** 父会话 → 当前在跑的子任务（串行：至多一个） */
-    private final Map<String, SubagentRun> active = new ConcurrentHashMap<>();
+    /** 父会话 → 当前在跑的子任务集合（并发上限由编排层的 Flux.merge 控制） */
+    private final Map<String, Set<SubagentRun>> active = new ConcurrentHashMap<>();
 
     public boolean enabled() {
         return properties.isEnabled();
+    }
+
+    /** 同一父会话内允许同时运行的子任务数（配置 &lt; 1 按 1 处理） */
+    public int maxParallel() {
+        return Math.max(1, properties.getMaxParallel());
     }
 
     /**
@@ -92,22 +100,28 @@ public class SubagentService {
     }
 
     /**
-     * 取消某个父会话正在跑的子任务。
+     * 取消某个父会话正在跑的全部子任务。
      *
-     * @return 是否真的有一个子任务被取消
+     * @return 是否真的有子任务被取消
      */
     public boolean cancel(String parentSessionId) {
         if (parentSessionId == null) return false;
-        SubagentRun run = active.get(parentSessionId);
-        if (run == null) return false;
-        log.info("父会话 {} 中断, 终止子任务 {}", parentSessionId, run.runId());
-        run.cancel();
-        return true;
+        Set<SubagentRun> runs = active.get(parentSessionId);
+        if (runs == null || runs.isEmpty()) return false;
+        boolean any = false;
+        for (SubagentRun run : runs) {
+            log.info("父会话 {} 中断, 终止子任务 {}", parentSessionId, run.runId());
+            run.cancel();
+            any = true;
+        }
+        return any;
     }
 
     /** 当前是否有子任务在跑（测试与排查用） */
     public boolean isRunning(String parentSessionId) {
-        return parentSessionId != null && active.containsKey(parentSessionId);
+        if (parentSessionId == null) return false;
+        Set<SubagentRun> runs = active.get(parentSessionId);
+        return runs != null && !runs.isEmpty();
     }
 
     /**
@@ -131,13 +145,7 @@ public class SubagentService {
         SubagentRun run = new SubagentRun(
                 "sub_" + UUID.randomUUID().toString().replace("-", "").substring(0, 8),
                 task.parentSessionId());
-        SubagentRun displaced = active.put(task.parentSessionId(), run);
-        if (displaced != null) {
-            // 串行约束下不该发生; 真发生了说明上一次的收尾没跑到 —— 先掐掉旧的, 否则它再也不可取消
-            log.warn("父会话 {} 已有子任务 {} 在跑, 取消它以启动 {}",
-                    task.parentSessionId(), displaced.runId(), run.runId());
-            displaced.cancel();
-        }
+        active.computeIfAbsent(task.parentSessionId(), k -> ConcurrentHashMap.newKeySet()).add(run);
 
         State st = new State();
         List<Message> messages = new ArrayList<>(2);
@@ -145,10 +153,20 @@ public class SubagentService {
         messages.add(Message.user(task.prompt()));
 
         return loop(task, run, st, messages)
-                .then(Mono.fromCallable(() -> buildReport(task, st)
-                        .toText(properties.getReportMaxChars())))
+                .then(Mono.fromCallable(() -> {
+                    SubagentReport report = buildReport(task, st);
+                    String text = report.toText(properties.getReportMaxChars());
+                    String status = st.cancelled ? "cancelled" : (report.failed() ? "failed" : "done");
+                    runService.record(task, run, status, report, text, List.copyOf(messages),
+                            st.changes, st.round, st.toolCalls);
+                    return text;
+                }).subscribeOn(Schedulers.boundedElastic()))
                 .doFinally(signal -> {
-                    active.remove(task.parentSessionId(), run);
+                    // 只摘掉自己这一条 run；空集合用 compute 原子移除，避免与并发新增互相覆盖
+                    active.computeIfPresent(task.parentSessionId(), (k, runs) -> {
+                        runs.remove(run);
+                        return runs.isEmpty() ? null : runs;
+                    });
                     // 释放潜在的订阅引用: 完成/取消后都不该再有"在途请求"可被 dispose
                     run.cancel();
                     log.info("子任务 {} 结束({}), 父会话 {}, 轮次 {}, token {}",
@@ -183,11 +201,13 @@ public class SubagentService {
                 return Mono.empty();
             }
             st.round++;
-            Turn turn = new Turn();
+            SubagentTurn turn = new SubagentTurn();
             return task.provider().stream(task.subRequest(), List.copyOf(messages), false)
                     .doOnNext(turn::collect)
                     // 把本轮的订阅登记进 run: 父会话中断时能立刻 cancel 这条子流
                     .doOnSubscribe(sub -> run.track(sub::cancel))
+                    // 取消时让子流正常收尾, 否则下游 then(...) 永远等不到完成、doFinally 不执行
+                    .takeUntilOther(run.cancellation())
                     .then(Mono.fromCallable(() -> afterTurn(task, run, st, messages, turn))
                             // 工具是同步执行的(磁盘 IO), 必须离开 HTTP 回调线程
                             .subscribeOn(Schedulers.boundedElastic()))
@@ -207,10 +227,14 @@ public class SubagentService {
      * @return true = 还要继续下一轮
      */
     private boolean afterTurn(SubagentTaskRequest task, SubagentRun run, State st,
-                              List<Message> messages, Turn turn) {
+                              List<Message> messages, SubagentTurn turn) {
         run.clearInFlight();
         recordUsage(task, st, turn);
 
+        if (run.isCancelled()) {
+            st.cancelled = true;
+            return false;
+        }
         if (turn.error != null) {
             st.failure = "第 " + st.round + " 轮：" + turn.error;
             return false;
@@ -220,7 +244,8 @@ public class SubagentService {
             if (!st.finalText.isEmpty()) {
                 // 保留子任务自己的最后一轮正文: 下一轮若仍需生成(不会发生)也要能配对;
                 // 更重要的是它不进父历史, 只在这里的内存列表里
-                messages.add(Message.assistant(st.finalText, task.modelName()));
+                String reasoning = turn.reasoning.toString();
+                messages.add(Message.assistant(st.finalText, reasoning.isBlank() ? null : reasoning, task.modelName()));
             }
             return false;
         }
@@ -283,7 +308,7 @@ public class SubagentService {
      * 同时失守）；② 以父会话 + {@link CostSource#SUBAGENT} 落库（报表能单列子任务成本）；
      * ③ 子任务自己记一份（报告里的"token K"）。
      */
-    private void recordUsage(SubagentTaskRequest task, State st, Turn turn) {
+    private void recordUsage(SubagentTaskRequest task, State st, SubagentTurn turn) {
         ChatResponse.TokenUsage usage = turn.usage;
         if (usage == null) return;
         long total = usage.getTotal() > 0 ? usage.getTotal() : usage.getPrompt() + usage.getCompletion();
@@ -352,11 +377,13 @@ public class SubagentService {
         return fragment.getText();
     }
 
-    private Message assistantToolCalls(Turn turn, String modelName) {
+    private Message assistantToolCalls(SubagentTurn turn, String modelName) {
         Message msg = new Message();
         msg.setRole("assistant");
         String text = turn.text.toString().trim();
         msg.setContent(text.isEmpty() ? null : text);
+        String reasoning = turn.reasoning.toString();
+        msg.setReasoningContent(reasoning.isBlank() ? null : reasoning);
         msg.setModel(modelName);
         List<Map<String, Object>> calls = new ArrayList<>(turn.toolCalls.size());
         for (ChatChunk call : turn.toolCalls) {
@@ -414,12 +441,16 @@ public class SubagentService {
                 st.toolCalls, unresolved, st.round, st.tokens, st.failure != null);
     }
 
-    /** 未执行时也要回一份结构完整的报告（父模型不能从"报告很短"里猜） */
+    /** 未执行时也要回一份结构完整的报告（父模型不能从"报告很短"里猜），并记入子任务面板 */
     private String notRun(SubagentTaskRequest task, String reason) {
         SubagentReport report = new SubagentReport(task.description(),
                 "失败：" + reason, List.of(), "", 0,
                 List.of("子任务未执行"), 0, 0, true);
-        return report.toText(properties.getReportMaxChars());
+        String text = report.toText(properties.getReportMaxChars());
+        String prompt = task.prompt() == null ? "" : task.prompt();
+        runService.record(task, null, "failed", report, text, List.of(Message.user(prompt)),
+                Map.of(), 0, 0);
+        return text;
     }
 
     // ==================== 小工具 ====================
@@ -470,33 +501,6 @@ public class SubagentService {
         while (t.getCause() != null && t.getCause() != t) t = t.getCause();
         String msg = t.getMessage();
         return msg == null || msg.isBlank() ? t.getClass().getSimpleName() : msg;
-    }
-
-    /** 一轮模型输出的采集结果 */
-    private static final class Turn {
-        final StringBuilder text = new StringBuilder();
-        final List<ChatChunk> toolCalls = new ArrayList<>();
-        ChatResponse.TokenUsage usage;
-        String error;
-
-        void collect(ChatChunk chunk) {
-            String type = chunk.getType();
-            if ("chunk".equals(type)) {
-                if (chunk.getContent() != null) text.append(chunk.getContent());
-                return;
-            }
-            if ("usage".equals(type) && chunk.getTokenUsage() != null) {
-                usage = chunk.getTokenUsage();
-                return;
-            }
-            if ("tool_call".equals(type)) {
-                toolCalls.add(chunk);
-                return;
-            }
-            if ("error".equals(type) && chunk.getMessage() != null) {
-                error = chunk.getMessage();
-            }
-        }
     }
 
     /** 一次子任务的可变状态（只在 boundedElastic 线程内改, 取消标志除外） */

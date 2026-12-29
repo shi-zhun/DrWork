@@ -12,8 +12,6 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -106,16 +104,34 @@ class SubagentToolSetTest {
     }
 
     @Test
-    @DisplayName("本轮只认第一个 task 调用, 其余调用照旧交给 executeTools")
-    void firstTaskCallAndSplit() {
+    @DisplayName("本轮全部 task 调用按顺序取出, 其余调用照旧交给 executeTools")
+    void taskCallsAndSplit() {
         ChatChunk read = ChatChunk.toolCall("c1", "workspace_read", "{}");
         ChatChunk task1 = ChatChunk.toolCall("c2", TaskTool.NAME, "{}");
         ChatChunk task2 = ChatChunk.toolCall("c3", TaskTool.NAME, "{}");
         List<ChatChunk> round = List.of(read, task1, task2);
 
-        assertSame(task1, SubagentToolSet.firstTaskCall(round));
+        assertEquals(List.of(task1, task2), SubagentToolSet.taskCalls(round));
         assertEquals(List.of(read), SubagentToolSet.withoutTaskCalls(round));
-        assertNull(SubagentToolSet.firstTaskCall(List.of(read)));
-        assertNull(SubagentToolSet.firstTaskCall(null));
+        assertTrue(SubagentToolSet.taskCalls(List.of(read)).isEmpty());
+        assertTrue(SubagentToolSet.taskCalls(null).isEmpty());
+    }
+
+    @Test
+    @DisplayName("调度计划: 默认串行只跑第一个且其余显式回未执行, max-parallel>1 全部进入并行")
+    void planRoundSerialVsParallel() {
+        ChatChunk task1 = ChatChunk.toolCall("c1", TaskTool.NAME, "{}");
+        ChatChunk task2 = ChatChunk.toolCall("c2", TaskTool.NAME, "{}");
+
+        SubagentToolSet.RoundPlan serial = SubagentToolSet.planRound(List.of(task1, task2), 1);
+        assertFalse(serial.parallel());
+        assertEquals(List.of(task1), serial.toRun());
+        assertEquals(List.of(task2), serial.skipped());
+        assertTrue(SubagentToolSet.SERIAL_SKIP_RESULT.contains("同一回合已有子任务在跑（串行约束）"));
+
+        SubagentToolSet.RoundPlan parallel = SubagentToolSet.planRound(List.of(task1, task2), 4);
+        assertTrue(parallel.parallel());
+        assertEquals(List.of(task1, task2), parallel.toRun());
+        assertTrue(parallel.skipped().isEmpty());
     }
 }

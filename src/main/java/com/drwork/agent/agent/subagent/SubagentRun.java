@@ -2,7 +2,10 @@ package com.drwork.agent.agent.subagent;
 
 import lombok.extern.slf4j.Slf4j;
 import reactor.core.Disposable;
+import reactor.core.publisher.Mono;
+import reactor.core.publisher.Sinks;
 
+import java.time.LocalDateTime;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -30,10 +33,20 @@ public final class SubagentRun {
 
     private final String parentSessionId;
 
+    /** 子任务开始时间，供执行记录/子对话列表排序使用 */
+    private final LocalDateTime startedAt = LocalDateTime.now();
+
     private final AtomicBoolean cancelled = new AtomicBoolean(false);
 
     /** 当前正在跑的模型流订阅；为空表示此刻没有在途请求 */
     private final AtomicReference<Disposable> inFlight = new AtomicReference<>();
+
+    /**
+     * 取消信号：子循环用 {@code takeUntilOther} 挂上它。
+     * <p>只 dispose 模型流订阅不会让下游 {@code then(...)} 结束，外层 {@code doFinally}
+     * 也就不会执行（active 集合残留）；用信号把整条子流正常收尾，报告与清理都能走到。
+     */
+    private final Sinks.Empty<Void> cancelSignal = Sinks.empty();
 
     public SubagentRun(String runId, String parentSessionId) {
         this.runId = runId;
@@ -46,6 +59,10 @@ public final class SubagentRun {
 
     public String parentSessionId() {
         return parentSessionId;
+    }
+
+    public LocalDateTime startedAt() {
+        return startedAt;
     }
 
     /**
@@ -73,6 +90,7 @@ public final class SubagentRun {
      */
     public void cancel() {
         cancelled.set(true);
+        cancelSignal.tryEmitEmpty();
         Disposable handle = inFlight.getAndSet(null);
         if (handle != null && !handle.isDisposed()) {
             try {
@@ -86,5 +104,10 @@ public final class SubagentRun {
 
     public boolean isCancelled() {
         return cancelled.get();
+    }
+
+    /** 取消信号 Mono：发射即终止（无值完成），供子循环 {@code takeUntilOther} 使用 */
+    public Mono<Void> cancellation() {
+        return cancelSignal.asMono();
     }
 }

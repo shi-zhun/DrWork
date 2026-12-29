@@ -65,6 +65,55 @@ test('失败结果带上原因，无法识别的结果不硬编效果', () => {
   assert.equal(describeEffect('workspace_read', ''), null)
 })
 
+const TASK_REPORT = `## 子任务结案报告：统一日志
+结论：日志已统一。
+改动：
+  - src/A.java（修改）
+  - src/B.java（新增）
+执行：共 3 次工具调用（workspace_read×2、workspace_edit×1）
+未完成 / 不确定：
+  - 测试未跑
+统计：轮次 2，工具调用 3，token 30`
+
+test('子智能体结案报告解析出结论/改动/未完成/统计', () => {
+  const eff = describeEffect('task', TASK_REPORT)
+  assert.equal(eff.kind, 'task')
+  assert.equal(eff.title, '统一日志')
+  assert.equal(eff.conclusion, '日志已统一。')
+  assert.equal(eff.failed, false)
+  assert.equal(eff.locator, '改动 2 个文件')
+  assert.deepEqual(eff.changes, ['src/A.java（修改）', 'src/B.java（新增）'])
+  assert.deepEqual(eff.unresolved, ['测试未跑'])
+  assert.equal(eff.execution, '共 3 次工具调用（workspace_read×2、workspace_edit×1）')
+  assert.equal(eff.stats, '轮次 2，工具调用 3，token 30')
+})
+
+test('子智能体失败报告标失败，占位项不当作清单', () => {
+  const report = `## 子任务结案报告：查调用链
+结论：失败：第 1 轮模型调用失败：timeout
+改动：（无文件改动）
+执行：共 0 次工具调用
+未完成 / 不确定：（无）
+统计：轮次 1，工具调用 0，token 10`
+  const eff = describeEffect('task', report)
+  assert.equal(eff.kind, 'task')
+  assert.equal(eff.failed, true)
+  assert.equal(eff.locator, '失败')
+  assert.deepEqual(eff.changes, [])
+  assert.deepEqual(eff.unresolved, [])
+})
+
+test('task 未执行/被串行跳过按失败展示', () => {
+  const missing = describeEffect('task', 'task 未执行：缺少 prompt，必须给一份自包含的任务说明')
+  assert.equal(missing.kind, 'error')
+  assert.equal(missing.locator, '未执行')
+  assert.match(missing.message, /缺少 prompt/)
+
+  const skipped = describeEffect('task', '未执行：同一回合已有子任务在跑（串行约束），本次调用被跳过。')
+  assert.equal(skipped.kind, 'error')
+  assert.equal(skipped.locator, '未执行')
+})
+
 test('只有带 opId 的编辑/写入才按版本链拉 diff', () => {
   assert.equal(canLoadDiff('workspace_edit', 'op_1'), true)
   assert.equal(canLoadDiff('workspace_write', 'op_1'), true)

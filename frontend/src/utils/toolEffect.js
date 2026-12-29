@@ -78,7 +78,58 @@ export function describeEffect(name, result) {
     if (text.includes('符号链接已删除')) return { kind: 'delete', summary: '符号链接已删除', locator: '已删除链接' }
     return null
   }
+  if (name === 'task') return taskEffect(text)
   return null
+}
+
+const TASK_REPORT_HEAD = '## 子任务结案报告：'
+
+/** 结案报告的结构化解析：只认后端 SubagentReport 的固定段落，认不出退回原始文本 */
+function parseTaskReport(text) {
+  const out = { title: '', conclusion: '', changes: [], unresolved: [], execution: '', stats: '' }
+  let section = ''
+  const keep = (s) => Boolean(s) && s !== '（无）' && s !== '（无文件改动）'
+  const push = (list, item) => { if (keep(item)) list.push(item) }
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim()
+    if (!line) continue
+    if (line.startsWith(TASK_REPORT_HEAD)) { out.title = line.slice(TASK_REPORT_HEAD.length).trim(); section = ''; continue }
+    if (line.startsWith('结论：')) { out.conclusion = line.slice(3).trim(); section = 'conclusion'; continue }
+    if (line.startsWith('改动：')) { push(out.changes, line.slice(3).trim()); section = 'changes'; continue }
+    if (line.startsWith('执行：')) { out.execution = line.slice(3).trim(); section = ''; continue }
+    if (line.startsWith('未完成 / 不确定：')) { push(out.unresolved, line.slice(10).trim()); section = 'unresolved'; continue }
+    if (line.startsWith('统计：')) { out.stats = line.slice(3).trim(); section = ''; continue }
+    if (line.startsWith('- ')) {
+      const item = line.slice(2).trim()
+      if (section === 'changes') push(out.changes, item)
+      else if (section === 'unresolved') push(out.unresolved, item)
+      else if (section === 'conclusion') out.conclusion += (out.conclusion ? '\n' : '') + line
+      continue
+    }
+    if (section === 'conclusion') out.conclusion += (out.conclusion ? '\n' : '') + line
+  }
+  return out
+}
+
+function taskEffect(text) {
+  const first = text.split('\n', 1)[0].trim()
+  if (/^(task 未执行|未执行：)/.test(first)) {
+    return { kind: 'error', locator: '未执行', message: first }
+  }
+  if (!text.includes(TASK_REPORT_HEAD)) return null
+  const report = parseTaskReport(text)
+  const failed = report.conclusion.startsWith('失败')
+  return {
+    kind: 'task',
+    title: report.title,
+    conclusion: report.conclusion,
+    failed,
+    locator: failed ? '失败' : (report.changes.length ? `改动 ${report.changes.length} 个文件` : '完成'),
+    changes: report.changes,
+    unresolved: report.unresolved,
+    execution: report.execution,
+    stats: report.stats
+  }
 }
 
 /** 修改过文件的工具: 展开时按 opId 取这一步相对上一版的 diff(后端 TextDiff.Result 结构化行) */

@@ -3,5 +3,6 @@
 @import './theme.css';
 @import './diff.css';
 @import './gradients.css';
+@import './branched-menu.css';
 /* 必须放在 theme.css 之后：它只调形状与尺寸，颜色仍读 --el-* 变量 */
 @import './element.css';

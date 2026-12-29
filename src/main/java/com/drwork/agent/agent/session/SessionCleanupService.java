@@ -40,6 +40,8 @@ public class SessionCleanupService {
     private final com.drwork.agent.repository.TodoItemRepository todoItemRepository;
     /** V4.0 批 3: 挂起中的审批请求同理 —— 会话没了就再没有人能点"允许" */
     private final com.drwork.agent.repository.ExecApprovalRequestRepository execApprovalRequestRepository;
+    /** V4.1 多 Agent: 子任务执行记录与子对话转录随会话清理 */
+    private final com.drwork.agent.repository.SubagentRunRepository subagentRunRepository;
     private final ChatMemory memory;
 
     /**
@@ -57,6 +59,7 @@ public class SessionCleanupService {
         feedbackService.deleteBySession(sessionId);
         todoItemRepository.deleteBySessionId(sessionId);
         execApprovalRequestRepository.deleteBySessionId(sessionId);
+        subagentRunRepository.deleteByParentSessionId(sessionId);
         int detachedLogs = llmCallLogRepository.detachSession(sessionId);
         int detachedCompactions = contextCompactionRepository.detachSession(sessionId);
         memory.clear(sessionId);

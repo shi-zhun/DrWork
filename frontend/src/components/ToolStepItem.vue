@@ -25,6 +25,11 @@
       <template v-if="effect">
         <div v-if="effect.kind === 'error'" class="tt-fail">{{ effect.message }}</div>
 
+        <template v-else-if="effect.kind === 'task'">
+          <div class="tt-detail-label">子任务结案报告</div>
+          <SubagentReport :effect="effect" />
+        </template>
+
         <template v-else-if="effect.kind === 'read'">
           <div class="tt-detail-label">读取范围</div>
           <div class="tt-reads">
@@ -121,6 +126,7 @@ import { fmtDuration } from '@/utils/format'
 import { fileTypeIconOf } from '@/utils/fileTypeIcon'
 import FileTypeIcon from '@/components/FileTypeIcon.vue'
 import ToolDiff from '@/components/ToolDiff.vue'
+import SubagentReport from '@/components/SubagentReport.vue'
 
 const props = defineProps({
   /** {name, args, result, status, id, opId, ms} */
@@ -142,10 +148,7 @@ const info = computed(() => describeTool(props.seg.name, props.seg.args))
 const effect = computed(() => describeEffect(props.seg.name, props.seg.result))
 
 /** 文件类工具在行首显示彩色文件类型图标（HTML 盾牌 / JS 黄块…），其它工具仍用动作线框图标 */
-const FILE_TOOLS = new Set([
-  'workspace_read', 'workspace_write', 'workspace_edit',
-  'workspace_delete', 'workspace_list', 'present_files'
-])
+const FILE_TOOLS = new Set(['workspace_read', 'workspace_write', 'workspace_edit', 'workspace_delete', 'workspace_list', 'present_files'])
 const fileIcon = computed(() => {
   if (!FILE_TOOLS.has(props.seg.name)) return null
   const p = pathOfArgs(props.seg.args) || firstListedPath(props.seg.args)
@@ -164,7 +167,7 @@ function firstListedPath(raw) {
   }
 }
 const status = computed(() => props.seg.status || 'done')
-const isError = computed(() => status.value === 'error' || effect.value?.kind === 'error')
+const isError = computed(() => status.value === 'error' || effect.value?.kind === 'error' || effect.value?.failed === true)
 const exec = computed(() => (status.value === 'running' ? null : execBadge(props.seg.name, props.seg.result)))
 const argsText = computed(() => prettyArgs(props.seg.args))
 const resultText = computed(() => (props.seg.result ? clipText(props.seg.result) : ''))
@@ -181,10 +184,7 @@ const firstDiffLine = computed(() => {
   const eq = rows.find((l) => l.type === 'equal' && l.newNo > 0)
   return eq ? eq.newNo : 1
 })
-const changeTitle = computed(() => {
-  if (effect.value?.kind === 'edit') return '改动内容'
-  return effect.value?.mode === 'overwrite' ? '覆写内容' : '新文件内容'
-})
+const changeTitle = computed(() => effect.value?.kind === 'edit' ? '改动内容' : (effect.value?.mode === 'overwrite' ? '覆写内容' : '新文件内容'))
 /** 行内定位符：diff 拿到后显示 +x −y，否则退回效果层摘要；绝不从入参 offset/limit 推 */
 const locator = computed(() => {
   if (diff.value && needsDiff.value) return `+${diff.value.added || 0} −${diff.value.removed || 0}`

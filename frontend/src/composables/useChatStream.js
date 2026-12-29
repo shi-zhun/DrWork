@@ -4,6 +4,7 @@ import { getMessages, interjectChat, stopChat, streamChat, streamChatImage, uplo
 import { useMarkdown } from '@/composables/useMarkdown'
 import { stablePrefixLength } from '@/utils/streamMarkdown'
 import { isFatalChatError } from '@/utils/followUpSuggestions'
+import { taskDescription, isSubagentFailure } from '@/utils/subagents'
 
 /** 流式渲染节流间隔(ms): 约 12 帧/秒。再快没有人眼能分辨, 只是白烧 CPU */
 const STREAM_RENDER_INTERVAL = 80
@@ -155,12 +156,19 @@ export function useChatStream(ctx) {
    * "所有想法 → 所有工具"。按到达顺序落到同一条数组里, 才是模型真实的"想了→做了→又想了"。
    */
   const streamTrace = ref([])
-  /** 本轮工具调用清单(供落库与刷新后对齐): 从时间线里派生, 不再单独维护一份 */
-  const streamToolInvocations = computed(() =>
-    streamTrace.value.filter(s => s.kind === 'tool')
-      .map(s => ({ name: s.name, id: s.id, arguments: s.args, result: s.result || '', opId: s.opId || '' })))
-  /** 工具执行中的实时提示会重复描述正在跑的那一步, 交给时间线自己的行状态就够了 */
-  const traceLiveNote = computed(() => (/^正在调用工具/.test(statusHint.value) ? '' : statusHint.value))
+  /** 本轮实时子任务（task）：完整状态喂输入框上方「子任务」面板；思考流只记一行轻量标识 */
+  const streamSubagents = ref([])
+  /** 本轮工具调用清单(供落库与刷新后对齐): 从时间线 + 子任务面板派生 */
+  const streamToolInvocations = computed(() => {
+    const tools = streamTrace.value.filter(s => s.kind === 'tool')
+      .map(s => ({ name: s.name, id: s.id, arguments: s.args, result: s.result || '', opId: s.opId || '' }))
+    const tasks = streamSubagents.value.map(s => ({
+      name: 'task', id: s.taskCallId, arguments: s.args || '', result: s.result || '', opId: ''
+    }))
+    return tools.concat(tasks)
+  })
+  /** 工具执行中的实时提示会重复描述正在跑的那一步, 交给时间线自己的行状态就够了；子任务提示移到多 Agent 面板 */
+  const traceLiveNote = computed(() => (/^(正在调用工具|已派出子任务)/.test(statusHint.value) ? '' : statusHint.value))
 
   /** 追加思考文本: 同一次推理是逐 token 到达的, 必须追加到最后一段而不是每 token 新起一段 */
   function appendReasoning(text) {
@@ -170,8 +178,26 @@ export function useChatStream(ctx) {
     else streamTrace.value.push({ kind: 'reason', text })
   }
 
-  /** 工具开始执行: 先入时间线并标记 running, 结果到达时原地翻成 done/error */
+  /** 工具开始执行: task 进「子任务」面板 + 思考流一行轻量标识；其它工具入时间线并标记 running, 结果到达时原地翻成 done/error */
   function beginToolStep(call) {
+    if (call.tool === 'task') {
+      const description = taskDescription(call.args)
+      streamSubagents.value.push({
+        taskCallId: call.id,
+        description,
+        args: call.args || '',
+        result: '',
+        status: 'running',
+        startedAt: Date.now()
+      })
+      streamTrace.value.push({
+        kind: 'subtask',
+        id: call.id,
+        description,
+        status: 'running'
+      })
+      return
+    }
     streamTrace.value.push({
       kind: 'tool',
       name: call.tool,
@@ -193,6 +219,19 @@ export function useChatStream(ctx) {
   function finishToolStep(chunk) {
     const steps = streamTrace.value
     const result = chunk.result
+    if (chunk.tool === 'task') {
+      const task = streamSubagents.value.find(s => s.taskCallId === chunk.id)
+        || [...streamSubagents.value].reverse().find(s => s.status === 'running')
+      if (task) {
+        task.result = result || ''
+        task.status = isSubagentFailure(result) ? 'failed' : 'done'
+      }
+      const mark = streamTrace.value.find(s => s.kind === 'subtask' && s.id && s.id === chunk.id)
+        || [...streamTrace.value].reverse().find(s => s.kind === 'subtask' && s.status === 'running')
+      if (mark) mark.status = isSubagentFailure(result) ? 'failed' : 'done'
+      ctx.refreshSubagents?.()
+      return
+    }
     let idx = -1
     if (chunk.id) {
       idx = steps.findIndex(s => s.kind === 'tool' && s.id === chunk.id && s.status === 'running')
@@ -216,7 +255,11 @@ export function useChatStream(ctx) {
 
   /** 出错收尾: 仍在 running 的步骤不会再有结果, 标成失败, 避免时间线上永远转圈 */
   function failRunningTools() {
-    streamTrace.value.forEach(s => { if (s.kind === 'tool' && s.status === 'running') s.status = 'error' })
+    streamTrace.value.forEach(s => {
+      if (s.kind === 'tool' && s.status === 'running') s.status = 'error'
+      if (s.kind === 'subtask' && s.status === 'running') s.status = 'cancelled'
+    })
+    streamSubagents.value.forEach(s => { if (s.status === 'running') s.status = 'cancelled' })
   }
 
   // ===== 流的公共收尾 =====
@@ -229,6 +272,7 @@ export function useChatStream(ctx) {
     streamWidgets.value = []
     streamSources.value = []
     streamTrace.value = []
+    streamSubagents.value = []
     statusHint.value = keepHint
     pipeline.value = null
     interruptedRef.value = false
@@ -320,6 +364,7 @@ export function useChatStream(ctx) {
         ctx.loadSessions()
         ctx.loadTodos()
         ctx.refreshPanels()
+        ctx.refreshSubagents?.()
         ctx.scrollBottom()
       },
       (e) => {
@@ -653,6 +698,7 @@ export function useChatStream(ctx) {
         streamImages.value = []
         streamWidgets.value = []
         streamTrace.value = []
+        streamSubagents.value = []
         statusHint.value = ''
         pipeline.value = null
         streamSessionId.value = null
@@ -665,6 +711,7 @@ export function useChatStream(ctx) {
         // 模型这一轮可能刚改过文件 / 刚跑过命令, 两个面板的计数要跟着走,
         // 否则用户得手动点开面板才看到(命令输出尤其: 数字不变会让人以为没留存)
         ctx.refreshPanels()
+        ctx.refreshSubagents?.()
         // 将后端 seq 回写到本地消息, 以支持编辑/重试时按 seq 截断历史(同样仅在归属会话当前展示时)
         if (stillOnOwnerSession && ctx.currentSessionId.value) {
           getMessages(ctx.currentSessionId.value)
@@ -882,7 +929,7 @@ export function useChatStream(ctx) {
   return {
     streaming, streamFailed, streamSessionId, streamContent, streamHtml,
     reasoningContent, streamImages, streamWidgets, statusHint, streamStartedAt,
-    pipeline, streamSources, streamTrace, streamToolInvocations, traceLiveNote,
+    pipeline, streamSources, streamTrace, streamSubagents, streamToolInvocations, traceLiveNote,
     interjecting, appendReasoning, beginToolStep, finishToolStep, failRunningTools,
     waitStreamingEnd, interject, send, sendImage, stop, runContinuation
   }

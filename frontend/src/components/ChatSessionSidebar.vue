@@ -71,6 +71,7 @@
           :workspace-id="g.workspace.id"
           :git-available="g.workspace.gitAvailable"
           :refresh-key="branchRefreshKey"
+          :active="g.workspace.id === (currentWorkspaceId || '')"
           hide-init
           @switched="$emit('git-switched', $event)"
         />

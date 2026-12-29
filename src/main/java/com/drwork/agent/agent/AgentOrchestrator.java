@@ -955,12 +955,12 @@ public class AgentOrchestrator {
                                             // V4.0 批 4 子智能体: task 不进 executeTools —— 它要一条可取消的
                                             // 嵌套异步链, 而 executeTools 是同步 for(见 docs/02-版本规划/V4.0-规划 §15.7.7)。
                                             // 开关关着时不接这个分支: 让 task 落回"工具不存在", 行为等于批 3。
-                                            ChatChunk taskCall = subagentService.enabled()
-                                                    ? SubagentToolSet.firstTaskCall(currentRound) : null;
-                                            if (taskCall == null) {
+                                            List<ChatChunk> taskCalls = subagentService.enabled()
+                                                    ? SubagentToolSet.taskCalls(currentRound) : List.of();
+                                            if (taskCalls.isEmpty()) {
                                                 return restTools;
                                             }
-                                            return runSubagentRound(taskCall, currentRound, request, provider, sessId,
+                                            return runSubagentRound(taskCalls, request, provider, sessId,
                                                     currentUserId, toolDefs, taskTokens, taskMaxTokens,
                                                     maxTokensPerSession, ctx.sessionTokensBefore(), resultsById)
                                                     .concatWith(restTools);
@@ -1705,15 +1705,49 @@ public class AgentOrchestrator {
      * <p><b>只把报告写进 resultsById</b>: 子任务的中间往返一条都不进父 history。
      * 这是"上下文隔离"的全部兑现方式 —— 父会话只会多出一条 tool 消息(结案报告)。
      *
+     * <p><b>并行</b>: 并发数取 {@code agent.subagent.max-parallel}（默认 1 = 串行）。默认串行时
+     * 只真正启动第一个 task，其余显式回"未执行（串行约束）"；&gt;1 时同回合多个 task 用
+     * {@code Flux.merge(..., maxParallel)} 限流并发，超出的排队等待空位。每个子任务各自写
+     * {@code resultsById}（按 tool_call_id 配对，写时对 map 加锁，因为 merge 的完成线程不同）。
+     *
      * <p>整段跑在调用方的 boundedElastic 线程上(见 {@code nextTool} 的 subscribeOn),
-     * 子链路内部的模型流与工具执行都在同一条订阅里, 父回合 dispose 时会一并取消。
+     * 子链路内部的模型流与工具执行都在各自订阅里, 父回合 dispose 时一并取消。
      */
-    private Flux<ChatChunk> runSubagentRound(ChatChunk taskCall, List<ChatChunk> currentRound,
+    private Flux<ChatChunk> runSubagentRound(List<ChatChunk> taskCalls,
                                              ChatRequest request, ChatModelProvider provider, String sessId,
                                              String currentUserId, List<Map<String, Object>> toolDefs,
                                              AtomicLong taskTokens, long taskMaxTokens,
                                              long maxTokensPerSession, long sessionTokensBefore,
                                              Map<String, String> resultsById) {
+        int maxParallel = subagentService.maxParallel();
+        SubagentToolSet.RoundPlan plan = SubagentToolSet.planRound(taskCalls, maxParallel);
+        if (!plan.parallel()) {
+            // 默认/串行: 保留 V4.0 批 4 的显式回执语义，同回合其余 task 必须配对一条"未执行"
+            for (ChatChunk other : plan.skipped()) {
+                synchronized (resultsById) {
+                    resultsById.put(other.getId(), SubagentToolSet.SERIAL_SKIP_RESULT);
+                }
+            }
+            return runOneSubagent(plan.toRun().get(0), request, provider, sessId, currentUserId, toolDefs,
+                    taskTokens, taskMaxTokens, maxTokensPerSession, sessionTokensBefore, resultsById);
+        }
+        List<Flux<ChatChunk>> sources = new ArrayList<>(plan.toRun().size());
+        for (ChatChunk taskCall : plan.toRun()) {
+            // defer 到真正拿到并发槽位时才调用 service.run：排队中的 task 不提前登记成"在跑"
+            sources.add(Flux.defer(() -> runOneSubagent(taskCall, request, provider, sessId,
+                    currentUserId, toolDefs, taskTokens, taskMaxTokens, maxTokensPerSession,
+                    sessionTokensBefore, resultsById)));
+        }
+        return Flux.merge(Flux.fromIterable(sources), maxParallel);
+    }
+
+    /** 单个 task 调用：解析参数 → 子任务链路 → 报告按 tool_call_id 回写（参数错误也回一条 tool_result） */
+    private Flux<ChatChunk> runOneSubagent(ChatChunk taskCall, ChatRequest request,
+                                           ChatModelProvider provider, String sessId,
+                                           String currentUserId, List<Map<String, Object>> toolDefs,
+                                           AtomicLong taskTokens, long taskMaxTokens,
+                                           long maxTokensPerSession, long sessionTokensBefore,
+                                           Map<String, String> resultsById) {
         String description = "子任务";
         String prompt = null;
         try {
@@ -1731,25 +1765,15 @@ public class AgentOrchestrator {
             log.warn("task 参数解析失败: {}", taskCall.getArgs(), e);
             String msg = "task 未执行：参数不是合法 JSON（" + e.getMessage() + "）。"
                     + "请传 {\"description\":\"…\",\"prompt\":\"…\"}。";
-            resultsById.put(taskCall.getId(), msg);
-            return Flux.just(ChatChunk.toolResult(taskCall.getId(), TaskTool.NAME, msg, null));
+            return failedSubagentResult(taskCall, msg, resultsById);
         }
         if (prompt == null || prompt.isBlank()) {
             String msg = "task 未执行：缺少 prompt。子智能体看不到本对话，必须给一份自包含的任务说明"
                     + "（改哪个文件、要达到什么结果、怎么验收）。";
-            resultsById.put(taskCall.getId(), msg);
-            return Flux.just(ChatChunk.toolResult(taskCall.getId(), TaskTool.NAME, msg, null));
-        }
-        // 串行: 同一回合只真正启动一个子任务。其余调用必须显式回"未执行",
-        // 否则它们没有配对结果, 下一轮的工具配对修复只能补一句"跳过", 模型会以为它跑了
-        for (ChatChunk other : currentRound) {
-            if (TaskTool.NAME.equals(other.getTool()) && !Objects.equals(other.getId(), taskCall.getId())) {
-                resultsById.put(other.getId(), "未执行：同一回合已有子任务在跑（串行约束），本次调用被跳过。"
-                        + "如需再派一个，请在下一回合重新发起。");
-            }
+            return failedSubagentResult(taskCall, msg, resultsById);
         }
 
-        SubagentTaskRequest taskRequest = SubagentTaskRequest.of(sessId, currentUserId, description, prompt,
+        SubagentTaskRequest taskRequest = SubagentTaskRequest.of(sessId, taskCall.getId(), currentUserId, description, prompt,
                 provider, request,
                 request.getToolSpecifications(), toolDefs,
                 subagentService.allowedTools(), // null/空 = 默认（= WRITE 档文件工具）
@@ -1759,9 +1783,19 @@ public class AgentOrchestrator {
         Flux<ChatChunk> head = Flux.just(
                 ChatChunk.status("已派出子任务：" + description + "（完成后回到当前回合）"));
         return head.concatWith(subagentService.run(taskRequest).map(report -> {
-            resultsById.put(taskCall.getId(), report);
+            synchronized (resultsById) {
+                resultsById.put(taskCall.getId(), report);
+            }
             return ChatChunk.toolResult(taskCall.getId(), TaskTool.NAME, report, null);
         }));
+    }
+
+    private Flux<ChatChunk> failedSubagentResult(ChatChunk taskCall, String msg,
+                                                  Map<String, String> resultsById) {
+        synchronized (resultsById) {
+            resultsById.put(taskCall.getId(), msg);
+        }
+        return Flux.just(ChatChunk.toolResult(taskCall.getId(), TaskTool.NAME, msg, null));
     }
 
     /**

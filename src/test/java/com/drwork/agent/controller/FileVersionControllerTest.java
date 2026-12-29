@@ -57,6 +57,7 @@ class FileVersionControllerTest {
                 mock(com.drwork.agent.workspace.ExecOutputService.class),
                 mock(com.drwork.agent.workspace.ExecApprovalRequestService.class),
                 mock(AgentOrchestrator.class),
+                mock(com.drwork.agent.agent.subagent.SubagentRunService.class),
                 guard,
                 mock(SseKeepAlive.class));
     }

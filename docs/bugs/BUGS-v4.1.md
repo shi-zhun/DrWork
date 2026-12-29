@@ -226,3 +226,19 @@
 - **根因**：`extract-budget-per-round` 默认 6 偏大（正常 1~2 个 query + 1 次重试用不到 6 篇）；`extractBudgetPerRound` 只约束搜索后的自动串联抓取，模型主动发起的 `web_extract` 仅靠提示词与循环检测兜底；默认条数配置与上限、schema 三处口径未对齐。
 - **修复**：`extract-budget-per-round` 默认 6→3；`max-results` 12→8（上限仍 10，`ToolsProperties.maxResultsLimit` 默认同步为 10）；新增 `max-extract-per-turn`（默认 6 个 URL，0 = 禁止主动抓取），`AgentOrchestrator` 按 URL 数统计本次请求内模型主动 `web_extract` 的抓取量，超限直接跳过并回灌停止提示；`WebSearchBudget` 新增 `extractUrlsSinceLastUser` / `countUrls`；同步更新 `runtime-web-search.md` 与配置注释。
 - **防复发**：`WebSearchBudgetTest` 新增按 URL 数统计、跨 user 边界、单次调用截断、单值/脏参数兼容用例；`mvn -q -o compile -DskipTests` 与相关单测通过。
+
+### [子智能体] 取消只切断模型流导致子任务收尾不执行、运行登记残留（2026-12-28）
+
+- **状态**：✅ 已修复（随本次提交）
+- **现象**：并行子智能体取消（`SubagentService.cancel(parent)`）后 `isRunning(parent)` 长时间仍为 true，子任务的 `doFinally` 不执行；多子任务时只取消部分或不清理 active 集合。
+- **根因**：`SubagentRun.cancel()` 只 dispose 了在途模型流订阅；该订阅位于 `then(...)` 上游，上游被直接取消不会让下游 `then` 完成，外层 `doFinally` 永远等不到终止信号；且 `active` 原先按父会话只存单个 run，并行时会互相挤掉。
+- **修复**：`SubagentRun` 增加 `Sinks.Empty` 取消信号，子循环用 `takeUntilOther(run.cancellation())` 正常收尾；`afterTurn` 入口先检查 `isCancelled()` 标记 `cancelled`；`SubagentService.active` 改为父会话 → run 集合，`cancel` 取消全部、`doFinally` 用 `computeIfPresent` 原子摘除。
+- **防复发**：`SubagentServiceTest` 新增并行登记/全部取消用例；`WorkspaceFileLocksTest` 覆盖同 workspace 互斥与跨 workspace 互不阻塞。
+
+### [API 限流] 登录用户 60 req/min 过紧，页面刷新/切会话频繁触发 429（2026-12-29）
+
+- **状态**：✅ 已修复（随本次提交）
+- **现象**：本地正常操作或验收时频繁出现 `429 Too Many Requests`，日志集中出现 `限流触发: user:... (60 req/min 超限)`；限流后前端整个界面请求失败。
+- **根因**：① 限额 60 req/min 对 SPA 太紧：实测首屏 6 个 `/api`，打开一个空间会话累计约 32 个（空间列表、会话列表、每个 Git 空间各拉 `git/status`、会话各面板）；② 侧栏每个 Git 空间都挂 `GitBranchBadge`，切会话/一轮结束/窗口 focus 时全部一起重拉，一次打开会话就产生 11 个 `git/status`；③ `switchSession()` 与 `watch(currentSessionId)` 重复调用 `loadPendingApprovals`，切视图重复请求 `plan-capability`/`interject-capability`/`context-limit`。空闲时无定时轮询，属于交互请求放大叠加固定窗口限额，不是计数实现缺陷。
+- **修复**：`application.yml` 登录用户限额 60→300、IP 限额 120→240，`V3Properties` 默认值同步；`GitBranchBadge` 增加 `active`，侧栏只有当前空间跟随刷新信号重拉，窗口 focus 刷新只刷当前空间且同一空间 15 秒节流（侧栏与输入区徽标共享节流表）；移除 `switchSession()` 重复的 `loadPendingApprovals`；能力开关与 `getContextLimit` 做进程内缓存（失败不缓存、更新 context-limit 时刷新缓存）。
+- **防复发**：Playwright 实测打开空间会话的后端 `/api` 请求从约 32 个降到 24 个（`git/status` 11→7、`exec-approvals` 2→1），空闲 8 秒无新增请求；前端 `npm run lint`、`npm run test`（165 通过）通过；后端 `mvn -q -o compile -DskipTests` 通过并重启生效（`target/classes/application.yml` 已为 300/240）。

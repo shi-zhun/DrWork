@@ -2,6 +2,7 @@ package com.drwork.agent.tool.workspace;
 
 import com.drwork.agent.entity.WorkspaceEntity;
 import com.drwork.agent.workspace.WorkspaceContextResolver;
+import com.drwork.agent.workspace.WorkspaceFileLocks;
 import com.drwork.agent.workspace.WorkspaceFileService;
 import dev.langchain4j.model.chat.request.json.JsonBooleanSchema;
 import dev.langchain4j.model.chat.request.json.JsonObjectSchema;
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * 新建或整体覆盖文件(V3.3 F-49)。
@@ -30,6 +32,7 @@ public class WorkspaceWriteTool extends AbstractWorkspaceTool {
 
     private final WorkspaceContextResolver contextResolver;
     private final WorkspaceFileService fileService;
+    private final WorkspaceFileLocks fileLocks;
 
     @Override
     public String getName() {
@@ -62,8 +65,15 @@ public class WorkspaceWriteTool extends AbstractWorkspaceTool {
             WorkspaceEntity ws = contextResolver.current();
             String sessionId = contextResolver.currentSessionId();
             boolean overwrite = Boolean.TRUE.equals(params.get("overwrite"));
-            return fileService.write(ws, sessionId, getString(params, "path"),
-                    getString(params, "content"), overwrite);
+            // 并行子智能体会同时写工作区：锁住整个 journal + 落盘段，避免快照交错导致撤回不可解释
+            ReentrantLock lock = fileLocks.lockFor(ws.getId());
+            lock.lock();
+            try {
+                return fileService.write(ws, sessionId, getString(params, "path"),
+                        getString(params, "content"), overwrite);
+            } finally {
+                lock.unlock();
+            }
         });
     }
 }

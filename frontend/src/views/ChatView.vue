@@ -203,7 +203,9 @@
             :editing="editingMsg === rowMessage(row)"
             :hide-body="row.type === 'ask' && !row.follow"
             :merged-trace="row.type === 'ask' ? askRowTrace(row) : null"
+            :subagent-runs="subagentRunByCall"
             v-model:editBuffer="editBuffer"
+            @open-subagent="openSubagentByCallId"
             @start-edit="startEdit"
             @save-edit="saveEdit"
             @cancel-edit="cancelEdit"
@@ -285,6 +287,12 @@
           <div v-if="!streamContinuation" class="msg-avatar"><img :src="logoUrl" class="avatar-img" alt="Dr" /></div>
           <div class="msg-content">
             <div v-if="!streamContinuation" class="msg-role">Dr</div>
+            <!-- 子任务分派块放在思考流上方：完成后与历史消息的同一区块衔接 -->
+            <SubtaskDispatch
+              v-if="streamSubtaskItems.length && !streamContinuation"
+              :items="streamSubtaskItems"
+              @open="openSubagentByCallId"
+            />
             <!-- 思考流: 思考文本与工具步骤按发生顺序排在同一条时间线上, 边流边跟在最新一步。
                  首 token 到达前的等待阶段也直接渲染这一块(segments 为空只显示头部"思考中 + 计时"),
                  把后面出现的思考面板提前到现在, 不再另起一个重复的等待提示框;
@@ -401,6 +409,9 @@
         :picked-skills="pickedSkills"
         :context-usage="contextUsage"
         :session-total-tokens="sessionTotalTokens"
+        :subagent-items="subagentMenuItems"
+        :active-subagent="activeSubagent?.id || ''"
+        @open-subagent="openSubagentConversation"
         @send="onSendClick"
         @stop="stop()"
         @send-image="sendImage"
@@ -416,6 +427,15 @@
         @picker-open="onPickerOpen"
         @remove-kb="removeKb"
         @remove-skill="removeSkill"
+      />
+
+      <!-- 只读子任务详情：点输入框上方子任务面板的叶子项进入，覆盖主对话区 -->
+      <SubagentConversationView
+        v-if="activeSubagent"
+        :session-id="currentSessionId || ''"
+        :run-id="activeSubagent.id"
+        :description="activeSubagent.description"
+        @back="activeSubagent = null"
       />
     </div>
 
@@ -444,6 +464,7 @@ import {
   setSessionKnowledgeBases, renameSession, deleteSession, buildExportUrl,
   getKnowledgeBases, getAgents, getSkills, rewindSession, undoOperation,
   getInterjectCapability,
+  getSessionSubagents,
   extractMessage
 } from '@/api'
 import { ElMessageBox, ElMessage } from 'element-plus'
@@ -451,7 +472,10 @@ import logoUrl from '@/assets/dcdr-logo.png'
 import ChatSessionSidebar from '@/components/ChatSessionSidebar.vue'
 import ChatDialogs from '@/components/ChatDialogs.vue'
 import MessageBubble from '@/components/MessageBubble.vue'
+import SubtaskDispatch from '@/components/SubtaskDispatch.vue'
 import ChatInputBox from '@/components/ChatInputBox.vue'
+import SubagentConversationView from '@/components/SubagentConversationView.vue'
+import { buildSubagentGroups } from '@/utils/subagents'
 import FollowUpChips from '@/components/FollowUpChips.vue'
 import ArtifactSlot from '@/components/ArtifactSlot.vue'
 import ThinkingTrace from '@/components/ThinkingTrace.vue'
@@ -552,6 +576,52 @@ const thinkingEffort = computed(() => {
 const sessions = ref([])
 const currentSessionId = ref(null)
 const messages = ref([])
+/** V4.1 子任务面板 / 只读子任务详情：持久化子任务列表 + 当前打开的子任务 */
+const subagentRuns = ref([])
+const activeSubagent = ref(null)
+
+async function loadSubagents(id = currentSessionId.value) {
+  if (!id) { subagentRuns.value = []; return }
+  try {
+    const list = await getSessionSubagents(id)
+    if (id === currentSessionId.value) subagentRuns.value = Array.isArray(list) ? list : []
+  } catch (e) {
+    // 面板刷新失败不打断对话；切回/下一轮会再拉
+    console.error('加载子任务列表失败', e)
+  }
+}
+
+function openSubagentConversation(value, item) {
+  if (!value || !item || item.live || item.disabled) return
+  activeSubagent.value = { id: value, description: item.label || '子任务', taskCallId: item.taskCallId }
+}
+
+/** taskCallId → 持久化子任务：消息内「子任务」区块与只读详情共用一份映射 */
+const subagentRunByCall = computed(() => {
+  const map = {}
+  for (const run of subagentRuns.value) {
+    if (run && run.taskCallId) map[run.taskCallId] = run
+  }
+  return map
+})
+
+/** 消息内「子任务」区块点击：有持久化记录才可打开只读详情 */
+function openSubagentByCallId(taskCallId) {
+  const run = taskCallId ? subagentRunByCall.value[taskCallId] : null
+  if (!run || !run.id) return
+  openSubagentConversation(run.id, { label: run.description || '子任务', taskCallId: run.taskCallId })
+}
+
+/** 流式态消息内「子任务」区块：直接映射本轮实时子任务 */
+const streamSubtaskItems = computed(() => streamSubagents.value.map((s) => {
+  const run = subagentRunByCall.value[s.taskCallId]
+  return {
+    id: s.taskCallId,
+    description: s.description,
+    status: s.status,
+    runId: run?.id || ''
+  }
+}))
 
 /** 会话头（UI Demo）：标题 / 状态 / 模型 / 上下文开关 —— 这些数据原本分散在侧栏与输入区 */
 const currentSession = computed(() => sessions.value.find((s) => s.id === currentSessionId.value) || null)
@@ -858,6 +928,12 @@ const workspaceRev = ref(0)
 /** 分支徽标刷新信号：侧栏组头分支入口在每轮结束/切会话/切换分支后重拉状态 */
 const branchRev = ref(0)
 watch(currentSessionId, () => { branchRev.value++ })
+// 子任务面板：切会话清空当前子任务详情并重新拉列表
+watch(currentSessionId, (id) => {
+  activeSubagent.value = null
+  subagentRuns.value = []
+  if (id) loadSubagents(id)
+}, { immediate: true })
 /** 当前会话空间是否启用 Git 分支能力（部署级标记来自 WorkspaceDTO.gitAvailable） */
 const currentWorkspaceGitAvailable = computed(() => {
   const ws = workspaces.value.find((w) => w.id === currentWorkspaceId.value)
@@ -1014,8 +1090,7 @@ async function switchSession(id) {
   // 占用按会话独立, 切过去就要换成这个会话的
   loadContextUsage(id)
   loadTodos()
-  // 挂起中的命令属于会话: 切过来就要看到(可能是十分钟前挂起的)
-  loadPendingApprovals(id)
+  // 挂起中的命令由 watch(currentSessionId) 统一拉取, 这里不再重复调一次
   // 知识库同理: 各会话挂了哪些库是独立事实, 不能沿用上一个会话的选择
   restoreSessionKbs(sessions.value.find((s) => s.id === id))
   forceScrollBottom()
@@ -1439,7 +1514,7 @@ const navItems = computed(() => {
 const {
   streaming, streamFailed, streamSessionId, streamContent, streamHtml,
   streamImages, streamWidgets, streamStartedAt,
-  pipeline, streamTrace, traceLiveNote,
+  pipeline, streamTrace, streamSubagents, traceLiveNote,
   interjecting, send, sendImage, stop, interject, runContinuation
 } = useChatStream({
   currentSessionId,
@@ -1463,6 +1538,7 @@ const {
   approval: { approvalRound, approvalBusy, clearRound },
   refreshPanels: () => inputBoxRef.value?.refreshPanels(),
   refreshArtifacts: () => inputBoxRef.value?.refreshArtifacts(),
+  refreshSubagents: () => loadSubagents(currentSessionId.value),
   forceScrollBottom: () => forceScrollBottom(),
   scrollBottom: () => scrollBottom(),
   loadTodos,
@@ -1472,10 +1548,21 @@ const {
   onRoundDone: ({ sessionId }) => requestFollowUps(sessionId)
 })
 
+// 输入框上方子任务面板只在有运行中子任务时显示：完成后由消息内「子任务」分派块承接，
+// 不再把历史轮次常驻在输入框上方；面板只列本轮实时子任务。
+const subagentMenuItems = computed(() => {
+  const hasRunning = streamSubagents.value.some((s) => s && s.status === 'running')
+  if (!hasRunning) return []
+  return buildSubagentGroups({ live: streamSubagents.value, messages: messages.value })
+})
+
 // 一轮对话里 agent 可能执行了 git init / git checkout / git branch，结束后刷新侧栏分支状态
 // 必须放在 useChatStream 之后：streaming 在该 const 才初始化，提前 watch 会触发 TDZ 白屏。
 watch(streaming, (now, was) => {
-  if (was && !now) branchRev.value++
+  if (was && !now) {
+    branchRev.value++
+    loadSubagents(currentSessionId.value)
+  }
 })
 
 /**

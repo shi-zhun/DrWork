@@ -36,5 +36,7 @@ export * from './skill'
 export * from './workspaces'
 // V4.2 Worktree 任务收尾（提交/合并/清理）
 export * from './worktrees'
+// V4.1 多 Agent：子任务列表 / 只读子对话
+export * from './subagents'
 // V3.3 用户级推送配置
 export * from './notifyConfig'

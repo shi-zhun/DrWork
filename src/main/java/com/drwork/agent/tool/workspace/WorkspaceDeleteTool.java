@@ -2,6 +2,7 @@ package com.drwork.agent.tool.workspace;
 
 import com.drwork.agent.entity.WorkspaceEntity;
 import com.drwork.agent.workspace.WorkspaceContextResolver;
+import com.drwork.agent.workspace.WorkspaceFileLocks;
 import com.drwork.agent.workspace.WorkspaceFileService;
 import dev.langchain4j.model.chat.request.json.JsonBooleanSchema;
 import dev.langchain4j.model.chat.request.json.JsonObjectSchema;
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * 删除工作区内的文件或目录(V3.3 F-49)。
@@ -30,6 +32,7 @@ public class WorkspaceDeleteTool extends AbstractWorkspaceTool {
 
     private final WorkspaceContextResolver contextResolver;
     private final WorkspaceFileService fileService;
+    private final WorkspaceFileLocks fileLocks;
 
     @Override
     public String getName() {
@@ -60,7 +63,14 @@ public class WorkspaceDeleteTool extends AbstractWorkspaceTool {
             WorkspaceEntity ws = contextResolver.current();
             String sessionId = contextResolver.currentSessionId();
             boolean recursive = Boolean.TRUE.equals(params.get("recursive"));
-            return fileService.delete(ws, sessionId, getString(params, "path"), recursive);
+            // 并行子智能体会同时改工作区：删除与其它写操作的 journal 段必须串行，避免快照交错
+            ReentrantLock lock = fileLocks.lockFor(ws.getId());
+            lock.lock();
+            try {
+                return fileService.delete(ws, sessionId, getString(params, "path"), recursive);
+            } finally {
+                lock.unlock();
+            }
         });
     }
 }

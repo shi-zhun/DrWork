@@ -65,7 +65,13 @@ const props = defineProps({
   /** 流式状态：true→false 表示一轮对话结束，工具可能改动了工作区，重拉分支状态 */
   streaming: { type: Boolean, default: false },
   /** 侧栏等狭小区域：非 Git 空间不显示「初始化 Git」，避免每个普通空间都多一行；输入区保留入口 */
-  hideInit: { type: Boolean, default: false }
+  hideInit: { type: Boolean, default: false },
+  /**
+   * 是否当前激活空间。侧栏每个空间都挂着一个徽标，若所有徽标都响应刷新信号，
+   * 每次切会话/一轮结束会同时打 N 个 git/status（每个还会起 git 子进程）；
+   * 只有当前空间需要跟随外部刷新，其余只在挂载时拉一次。
+   */
+  active: { type: Boolean, default: true }
 })
 
 const emit = defineEmits(['switched'])
@@ -120,14 +126,28 @@ function onInited(result) {
   loadStatus()
 }
 
+/**
+ * 窗口重新获得焦点时的刷新：只刷新当前空间，并且同一空间 15 秒内只打一次
+ * （侧栏徽标与输入区徽标同时挂在同一空间上，共享节流表避免各发一份）。
+ */
+const FOCUS_REFRESH_THROTTLE_MS = 15000
+const lastFocusRefreshAt = new Map()
 function onWindowFocus() {
-  if (document.visibilityState !== 'hidden') loadStatus()
+  if (document.visibilityState === 'hidden' || !props.active) return
+  const now = Date.now()
+  if (now - (lastFocusRefreshAt.get(props.workspaceId) || 0) < FOCUS_REFRESH_THROTTLE_MS) return
+  lastFocusRefreshAt.set(props.workspaceId, now)
+  loadStatus()
 }
 
 watch(() => [props.workspaceId, props.gitAvailable], loadStatus)
-watch(() => props.refreshKey, loadStatus)
+watch(() => [props.refreshKey, props.active], ([key, active], [prevKey, prevActive]) => {
+  if (!active) return
+  // 只有当前空间跟随外部刷新；激活项切换时补拉一次当前空间
+  if (!prevActive || key !== prevKey) loadStatus()
+})
 watch(() => props.streaming, (now, was) => {
-  if (was && !now) loadStatus()
+  if (props.active && was && !now) loadStatus()
 })
 
 onMounted(() => {

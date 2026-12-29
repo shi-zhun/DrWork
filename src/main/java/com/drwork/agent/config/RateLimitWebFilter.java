@@ -22,8 +22,8 @@ import java.time.Duration;
  * <p>
  * 固定窗口计数, 用户 + IP 双维度:
  * <ul>
- *   <li>登录用户: {@code user:<userId>}, 默认 60 req/min (agent.v3.rate-limit.user-requests-per-minute)</li>
- *   <li>匿名/兜底: {@code ip:<clientIp>}, 默认 120 req/min (ip-requests-per-minute)</li>
+ *   <li>登录用户: {@code user:<userId>}, 默认 300 req/min (agent.v3.rate-limit.user-requests-per-minute)</li>
+ *   <li>匿名/兜底: {@code ip:<clientIp>}, 默认 240 req/min (ip-requests-per-minute)</li>
  * </ul>
  * 仅拦截 {@code /api/**} (actuator/静态资源不限); 超限返回 429 + Retry-After。
  * <p>
