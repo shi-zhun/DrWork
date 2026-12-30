@@ -47,6 +47,7 @@
 | V3.4 | [`V3.4-规划.md`](02-版本规划/V3.4-规划.md) | 上下文占用可视化 / 策略化压缩 / 输入区整合 | 已发布 |
 | **V4.0** | [`V4.0-规划.md`](02-版本规划/V4.0-规划.md) | 对话/空间双模式 / 命令执行 / 产物交付 / 26 个施工项 | **已发布（2026-12-09）** |
 | **V4.1** | — | 更名 DrWork / 安全加固与游客模式 / 技能体系重构 / 专业代码与 diff / Token 明细 | **已发布（2026-12-25）** |
+| **V4.2** | — | 分支开发模式 / 并行子智能体 / 创意批次 / OpenCode 模型扩充 / 健康度性能 | **已发布（2026-12-30）** |
 
 > 发布说明是历史快照，描述**发布当时**的状态；当前技术口径以 `AGENTS.md`、根 `README.md`
 > 与 `application.yml` 为准。
@@ -109,6 +110,7 @@
 | V3.4.0 | [`release/RELEASE-v3.4.0.md`](release/RELEASE-v3.4.0.md) |
 | **V4.0.0** | [`release/RELEASE-v4.0.0.md`](release/RELEASE-v4.0.0.md) |
 | **V4.1.0** | [`release/RELEASE-v4.1.0.md`](release/RELEASE-v4.1.0.md) |
+| **V4.2.0** | [`release/RELEASE-v4.2.0.md`](release/RELEASE-v4.2.0.md) |
 
 ---
 

@@ -133,7 +133,7 @@ docker compose -f docker-compose.app.yml up -d --build # 2) 应用（含前端�
 
 ## 二、产品截图
 
-> 以下截图取自本仓库的真实运行实例（PostgreSQL 中有真实测试数据，非设计稿、非 mock），界面为 DrWork v4.1.0。
+> 以下截图取自本仓库的真实运行实例（PostgreSQL 中有真实测试数据，非设计稿、非 mock），界面为 DrWork v4.2.0。
 
 | 登录 / 注册（支持游客体验） | 空间模式（Todo 任务清单与执行进度） |
 |---|---|
@@ -173,15 +173,15 @@ docker compose -f docker-compose.app.yml up -d --build # 2) 应用（含前端�
 
 | 项 | 值 |
 |----|----|
-| 当前版本 | **v4.1.0**（更名 DrWork / 安全加固与游客模式 / 技能体系重构 / 专业代码与 diff / Token 明细） |
-| 发布日期 | 2026-12-25 |
+| 当前版本 | **v4.2.0**（分支开发模式 / 并行子智能体 / 创意批次 / OpenCode 模型扩充 / 健康度性能） |
+| 发布日期 | 2026-12-30 |
 | Java | 17 |
 | Spring Boot | 3.3.5 |
 | AI 框架 | LangChain4j 1.19.0 |
 | 构建工具 | Maven |
-| 自动化测试 | 1374 条单元/装配测试（4 条既有基线失败，见 `docs/bugs/BUGS-v4.1.md`；4 跳过）；前端 139 条通过 |
+| 自动化测试 | 后端全量 `mvn test` 通过；前端 `npm run test` 通过 |
 
-> 版本演进：V1.x（单轮对话）→ V2.0（知识库 / 认证 / 多 Agent）→ V2.1（RAG 增强）→ V2.2（RBAC / 审计 / 数据隔离）→ V2.3（自定义 Agent / 工作流 / 定时任务 / 流式图片）→ V3.0（智能路由 / 可视化 DAG / 执行容错 / LangChain4j 框架化 / 治理可观测）→ V3.1（统一归属框架 / 专家与技能体系 / 代码执行沙箱 / 版本与成本治理 / 多实例协调 / 长期记忆）→ V3.2.0-ui（设计令牌与 EP 覆盖层 / 深浅双主题 / 全站界面重构 / 编排拆分）→ V3.3（工作区与本地文件操作 / 定时任务结果推送 / 联网检索质量与成本口径）→ V3.4（上下文占用可视化 / 上下文策略化与摘要压缩 / 输入区整合）→ **V4.0（对话/空间两种模式 / 空间内命令执行 / 审批 / Plan / 子智能体 / 产物交付 / 容器沙箱）**→ **V4.1（更名 DrWork / 安全加固与游客模式 / 技能体系重构 / 模型逻辑主键化 / 专业代码与 diff / Token 明细）**。V4.1 **已发布（v4.1.0，2026-12-25）**：改动与踩坑见 [`docs/bugs/BUGS-v4.1.md`](docs/bugs/BUGS-v4.1.md)，发布说明见 [`docs/release/RELEASE-v4.1.0.md`](docs/release/RELEASE-v4.1.0.md)；V4.0 见 [`V4.0-规划.md`](docs/02-版本规划/V4.0-规划.md) 与 [`RELEASE-v4.0.0.md`](docs/release/RELEASE-v4.0.0.md)。
+> 版本演进：V1.x（单轮对话）→ V2.0（知识库 / 认证 / 多 Agent）→ V2.1（RAG 增强）→ V2.2（RBAC / 审计 / 数据隔离）→ V2.3（自定义 Agent / 工作流 / 定时任务 / 流式图片）→ V3.0（智能路由 / 可视化 DAG / 执行容错 / LangChain4j 框架化 / 治理可观测）→ V3.1（统一归属框架 / 专家与技能体系 / 代码执行沙箱 / 版本与成本治理 / 多实例协调 / 长期记忆）→ V3.2.0-ui（设计令牌与 EP 覆盖层 / 深浅双主题 / 全站界面重构 / 编排拆分）→ V3.3（工作区与本地文件操作 / 定时任务结果推送 / 联网检索质量与成本口径）→ V3.4（上下文占用可视化 / 上下文策略化与摘要压缩 / 输入区整合）→ **V4.0（对话/空间两种模式 / 空间内命令执行 / 审批 / Plan / 子智能体 / 产物交付 / 容器沙箱）**→ **V4.1（更名 DrWork / 安全加固与游客模式 / 技能体系重构 / 模型逻辑主键化 / 专业代码与 diff / Token 明细）**→ **V4.2（分支开发模式 / 并行子智能体 / 创意批次 / OpenCode 模型扩充 / 健康度性能）**。V4.2 **已发布（v4.2.0，2026-12-30）**，发布说明见 [`docs/release/RELEASE-v4.2.0.md`](docs/release/RELEASE-v4.2.0.md)；V4.1 见 [`RELEASE-v4.1.0.md`](docs/release/RELEASE-v4.1.0.md)，V4.0 见 [`V4.0-规划.md`](docs/02-版本规划/V4.0-规划.md) 与 [`RELEASE-v4.0.0.md`](docs/release/RELEASE-v4.0.0.md)。
 
 ---
 
@@ -251,7 +251,7 @@ docker compose -f docker-compose.app.yml up -d --build # 2) 应用（含前端�
 
 ```
 dcdr-agent/
-├── pom.xml                        # Maven 构建 (JDK 17, v4.1.0)
+├── pom.xml                        # Maven 构建 (JDK 17, v4.2.0)
 ├── Dockerfile / .dockerignore     # 多阶段构建; 凭据不进构建上下文
 ├── docker-compose.yml             # 只含依赖: postgres / redis / zipkin / searxng / opensandbox-server
 ├── docker-compose.app.yml         # 只含应用: agent（接入 dcdr-net 网络）
@@ -352,7 +352,7 @@ mvn verify
 - 设计说明书：`docs/03-设计与实现/01-设计说明书.md` · 代码地图：`docs/03-设计与实现/02-代码地图.md`
 - **本地运行与部署教程**：`docs/05-部署与运维/01-本地运行与部署教程.md`
 - **版本规划**（旧 → 新）：`docs/02-版本规划/V3.0-规划.md` → `V3.1-规划.md` → `V3.3-规划.md` → `V3.4-规划.md` → [`V4.0-规划.md`](docs/02-版本规划/V4.0-规划.md)
-- **发布说明**：[`docs/release/RELEASE-v4.1.0.md`](docs/release/RELEASE-v4.1.0.md)（历史版本见 `docs/release/`）
+- **发布说明**：[`docs/release/RELEASE-v4.2.0.md`](docs/release/RELEASE-v4.2.0.md)（历史版本见 `docs/release/`）
 - **生产级测试报告**：`docs/04-测试与质量/02-生产级测试报告-v3.2.md`
 - 运维脚本索引：`scripts/README.md`
 
