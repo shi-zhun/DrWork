@@ -35,6 +35,7 @@ const TOOL_META = {
   web_extract: { label: '已抓取', target: ['url'], icon: 'globe' },
   knowledge_search: { label: '已检索', target: ['query'], icon: 'search' },
   knowledge_base: { label: '已检索', target: ['query'], icon: 'search' },
+  knowledge_base_search: { label: '已检索', target: ['query'], icon: 'search' },
   memory_search: { label: '已回忆', target: ['query'], icon: 'search' },
   // 内置小工具
   calculator: { label: '已计算', target: ['expression'], icon: 'tool' },

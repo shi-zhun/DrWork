@@ -17,6 +17,7 @@ import com.drwork.agent.dto.ContextUsage;
 import com.drwork.agent.dto.MessageDTO;
 import com.drwork.agent.dto.SessionDTO;
 import com.drwork.agent.dto.SessionSummaryView;
+import com.drwork.agent.dto.SkillDraft;
 import com.drwork.agent.service.ConversationExportService;
 import com.drwork.agent.service.ConversationExportService.Format;
 import io.swagger.v3.oas.annotations.Operation;
@@ -91,6 +92,9 @@ public class SessionController {
     private final com.drwork.agent.workspace.WorkspaceService workspaceService;
     /** SSE 空转保活: 计划确认后立刻是长生成, 无字节时段会被反代/前端看门狗判为空闲 */
     private final com.drwork.agent.common.util.SseKeepAlive sseKeepAlive;
+    /** V4.1: 会话沉淀为技能草稿(只出草稿不落盘) */
+    private final com.drwork.agent.skill.SessionSkillDistillService skillDistillService;
+    private final com.drwork.agent.config.SkillDistillProperties skillDistillProperties;
 
     /** Plan 模式开关(部署级), 前端据此决定是否显示「新建计划」 */
     @org.springframework.beans.factory.annotation.Value("${agent.plan.enabled:false}")
@@ -452,5 +456,29 @@ public class SessionController {
                 .header(HttpHeaders.CONTENT_TYPE, result.contentType() + "; charset=UTF-8")
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition)
                 .body(result.content()));
+    }
+
+    @Operation(summary = "将会话沉淀为技能草稿",
+            description = "用一次模型调用把会话提炼成 SKILL.md 草稿; 只返回草稿不落盘, "
+                    + "用户确认后由 POST /api/skills 保存")
+    @ApiResponse(responseCode = "200", description = "技能草稿")
+    @ApiResponse(responseCode = "404", description = "会话不存在或无权访问")
+    @PreAuthorize("@ownershipGuard.requireRead(#id, 'SESSION', principal)")
+    @PostMapping("/{id}/skill-draft")
+    public Mono<Result<SkillDraft>> skillDraft(@PathVariable String id, ServerWebExchange exchange) {
+        String userId = SecurityContext.getUserId(exchange);
+        // 与追问建议同一手法: 超时只丢弃结果, 不中断阻塞线程里的模型调用(仍会自然跑完并记账)
+        return Mono.<SkillDraft>create(sink -> Schedulers.boundedElastic().schedule(() -> {
+                    try {
+                        sink.success(skillDistillService.distill(userId, id));
+                    } catch (Throwable error) {
+                        sink.error(error);
+                    }
+                }))
+                .timeout(java.time.Duration.ofSeconds(Math.max(1, skillDistillProperties.getTimeoutSeconds())))
+                .onErrorMap(java.util.concurrent.TimeoutException.class,
+                        error -> new com.drwork.agent.common.exception.BusinessException(504,
+                                "技能草稿生成超时，请稍后重试", "SKILL_DISTILL_TIMEOUT"))
+                .map(Result::success);
     }
 }

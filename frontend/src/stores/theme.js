@@ -14,6 +14,7 @@ import { computed, ref } from 'vue'
  * 这里的 init() 只负责兜底 + 监听系统外观变化。
  */
 export const THEME_STORAGE_KEY = 'dcdr-theme'
+export const ACCENT_STORAGE_KEY = 'dcdr-accent'
 
 export const THEME_MODES = [
   { value: 'auto', label: '跟随系统', hint: '随操作系统外观自动切换' },
@@ -22,6 +23,24 @@ export const THEME_MODES = [
 ]
 
 const VALID = THEME_MODES.map((m) => m.value)
+
+/** 强调色预设：只换强调色令牌一组，深/浅主题照常切换（见 styles/accent.css） */
+export const ACCENT_PRESETS = [
+  { value: 'default', label: '极光', hint: '蓝紫，默认' },
+  { value: 'teal', label: '青瓷', hint: '青绿' },
+  { value: 'amber', label: '琥珀', hint: '暖橙' }
+]
+
+const VALID_ACCENTS = ACCENT_PRESETS.map((a) => a.value)
+
+function readStoredAccent() {
+  try {
+    const v = localStorage.getItem(ACCENT_STORAGE_KEY)
+    return VALID_ACCENTS.includes(v) ? v : 'default'
+  } catch {
+    return 'default'
+  }
+}
 
 function readStored() {
   try {
@@ -56,6 +75,7 @@ function prefersReducedMotion() {
 
 export const useThemeStore = defineStore('theme', () => {
   const mode = ref(readStored())
+  const accent = ref(readStoredAccent())
   const systemDark = ref(systemPrefersDark())
 
   const resolved = computed(() => (mode.value === 'auto' ? (systemDark.value ? 'dark' : 'light') : mode.value))
@@ -66,6 +86,7 @@ export const useThemeStore = defineStore('theme', () => {
   function apply(theme = resolved.value) {
     const root = document.documentElement
     root.setAttribute('data-theme', theme)
+    root.setAttribute('data-accent', accent.value)
     root.classList.toggle('dark', theme === 'dark')
     root.style.colorScheme = theme === 'dark' ? 'dark' : 'light'
   }
@@ -98,6 +119,18 @@ export const useThemeStore = defineStore('theme', () => {
     setMode(isDark.value ? 'light' : 'dark')
   }
 
+  /** 切换强调色预设；不触发整页主题过渡，避免和深浅切换的 220ms 叠加 */
+  function setAccent(next) {
+    if (!VALID_ACCENTS.includes(next)) return
+    accent.value = next
+    try {
+      localStorage.setItem(ACCENT_STORAGE_KEY, next)
+    } catch {
+      /* 隐私模式下写不进去，忽略即可 */
+    }
+    document.documentElement.setAttribute('data-accent', next)
+  }
+
   let inited = false
 
   function init() {
@@ -119,5 +152,5 @@ export const useThemeStore = defineStore('theme', () => {
     }
   }
 
-  return { mode, resolved, isDark, label, systemDark, setMode, toggle, init, apply }
+  return { mode, accent, resolved, isDark, label, systemDark, setMode, setAccent, toggle, init, apply }
 })

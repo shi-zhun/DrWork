@@ -10,6 +10,16 @@
       <span v-else-if="!live && durationText" class="tt-meta">{{ durationText }}</span>
       <span v-if="reasonCount > 1" class="tt-meta">{{ reasonCount }} 轮</span>
       <span v-if="toolCount" class="tt-meta">{{ toolCount }} 个工具</span>
+      <span v-if="summaryText && !live" class="tt-meta tt-summary" :title="summaryText">{{ summaryText }}</span>
+      <span v-if="timelineNodes.length" class="tt-timeline" aria-hidden="true">
+        <i
+          v-for="(n, i) in timelineNodes"
+          :key="i"
+          class="tt-node"
+          :class="['is-' + n.type, { 'is-running': n.running }]"
+          :title="n.label"
+        />
+      </span>
       <span v-if="runningTasks.length" class="tt-meta">{{ runningTasks.length > 1 ? runningTasks.length + ' 个子任务并行中' : '子任务运行中' }}</span>
       <span v-else-if="subtaskCount" class="tt-meta">{{ subtaskCount }} 个子任务</span>
       <svg class="tt-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10l4 4 4-4"/></svg>
@@ -71,6 +81,7 @@ import ReasoningBlock from '@/components/ReasoningBlock.vue'
 import ToolStepItem from '@/components/ToolStepItem.vue'
 import { useElapsed } from '@/composables/useElapsed'
 import { fmtDuration } from '@/utils/format'
+import { describeTool } from '@/utils/toolTrace'
 
 const props = defineProps({
   /** 时间线段落：{kind:'reason', text} | {kind:'tool', name, args, result, status, ms, opId} | {kind:'note', text} */
@@ -118,6 +129,37 @@ const runningTasks = computed(() =>
   props.segments.filter(s => s.kind === 'subtask' && s.status === 'running'))
 /** 时间线里出现过的子任务数（头部总览「N 个子任务」） */
 const subtaskCount = computed(() => props.segments.filter(s => s.kind === 'subtask').length)
+
+/** 运行时间线：把思考 / 工具 / 子任务按发生顺序压成一排小圆点，收起态也能看出这一轮的节奏 */
+const timelineNodes = computed(() => {
+  const list = []
+  for (const seg of props.segments) {
+    if (seg.kind === 'reason') {
+      list.push({ type: 'reason', label: '思考', running: !!seg.live })
+    } else if (seg.kind === 'tool') {
+      const d = describeTool(seg.name, seg.args)
+      list.push({
+        type: 'tool',
+        label: d.label + (d.target ? ' ' + d.target : ''),
+        running: seg.status === 'running' || seg.status === 'pending'
+      })
+    } else if (seg.kind === 'subtask') {
+      list.push({ type: 'subtask', label: seg.description || '子任务', running: seg.status === 'running' })
+    }
+  }
+  return list.slice(-24)
+})
+
+/** 结束后的一行摘要：按动作归类计数，如「读取 3 · 修改 2 · 执行 1」 */
+const summaryText = computed(() => {
+  const counts = new Map()
+  for (const seg of props.segments) {
+    if (seg.kind !== 'tool') continue
+    const key = describeTool(seg.name, seg.args).label.replace(/^已/, '')
+    counts.set(key, (counts.get(key) || 0) + 1)
+  }
+  return [...counts.entries()].map(([k, v]) => `${k} ${v}`).join(' · ')
+})
 
 const liveText = computed(() => {
   const tasks = runningTasks.value
@@ -223,6 +265,22 @@ watch(tail, () => {
 /* 秒数每秒跳一次, 等宽数字避免宽度抖动把后面的"个工具"推来推去 */
 .tt-meta { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); font-variant-numeric: tabular-nums; }
 .tt-meta + .tt-meta::before { content: '·'; margin-right: 6px; }
+.tt-summary {
+  max-width: 46%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tt-timeline { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+.tt-node { width: 6px; height: 6px; border-radius: 50%; background: var(--dcdr-text-3); display: inline-block; }
+.tt-node.is-reason { background: var(--dcdr-accent); opacity: 0.55; }
+.tt-node.is-tool { background: var(--dcdr-success); }
+.tt-node.is-subtask { background: var(--dcdr-warning); }
+.tt-node.is-running { animation: tt-node-pulse 1.1s ease-in-out infinite; }
+@keyframes tt-node-pulse { 50% { opacity: 0.25; transform: scale(0.82); } }
+@media (prefers-reduced-motion: reduce) {
+  .tt-node.is-running { animation: none; }
+}
 .tt-chevron { width: 14px; height: 14px; margin-left: auto; color: var(--dcdr-text-3); transition: transform 0.2s var(--dcdr-ease); }
 .tt.is-open .tt-chevron { transform: rotate(180deg); }
 .tt-chevron.small { margin-left: 0; width: 12px; height: 12px; }

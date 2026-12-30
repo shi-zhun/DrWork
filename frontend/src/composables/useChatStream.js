@@ -567,6 +567,8 @@ export function useChatStream(ctx) {
         knowledgeBaseIds: ctx.selectedKbIds.value.slice(),
         // 手动指定的技能: 后端会直接把其正文注入本轮上下文(不再等模型调 skill_load)
         skillNames: ctx.selectedSkillNames.value.length > 0 ? ctx.selectedSkillNames.value.slice() : undefined,
+        // 输入框「本轮记忆」清单里勾掉的记忆：只对这一轮生效，后端召回时过滤
+        excludeMemoryIds: ctx.excludedMemoryIds?.value?.length ? ctx.excludedMemoryIds.value.slice() : undefined,
         agentId: ctx.selectedAgentId.value || undefined
       },
       (chunk) => {

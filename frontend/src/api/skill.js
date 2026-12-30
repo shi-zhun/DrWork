@@ -17,6 +17,9 @@ export const getSkills = async (forceReload = false) => (await listSkills(forceR
 // 技能详情(含指令正文与参考资源内容); 文件口径下 name 即标识
 export const getSkill = (name) => unwrap(api.get(`/api/skills/${encodeURIComponent(name)}`))
 
+// 创建技能(正文与资源有大小上限, 仅支持文本; 标识须 kebab-case)
+export const createSkill = (payload) => unwrap(api.post('/api/skills', payload))
+
 // 更新技能: resources 省略(null)时后端保留磁盘旧资源; 保存成功自动清除骨架待补全标记
 export const updateSkill = (name, payload) =>
   unwrap(api.put(`/api/skills/${encodeURIComponent(name)}`, payload))

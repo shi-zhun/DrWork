@@ -1,12 +1,12 @@
 <template>
-  <el-dropdown trigger="click" placement="bottom-end" popper-class="dcdr-theme-popper" @command="theme.setMode">
+  <el-dropdown trigger="click" placement="bottom-end" popper-class="dcdr-theme-popper" @command="onCommand">
     <button type="button" class="theme-btn" :title="`主题：${theme.label}`" :aria-label="`主题：${theme.label}`">
       <span class="theme-btn-icon" v-html="currentIcon" />
     </button>
 
     <template #dropdown>
       <el-dropdown-menu>
-        <el-dropdown-item v-for="m in THEME_MODES" :key="m.value" :command="m.value">
+        <el-dropdown-item v-for="m in THEME_MODES" :key="m.value" :command="`theme:${m.value}`">
           <span class="theme-opt">
             <span class="theme-opt-main">
               <span class="theme-opt-label">{{ m.label }}</span>
@@ -25,6 +25,31 @@
             </svg>
           </span>
         </el-dropdown-item>
+        <el-dropdown-item
+          v-for="(p, index) in ACCENT_PRESETS"
+          :key="p.value"
+          :command="`accent:${p.value}`"
+          :divided="index === 0"
+        >
+          <span class="theme-opt">
+            <span class="theme-opt-main">
+              <span class="theme-opt-label">{{ p.label }}</span>
+              <span class="theme-opt-hint">{{ p.hint }}</span>
+            </span>
+            <span class="accent-swatch" :class="`is-${p.value}`" />
+            <svg
+              v-if="theme.accent === p.value"
+              class="theme-opt-check"
+              viewBox="0 0 24 24"
+              width="14"
+              height="14"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path d="M5 12.5L9.6 17L19 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </span>
+        </el-dropdown-item>
       </el-dropdown-menu>
     </template>
   </el-dropdown>
@@ -32,9 +57,15 @@
 
 <script setup>
 import { computed } from 'vue'
-import { useThemeStore, THEME_MODES } from '@/stores/theme'
+import { useThemeStore, THEME_MODES, ACCENT_PRESETS } from '@/stores/theme'
 
 const theme = useThemeStore()
+
+function onCommand(cmd) {
+  const [kind, value] = String(cmd).split(':')
+  if (kind === 'accent') theme.setAccent(value)
+  else theme.setMode(value)
+}
 
 const ICON_SUN = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="4.2" stroke="currentColor" stroke-width="1.8"/><path d="M12 3V5.4M12 18.6V21M3 12H5.4M18.6 12H21M5.6 5.6L7.3 7.3M16.7 16.7L18.4 18.4M18.4 5.6L16.7 7.3M7.3 16.7L5.6 18.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`
 

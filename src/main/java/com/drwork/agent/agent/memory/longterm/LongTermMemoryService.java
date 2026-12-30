@@ -456,6 +456,24 @@ public class LongTermMemoryService {
         return formatFragment(recall(userId, agentId, query));
     }
 
+    /**
+     * 按注入顺序（用户级在前、Agent 级在后）施加字符预算后的保留清单。
+     * <p>与 {@link #formatFragment(List, int)} 同一套 {@code fitWithinBudget}，供「记忆注入预览」给出
+     * 和真实注入一致的结果（包含被预算挤掉的条目不进入 kept）。
+     */
+    public List<MemoryEntity> keptWithinBudget(List<MemoryEntity> recalled, int maxChars) {
+        if (recalled == null || recalled.isEmpty()) return List.of();
+        if (maxChars <= 0) return recalled;
+        List<MemoryEntity> ordered = new ArrayList<>();
+        for (MemoryEntity m : recalled) {
+            if (MemoryScope.USER.name().equals(m.getScope())) ordered.add(m);
+        }
+        for (MemoryEntity m : recalled) {
+            if (MemoryScope.AGENT.name().equals(m.getScope())) ordered.add(m);
+        }
+        return fitWithinBudget(ordered, maxChars);
+    }
+
     /** 记录召回命中 (累加 hit_count / last_hit_at, 供后续淘汰策略使用) */
     @Transactional
     public void recordHit(List<MemoryEntity> recalled) {

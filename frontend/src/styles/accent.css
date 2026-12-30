@@ -1,0 +1,77 @@
+/* ==========================================================================
+   强调色预设 · Accent Presets
+   --------------------------------------------------------------------------
+   只覆盖强调色一组令牌，深/浅两套各写一份（漏写一套会回落默认蓝而穿帮）。
+   结构、圆角、字号、阴影与主题切换逻辑都不动；在 <html data-accent="..."> 上切换。
+   默认（未写或 default）沿用 theme.css 的极光蓝紫。
+   ========================================================================== */
+
+:root {
+  /* 供主题菜单里的色点使用；只做预览，不参与布局 */
+  --dcdr-preset-aurora: #2ea7ff;
+  --dcdr-preset-teal: #2dd4bf;
+  --dcdr-preset-amber: #f59e0b;
+}
+
+/* ---------- 青瓷 teal ---------- */
+:root[data-accent='teal'] {
+  --dcdr-accent: #2dd4bf;
+  --dcdr-accent-soft: #99f6e4;
+  --dcdr-accent-2: #38bdf8;
+  --dcdr-accent-wash: rgba(45, 212, 191, 0.16);
+  --dcdr-accent-wash-solid: #0f2f2b;
+  --dcdr-accent-line: rgba(45, 212, 191, 0.42);
+  --dcdr-accent-grad: linear-gradient(135deg, #2dd4bf 0%, #38bdf8 100%);
+  --dcdr-active: rgba(45, 212, 191, 0.12);
+  --dcdr-glow-accent: 0 0 18px rgba(45, 212, 191, 0.35);
+}
+
+:root[data-theme='light'][data-accent='teal'] {
+  --dcdr-accent: #0f766e;
+  --dcdr-accent-soft: #0d9488;
+  --dcdr-accent-2: #0ea5e9;
+  --dcdr-accent-wash: rgba(15, 118, 110, 0.1);
+  --dcdr-accent-wash-solid: #e6f4f1;
+  --dcdr-accent-line: rgba(15, 118, 110, 0.35);
+  --dcdr-accent-grad: linear-gradient(135deg, #0d9488 0%, #0ea5e9 100%);
+  --dcdr-active: rgba(15, 118, 110, 0.1);
+  --dcdr-glow-accent: 0 4px 14px rgba(15, 118, 110, 0.22);
+}
+
+/* ---------- 琥珀 amber ---------- */
+:root[data-accent='amber'] {
+  --dcdr-accent: #f59e0b;
+  --dcdr-accent-soft: #fcd34d;
+  --dcdr-accent-2: #f97316;
+  --dcdr-accent-wash: rgba(245, 158, 11, 0.16);
+  --dcdr-accent-wash-solid: #3a2a0c;
+  --dcdr-accent-line: rgba(245, 158, 11, 0.42);
+  --dcdr-accent-grad: linear-gradient(135deg, #f59e0b 0%, #f97316 100%);
+  --dcdr-active: rgba(245, 158, 11, 0.12);
+  --dcdr-glow-accent: 0 0 18px rgba(245, 158, 11, 0.35);
+}
+
+:root[data-theme='light'][data-accent='amber'] {
+  --dcdr-accent: #b45309;
+  --dcdr-accent-soft: #92400e;
+  --dcdr-accent-2: #ea580c;
+  --dcdr-accent-wash: rgba(180, 83, 9, 0.1);
+  --dcdr-accent-wash-solid: #fbf0e3;
+  --dcdr-accent-line: rgba(180, 83, 9, 0.35);
+  --dcdr-accent-grad: linear-gradient(135deg, #d97706 0%, #ea580c 100%);
+  --dcdr-active: rgba(180, 83, 9, 0.1);
+  --dcdr-glow-accent: 0 4px 14px rgba(180, 83, 9, 0.22);
+}
+
+/* ---------- 主题菜单里的色点 ---------- */
+.accent-swatch {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--dcdr-border);
+}
+
+.accent-swatch.is-default { background: var(--dcdr-preset-aurora); }
+.accent-swatch.is-teal { background: var(--dcdr-preset-teal); }
+.accent-swatch.is-amber { background: var(--dcdr-preset-amber); }

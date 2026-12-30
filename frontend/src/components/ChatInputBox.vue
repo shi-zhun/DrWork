@@ -42,6 +42,15 @@
       @select="(value, item) => $emit('open-subagent', value, item)"
     />
 
+    <MemoryInjectionChip
+      :logged-in="loggedIn"
+      :session-id="sessionId"
+      :agent-id="agentId"
+      :query="draft"
+      :excluded-ids="excludedMemoryIds"
+      @toggle="(id) => $emit('toggle-memory', id)"
+    />
+
     <div class="input-box">
       <!-- V3.3 F-49 工作区: 绑定在会话上, 徽标常驻显示当前授权目录与档位。
            V3.4 起放进输入框内部 —— 它和"这轮带什么上下文"是同一类信息(知识库/技能/工作区),
@@ -92,20 +101,15 @@
                 :class="{ 'has-files': selectedFiles.length > 0 }"></textarea>
       <!-- 已选上下文: 加号面板收起后必须还看得见 —— 否则用户会忘记这轮带了哪几个库/技能,
            要么重复添加, 要么以为没生效 -->
-      <div v-if="pickedCount" class="picked-chips">
-        <span v-if="currentAgentName" class="pchip expert">
-          <span class="pchip-k">专家</span>{{ currentAgentName }}
-          <button class="pchip-x tap-44" title="取消选择专家" @click="agentId = ''" aria-label="取消选择专家">×</button>
-        </span>
-        <span v-for="kb in pickedKbs" :key="kb.id" class="pchip">
-          <span class="pchip-k">库</span>{{ kb.name }}
-          <button class="pchip-x tap-44" title="移出本轮" @click="$emit('remove-kb', kb.id)" aria-label="移出本轮">×</button>
-        </span>
-        <span v-for="s in pickedSkills" :key="s.name" class="pchip">
-          <span class="pchip-k">技能</span>{{ s.displayName || s.name }}
-          <button class="pchip-x tap-44" title="移出本轮" @click="$emit('remove-skill', s.name)" aria-label="移出本轮">×</button>
-        </span>
-      </div>
+      <ChatPickedChips
+        :picked-count="pickedCount"
+        :current-agent-name="currentAgentName"
+        :picked-kbs="pickedKbs"
+        :picked-skills="pickedSkills"
+        @remove-agent="agentId = ''"
+        @remove-kb="(id) => $emit('remove-kb', id)"
+        @remove-skill="(name) => $emit('remove-skill', name)"
+      />
       <div class="input-foot">
         <div class="input-actions">
         <!-- V3.4 统一「+」入口: 专家 / 知识库 / 技能收在一个面板里, 取代原先并排的三个下拉
@@ -118,6 +122,7 @@
           :loading="contextLoading"
           :disabled="streaming" :logged-in="loggedIn"
           @open="$emit('picker-open')" />
+        <ModelCompareLauncher :models="models" :current-model="model" :draft="draft" :logged-in="loggedIn" />
         <!-- 文生图按钮 -->
         <button class="action-btn" title="文生图（AI 绘图）：请先在输入框填写图片描述" @click="$emit('send-image')"
                 :disabled="streaming" aria-label="文生图（AI 绘图）：请先在输入框填写图片描述"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.6L13.7 9.2L19.3 10.9L13.7 12.6L12 18.2L10.3 12.6L4.7 10.9L10.3 9.2L12 3.6Z"/><path d="M18.6 16.2L19.3 18.3L21.4 19L19.3 19.7L18.6 21.8L17.9 19.7L15.8 19L17.9 18.3L18.6 16.2Z"/></svg></button>
@@ -176,6 +181,9 @@ import ExecOutputPanel from '@/components/ExecOutputPanel.vue'
 import ContextUsageRing from '@/components/ContextUsageRing.vue'
 import TodoProgress from '@/components/TodoProgress.vue'
 import MultiAgentPanel from '@/components/MultiAgentPanel.vue'
+import MemoryInjectionChip from '@/components/MemoryInjectionChip.vue'
+import ChatPickedChips from '@/components/ChatPickedChips.vue'
+import ModelCompareLauncher from '@/components/ModelCompareLauncher.vue'
 
 /**
  * 草稿(输入框内容)**归本组件所有**, 这是拆分的核心:
@@ -234,13 +242,16 @@ const props = defineProps({
   pickedSkills: { type: Array, default: () => [] },
   /* ---- 底栏信息 ---- */
   contextUsage: { type: Object, default: null },
-  sessionTotalTokens: { type: Number, default: 0 }
+  sessionTotalTokens: { type: Number, default: 0 },
+  /** 本轮临时排除的长期记忆 ID（输入框上方「本轮记忆」清单维护） */
+  excludedMemoryIds: { type: Array, default: () => [] }
 })
 
 defineEmits([
   'send', 'stop', 'send-image', 'remove-file', 'files-selected',
   'approve-plan', 'workspace-bound', 'workspace-created', 'changed', 'picker-open',
-  'remove-kb', 'remove-skill', 'open-file', 'open-files', 'git-switched', 'open-subagent'
+  'remove-kb', 'remove-skill', 'open-file', 'open-files', 'git-switched', 'open-subagent',
+  'toggle-memory'
 ])
 
 const inputEl = ref(null)
@@ -388,22 +399,6 @@ defineExpose({
 .send-btn .ic-send { width: 15px; height: 15px; }
 .send-btn { display: inline-flex; align-items: center; justify-content: center; }
 .action-btn.active { background: var(--dcdr-accent-wash); color: var(--dcdr-accent); box-shadow: inset 0 0 0 1px var(--dcdr-accent-line); }
-/* 已选上下文 chips(V3.4): 加号面板收起后, "这轮带了什么"仍要可见 */
-.picked-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.pchip {
-  display: inline-flex; align-items: center; gap: 4px; max-width: 220px;
-  padding: 3px 4px 3px 8px; border-radius: 999px;
-  font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-1);
-  background: var(--dcdr-surface-faint); border: 1px solid var(--dcdr-border);
-}
-.pchip.expert { border-color: var(--dcdr-accent-line); background: var(--dcdr-accent-wash); }
-.pchip-k { flex: none; font-size: var(--dcdr-fs-xs); letter-spacing: var(--dcdr-ls-snug); color: var(--dcdr-text-3); }
-.pchip-x {
-  flex: none; width: 16px; height: 16px; padding: 0; border: none; border-radius: 50%;
-  background: transparent; color: var(--dcdr-text-3); cursor: pointer; font-size: var(--dcdr-fs-xs); line-height: 1;
-  display: inline-flex; align-items: center; justify-content: center; transition: 0.15s ease; transition-property: var(--dcdr-transition-props);
-}
-.pchip-x:hover { background: var(--dcdr-hover); color: var(--dcdr-text-1); }
 /* 字号跟正文对齐：输入的内容与上方消息正文必须一样大，
    否则"我打的字"和"它显示的字"看起来像两个尺寸 */
 .input-box textarea { flex: none; width: 100%; border: none; outline: none; resize: none; font-size: var(--dcdr-fs-md); line-height: 1.65; max-height: 240px; font-family: inherit; padding: 2px 2px 0; background: transparent; color: var(--dcdr-text-1); }

@@ -182,3 +182,27 @@ export const approvePlanStream = (sessionId, plan, onChunk, onDone, onError, onI
     onError,
     onIdleTimeout
   )
+
+/**
+ * 将会话沉淀为技能草稿：一次模型调用，只返回 { name, displayName, description, instructions, tags }，
+ * 不落盘。用户确认后由 POST /api/skills 保存。
+ */
+export const getSkillDraft = (sessionId) => unwrap(api.post(`/api/sessions/${sessionId}/skill-draft`))
+
+/**
+ * 本轮长期记忆注入预览：返回召回候选及各自的 将注入/本轮排除/超出预算 状态。
+ * 只读，不写命中统计。
+ */
+export const getMemoryPreview = (data) => unwrap(api.post('/api/chat/memory-preview', data))
+
+/**
+ * 双模型并排对比：同一个问题并行问两个模型。
+ * 返回两条结果 [{ model, content, latencyMs, promptTokens, completionTokens, error }]，不写会话历史。
+ */
+export const compareModels = (data) => unwrap(api.post('/api/chat/compare', data))
+
+/**
+ * 将会话沉淀为顺序工作流草稿：一次模型调用，只返回 { name, description, mode, steps:[{name,input}] }，
+ * 不落盘。用户选好专家后由 POST /api/workflows 保存。
+ */
+export const getWorkflowDraft = (sessionId) => unwrap(api.post(`/api/sessions/${sessionId}/workflow-draft`))

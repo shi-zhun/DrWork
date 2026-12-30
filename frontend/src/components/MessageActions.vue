@@ -21,7 +21,15 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.2"/><path d="M15.6 6.2A2.2 2.2 0 0 0 13.4 4H6.2A2.2 2.2 0 0 0 4 6.2v7.2c0 1 .7 1.8 1.7 2.1"/></svg>
       {{ copied ? '已复制' : '复制' }}
     </button>
+    <button v-if="isLong" class="btn btn-small" @click="readerOpen = true" title="长内容在抽屉里完整阅读">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16v13H4z"/><path d="M8 9h8M8 12.2h8M8 15.4h5"/></svg>
+      阅读
+    </button>
   </div>
+
+  <el-drawer v-model="readerOpen" title="完整内容" size="min(720px, 92vw)" append-to-body>
+    <pre class="reader-pre">{{ content }}</pre>
+  </el-drawer>
 
   <!-- V3.1 F-48 回答反馈(收集): 点赞 / 点踩; 点踩可多选原因 -->
   <div v-if="canFeedback" class="msg-feedback">
@@ -85,6 +93,13 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['start-edit', 'rewind', 'retry', 'feedback'])
+
+const readerOpen = ref(false)
+/** 长回答才给「阅读」入口：短消息在气泡里已经能读完，多一个按钮只是噪音 */
+const isLong = computed(() => {
+  const text = props.content || ''
+  return text.length > 1200 || text.split('\n').length > 40
+})
 
 // ===== 复制整条消息 =====
 // 复制 content(==展示出来的正文) 而不是渲染后的 HTML: 后者粘出去会带标签。
@@ -243,6 +258,17 @@ async function withdraw() {
 .fb-tag { border: 1px solid var(--dcdr-border); background: var(--dcdr-surface); color: var(--dcdr-text-2); font-size: var(--dcdr-fs-xs); padding: 5px 12px; border-radius: 16px; cursor: pointer; transition: 0.2s; transition-property: var(--dcdr-transition-props); }
 .fb-tag:hover { border-color: var(--dcdr-accent); color: var(--dcdr-accent); }
 .fb-tag.on { border-color: transparent; background: linear-gradient(135deg, var(--dcdr-accent) 0%, var(--dcdr-accent-2) 100%); color: #fff; }
+
+/* 长内容阅读抽屉: 保留原始 Markdown 文本, 放宽行高, 让长回答在独立面板里读完 */
+.reader-pre {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--dcdr-font-sans);
+  font-size: var(--dcdr-fs-md);
+  line-height: var(--dcdr-lh-relaxed);
+  color: var(--dcdr-text-1);
+}
 .fb-comment { width: 100%; margin-top: 10px; resize: vertical; border: 1px solid var(--dcdr-border); border-radius: 8px; background: var(--dcdr-surface); color: var(--dcdr-text-1); padding: 8px 10px; font-size: var(--dcdr-fs-sm); line-height: 1.6; outline: none; font-family: inherit; box-sizing: border-box; }
 .fb-comment:focus { border-color: var(--dcdr-accent); }
 .fb-picker-actions { margin-top: 10px; display: flex; justify-content: flex-end; gap: 8px; }

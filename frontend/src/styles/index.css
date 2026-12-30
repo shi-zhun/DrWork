@@ -1,6 +1,7 @@
 @import './fonts.css';
 @import './base.css';
 @import './theme.css';
+@import './accent.css';
 @import './diff.css';
 @import './gradients.css';
 @import './branched-menu.css';

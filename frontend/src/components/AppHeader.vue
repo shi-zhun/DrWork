@@ -20,6 +20,30 @@
     <div class="header-right">
       <!-- 联网搜索开关原先在这里, 现已收敛到对话输入区(与文生图 / 深度思考同一组) ——
            它是"这一轮带不带联网", 属于发送前的上下文选择, 不该占顶栏 -->
+      <button
+        class="header-icon"
+        type="button"
+        :title="inboxCount ? `待我处理：${inboxCount} 项` : '待我处理'"
+        :aria-label="inboxCount ? `待我处理 ${inboxCount} 项` : '待我处理'"
+        @click="emit('open-inbox')"
+      >
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M6 9.4a6 6 0 1112 0c0 3.4 1 4.7 1.8 5.6H4.2C5 14.1 6 12.8 6 9.4Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+          <path d="M9.6 18a2.6 2.6 0 004.8 0" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+        </svg>
+        <span v-if="inboxCount" class="header-count">{{ inboxCount > 99 ? '99+' : inboxCount }}</span>
+      </button>
+      <button
+        class="header-icon"
+        type="button"
+        :title="`专注模式（${modKey}+Shift+F）`"
+        aria-label="切换专注模式"
+        @click="emit('toggle-focus')"
+      >
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M4.4 9V5.8c0-.8.6-1.4 1.4-1.4H9M15 4.4h3.2c.8 0 1.4.6 1.4 1.4V9M19.6 15v3.2c0 .8-.6 1.4-1.4 1.4H15M9 19.6H5.8c-.8 0-1.4-.6-1.4-1.4V15" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+        </svg>
+      </button>
       <ThemeToggle />
 
       <!-- V2.2 用户菜单 -->
@@ -78,7 +102,8 @@ import logoUrl from '@/assets/dcdr-logo.png'
 import appVersion from 'virtual:app-version'
 
 // 顶栏不再有任何 prop: 模型选择器 / 联网搜索都在对话输入区
-const emit = defineEmits(['update:mode', 'show-auth', 'open-palette'])
+defineProps({ inboxCount: { type: Number, default: 0 } })
+const emit = defineEmits(['update:mode', 'show-auth', 'open-palette', 'open-inbox', 'toggle-focus'])
 
 const authStore = useAuthStore()
 
@@ -264,6 +289,52 @@ async function submitChangePassword() {
   align-items: center;
   gap: 10px;
   flex: none;
+}
+
+/* 顶栏图标按钮(待我处理 / 专注模式): 与主题按钮同尺寸同圆角, 一组三个视觉重量一致 */
+.header-icon {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--dcdr-radius-pill);
+  border: 1px solid var(--dcdr-border);
+  background: var(--dcdr-hover);
+  color: var(--dcdr-text-2);
+  cursor: pointer;
+  transition:
+    color var(--dcdr-dur) var(--dcdr-ease),
+    border-color var(--dcdr-dur) var(--dcdr-ease),
+    background var(--dcdr-dur) var(--dcdr-ease);
+}
+
+.header-icon:hover {
+  color: var(--dcdr-accent-soft);
+  border-color: var(--dcdr-accent-line);
+}
+
+.header-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.header-count {
+  position: absolute;
+  top: -5px;
+  right: -6px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--dcdr-radius-pill);
+  background: var(--dcdr-warning);
+  color: var(--dcdr-text-inverse);
+  font-family: var(--dcdr-font-mono);
+  font-size: var(--dcdr-fs-2xs);
+  line-height: 1;
 }
 
 /* ---------- 用户 ---------- */

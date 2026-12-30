@@ -23,13 +23,23 @@
         <!-- 模型选择器 / 联网搜索开关都已挪到对话输入区(见 ChatInputBox / ModelPicker),
              顶栏只留全局入口: 命令面板、主题、用户菜单 -->
         <AppHeader
+          v-if="!focusMode"
+          :inbox-count="inbox.count"
           @show-auth="showAuth = true"
           @update:mode="requestMode"
-          @open-palette="paletteOpen = true"
+          @open-palette="commandOpen = true"
+          @open-inbox="openInboxPanel"
+          @toggle-focus="toggleFocus"
         />
 
         <div class="app-body">
-          <IconRail :model-value="mode" :items="NAV_ITEMS" @update:model-value="requestMode" />
+          <IconRail
+            v-if="!focusMode"
+            :model-value="mode"
+            :items="NAV_ITEMS"
+            :statuses="railStatuses"
+            @update:model-value="requestMode"
+          />
 
           <main id="app-main" class="app-main">
             <!-- 对话页切走时只停用、不卸载：保留 SSE 读取与流式状态，返回后继续展示。
@@ -46,6 +56,10 @@
                 v-model:web-search="webSearch"
                 v-model:thinking-enabled="thinkingEnabled"
                 :models="models"
+                :inbox="inbox"
+                :navigation-target="chatNavigation"
+                :focus-mode="focusMode"
+                @open-inbox="openInboxPanel"
               />
               <ChatView
                 v-else-if="mode === 'space'"
@@ -55,6 +69,10 @@
                 v-model:web-search="webSearch"
                 v-model:thinking-enabled="thinkingEnabled"
                 :models="models"
+                :inbox="inbox"
+                :navigation-target="chatNavigation"
+                :focus-mode="focusMode"
+                @open-inbox="openInboxPanel"
               />
             </KeepAlive>
             <CreativeView
@@ -81,6 +99,23 @@
         :is-admin="authStore.isAdmin"
         @select="onCommandSelect"
       />
+      <InboxPanel
+        v-if="authStore.isLoggedIn"
+        v-model="inboxOpen"
+        :inbox="inbox"
+        :loading="inboxLoading"
+        @open="openInboxItem"
+        @refresh="loadInbox"
+      />
+      <button
+        v-if="focusMode"
+        class="focus-exit"
+        type="button"
+        title="退出专注模式（Ctrl/⌘+Shift+F）"
+        @click="toggleFocus"
+      >
+        退出专注
+      </button>
     </div>
   </el-config-provider>
 </template>
@@ -98,7 +133,9 @@ import { confirmLeave } from '@/utils/unsavedGuard'
 import AppHeader from '@/components/AppHeader.vue'
 import IconRail from '@/components/IconRail.vue'
 import CommandPalette from '@/components/CommandPalette.vue'
+import InboxPanel from '@/components/InboxPanel.vue'
 import { asyncView } from '@/utils/asyncView'
+import { getInbox } from '@/api/inbox'
 
 // 首屏视图（对话页 / 登录页）也走异步加载：它们是入口 chunk 里最大的一块，
 // 同步引入会让首屏 JS 长期卡在预算线上。其余视图同样按需拆包，
@@ -140,6 +177,15 @@ const showAuth = ref(false)
 const authReady = ref(false)
 // ⌘K 全局命令面板
 const commandOpen = ref(false)
+// 「待我处理」收件箱：App 层统一轮询一次，顶栏/导航/欢迎页共用同一份
+const inbox = ref({ count: 0, items: [] })
+const inboxOpen = ref(false)
+const inboxLoading = ref(false)
+const inboxTimer = ref(0)
+// 从收件箱点「去处理」时带上的目标会话；ChatView 监听它完成会话切换
+const chatNavigation = ref(null)
+// 专注模式：隐藏顶栏、导航轨道与会话侧栏，正文列收窄
+const focusMode = ref(readFocusPref())
 
 const imageModels = computed(() => modelStore.imageModels)
 const videoModels = computed(() => modelStore.videoModels)
@@ -177,6 +223,7 @@ function onAuthSuccess() {
   authReady.value = true
   mode.value = 'chat'
   loadModels()
+  startInboxPolling()
 }
 
 /**
@@ -199,6 +246,87 @@ function onCommandSelect(cmd) {
   }
   if (cmd.type === 'action' && cmd.value === 'toggle-theme') {
     themeStore.toggle()
+  } else if (cmd.type === 'action' && cmd.value === 'toggle-focus') {
+    toggleFocus()
+  }
+}
+
+/** 收件箱状态点只落在「对话」「空间」两个入口上：其他入口不产生待拍板事项 */
+const railStatuses = computed(() => {
+  const counts = { chat: 0, space: 0 }
+  for (const item of inbox.value.items || []) {
+    if (item.sessionMode === 'agent') counts.space += 1
+    else counts.chat += 1
+  }
+  return counts
+})
+
+async function loadInbox() {
+  if (!authStore.isLoggedIn) return
+  inboxLoading.value = true
+  try {
+    inbox.value = (await getInbox()) || { count: 0, items: [] }
+  } catch {
+    /* 收件箱是辅助信息，轮询失败不打扰主流程 */
+  } finally {
+    inboxLoading.value = false
+  }
+}
+
+function openInboxPanel() {
+  inboxOpen.value = true
+  loadInbox()
+}
+
+/** 从收件箱跳到对应会话：先过一遍未保存守卫，再切一级入口并带上目标会话 */
+function openInboxItem(item) {
+  if (!item?.sessionId) return
+  const targetMode = item.sessionMode === 'agent' ? 'space' : 'chat'
+  const go = () => {
+    mode.value = targetMode
+    inboxOpen.value = false
+    chatNavigation.value = {
+      sessionId: item.sessionId,
+      mode: item.sessionMode === 'agent' ? 'agent' : 'chat',
+      at: Date.now()
+    }
+  }
+  if (targetMode === mode.value) {
+    go()
+    return
+  }
+  confirmLeave().then((ok) => { if (ok) go() })
+}
+
+function startInboxPolling() {
+  stopInboxPolling()
+  loadInbox()
+  inboxTimer.value = window.setInterval(() => {
+    if (!document.hidden) loadInbox()
+  }, 30000)
+}
+
+function stopInboxPolling() {
+  if (inboxTimer.value) {
+    window.clearInterval(inboxTimer.value)
+    inboxTimer.value = 0
+  }
+}
+
+function readFocusPref() {
+  try {
+    return localStorage.getItem('dcdr-focus-mode') === '1'
+  } catch {
+    return false
+  }
+}
+
+function toggleFocus() {
+  focusMode.value = !focusMode.value
+  try {
+    localStorage.setItem('dcdr-focus-mode', focusMode.value ? '1' : '0')
+  } catch {
+    /* 隐私模式下写不进去也无妨，本次会话内仍生效 */
   }
 }
 
@@ -212,6 +340,11 @@ function onKeydown(e) {
   if (!meta) return
 
   const key = e.key.toLowerCase()
+  if (key === 'f' && e.shiftKey) {
+    e.preventDefault()
+    toggleFocus()
+    return
+  }
   if (key === 'k') {
     e.preventDefault()
     commandOpen.value = !commandOpen.value
@@ -230,6 +363,8 @@ function handleUnauthorized() {
   showAuth.value = true
   authReady.value = true
   mode.value = 'chat'
+  stopInboxPolling()
+  inbox.value = { count: 0, items: [] }
   ElMessage.warning('登录已过期, 请重新登录')
 }
 
@@ -252,18 +387,27 @@ onMounted(async () => {
   }
   authReady.value = true
   await loadModels()
+  startInboxPolling()
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
   window.removeEventListener('auth:unauthorized', handleUnauthorized)
+  stopInboxPolling()
 })
 
 // 双保险: 登录态变为已登录时(无论通过 emit 还是刷新恢复)都确保拉取模型列表
 watch(
   () => authStore.isLoggedIn,
   (loggedIn, was) => {
-    if (loggedIn && !was) loadModels()
+    if (loggedIn && !was) {
+      loadModels()
+      startInboxPolling()
+    }
+    if (!loggedIn) {
+      stopInboxPolling()
+      inbox.value = { count: 0, items: [] }
+    }
   }
 )
 </script>
@@ -366,6 +510,31 @@ watch(
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+}
+
+/* 专注模式退出按钮: 只在该模式出现, 固定在右下角避开居中的正文列 */
+.focus-exit {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 5;
+  padding: 6px 12px;
+  border: 1px solid var(--dcdr-border);
+  border-radius: var(--dcdr-radius-pill);
+  background: var(--dcdr-surface-2);
+  color: var(--dcdr-text-2);
+  font-family: inherit;
+  font-size: var(--dcdr-fs-xs);
+  cursor: pointer;
+  box-shadow: var(--dcdr-shadow-card);
+  transition:
+    color var(--dcdr-dur) var(--dcdr-ease),
+    border-color var(--dcdr-dur) var(--dcdr-ease);
+}
+
+.focus-exit:hover {
+  color: var(--dcdr-accent);
+  border-color: var(--dcdr-accent-line);
 }
 
 /* ---------- 认证加载 ---------- */

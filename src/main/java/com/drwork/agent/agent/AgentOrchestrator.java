@@ -4534,6 +4534,14 @@ public class AgentOrchestrator {
         }
         if (recalled.isEmpty()) return null;
 
+        // 本轮临时排除（输入框记忆清单里勾掉的）：只过滤、不落库，下一轮不带排除时照常参与召回
+        List<String> excludedIds = request.getExcludeMemoryIds();
+        if (excludedIds != null && !excludedIds.isEmpty()) {
+            java.util.Set<String> excluded = new java.util.HashSet<>(excludedIds);
+            recalled = recalled.stream().filter(m -> !excluded.contains(m.getId())).toList();
+            if (recalled.isEmpty()) return null;
+        }
+
         // 施加字符预算: 条数上限约束不了总长度(常驻 20 + 触发 10 条 × 单条最多 1000 字符),
         // 而这段文本要与检索片段共享"背景信息"总量 —— 见 BackgroundContextBudget
         String fragment = LongTermMemoryService.formatFragment(

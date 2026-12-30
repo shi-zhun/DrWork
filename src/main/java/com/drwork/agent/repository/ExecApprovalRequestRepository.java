@@ -24,6 +24,14 @@ public interface ExecApprovalRequestRepository extends JpaRepository<ExecApprova
     /** 待确认列表(挂起期间前端要能一直看到卡片, 刷新/重启后同样) */
     List<ExecApprovalRequestEntity> findBySessionIdAndStatusOrderByCreatedAtDesc(String sessionId, String status);
 
+    /**
+     * 全局挂起列表(「待我处理」收件箱用)。
+     * <p>
+     * 只按状态取、不在这里按用户过滤: 审批表没有 userId, 归属来自会话;
+     * 调用方先用会话归属清单裁一次, 只认自己可见的 sessionId —— 越权数据不会进入响应。
+     */
+    List<ExecApprovalRequestEntity> findByStatusOrderByCreatedAtDesc(String status);
+
     /** 同一会话里同一工具调用只会挂起一次; 重复拦截时复用那一行, 不制造第二张卡片 */
     Optional<ExecApprovalRequestEntity> findFirstBySessionIdAndToolCallIdAndStatus(
             String sessionId, String toolCallId, String status);

@@ -1,8 +1,9 @@
 <template>
-  <div class="chat-mode">
+  <div class="chat-mode" :class="{ 'is-focus': focusMode }">
     <!-- 会话侧栏(第 1 批拆出): 分组 / 搜索 / 重命名 / 导出 / 删除都在子组件里,
          会话本身的增删仍走本组件的 newSession / switchSession —— 它们牵着消息与流式归属 -->
     <ChatSessionSidebar
+      v-if="!focusMode"
       v-model:collapsed="sidebarCollapsed"
       v-model:query="sessionQuery"
       :sessions="sessions"
@@ -53,7 +54,7 @@
            空会话不占这一行，欢迎页仍然是整屏的；发出第一条消息后才出现 -->
       <div v-if="currentSessionId || messages.length" class="chead">
         <!-- 窄屏侧栏入口：侧栏自动收成图标轨，这里给一个明确的展开按钮 -->
-        <button class="chead-icon chead__menu" type="button" :aria-expanded="!sidebarCollapsed"
+        <button v-if="!focusMode" class="chead-icon chead__menu" type="button" :aria-expanded="!sidebarCollapsed"
                 :aria-label="sidebarCollapsed ? '展开会话列表' : '收起会话列表'"
                 :title="sidebarCollapsed ? '展开会话列表' : '收起会话列表'"
                 @click="sidebarCollapsed = !sidebarCollapsed">
@@ -78,6 +79,8 @@
               <el-dropdown-menu>
                 <el-dropdown-item command="rename">重命名</el-dropdown-item>
                 <el-dropdown-item command="export">导出 Markdown</el-dropdown-item>
+                <el-dropdown-item command="distill-skill">沉淀为技能…</el-dropdown-item>
+                <el-dropdown-item command="distill-workflow">沉淀为工作流…</el-dropdown-item>
                 <el-dropdown-item command="delete" divided>删除会话</el-dropdown-item>
               </el-dropdown-menu>
             </template>
@@ -102,93 +105,15 @@
            live 区域只播报"变化", 页面初次渲染与切换会话时文本不变, 不会误报 -->
       <div class="sr-only" role="status" aria-live="polite">{{ streaming ? 'Dr 正在回答' : (streamFailed ? '回答失败，请查看提示' : (messages.length ? '回答完成' : '')) }}</div>
       <div class="messages" ref="msgBox" @scroll.passive="onMessagesScroll">
-        <div v-if="messages.length === 0 && !streaming" class="welcome">
-          <div class="welcome-badge">
-            <span class="welcome-halo" aria-hidden="true" />
-            <img :src="logoUrl" class="welcome-icon" alt="Dr" />
-          </div>
-          <!-- 两种模式的欢迎页不只是文案不同: 快捷入口代表"这个入口默认能干什么",
-               对话给看/画, 空间给读/改/跑。混用会让用户第一眼就误判这个页面能做什么 -->
-          <template v-if="isAgent">
-            <h2>在空间里干活</h2>
-            <p>在左侧空间组头点 <b>+</b> 新建一个对话，然后让我读代码、改文件、跑构建</p>
-            <div class="quick-actions">
-              <button class="quick-card" @mousemove="spotlight" @click="quickSend('讲讲这个目录的结构和主要模块')">
-                <svg class="quick-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <path d="M3.6 7.4C3.6 6.2 4.6 5.2 5.8 5.2H9.4L11.2 7.2H18.2C19.4 7.2 20.4 8.2 20.4 9.4V17.4C20.4 18.6 19.4 19.6 18.2 19.6H5.8C4.6 19.6 3.6 18.6 3.6 17.4V7.4Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
-                  <path d="M7.4 12.2L9.6 14L7.4 15.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-                  <path d="M11.4 15.8H15.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
-                </svg>
-                <span class="quick-text">
-                  <b>讲讲这个目录</b>
-                  <i>先看结构再动手</i>
-                </span>
-              </button>
-              <button class="quick-card" @mousemove="spotlight" @click="quickSend('改好这个脚本并跑通构建')">
-                <svg class="quick-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <rect x="3.2" y="4.6" width="17.6" height="14.8" rx="2.4" stroke="currentColor" stroke-width="1.7"/>
-                  <path d="M7 9.6L9.6 11.8L7 14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-                  <path d="M11.6 14H16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
-                </svg>
-                <span class="quick-text">
-                  <b>改好并跑通构建</b>
-                  <i>改文件 + 跑命令验证</i>
-                </span>
-              </button>
-              <button class="quick-card" @mousemove="spotlight" @click="quickSend('把 README 补一下')">
-                <svg class="quick-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <path d="M5.4 5.2C5.4 4.1 6.3 3.2 7.4 3.2H18.4V17.6H7.4C6.3 17.6 5.4 18.5 5.4 19.6V5.2Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
-                  <path d="M18.4 17.6V20.8H7.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
-                  <path d="M9 7.8H14.6M9 11H13" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
-                </svg>
-                <span class="quick-text">
-                  <b>补 README</b>
-                  <i>读代码写文档</i>
-                </span>
-              </button>
-            </div>
-            <div class="welcome-hint mono">Enter 发送 · Shift + Enter 换行 · 文件改动可撤回，命令不可撤回</div>
-          </template>
-          <template v-else>
-            <h2>你好，我是 Dr</h2>
-            <p>文字对话、图片理解、视频分析，也可以直接让我画</p>
-            <div class="quick-actions">
-              <button class="quick-card" @mousemove="spotlight" @click="quickSend('帮我分析这张图片')">
-                <svg class="quick-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <rect x="3.2" y="4.4" width="17.6" height="15.2" rx="2.6" stroke="currentColor" stroke-width="1.7"/>
-                  <circle cx="8.8" cy="9.8" r="1.7" stroke="currentColor" stroke-width="1.7"/>
-                  <path d="M3.6 16.8L8.4 12.6L13 16.8L16.4 14L20.4 17.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-                <span class="quick-text">
-                  <b>图片理解</b>
-                  <i>上传截图或照片</i>
-                </span>
-              </button>
-              <button class="quick-card" @mousemove="spotlight" @click="quickSend('描述这个视频的内容')">
-                <svg class="quick-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <rect x="3.2" y="5.4" width="13.4" height="13.2" rx="2.4" stroke="currentColor" stroke-width="1.7"/>
-                  <path d="M16.6 10.4L20.4 8.2V15.8L16.6 13.6" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
-                  <path d="M6.8 9.4H11.4M6.8 12.2H10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
-                </svg>
-                <span class="quick-text">
-                  <b>视频分析</b>
-                  <i>逐帧理解与摘要</i>
-                </span>
-              </button>
-              <button class="quick-card" @mousemove="spotlight" @click="quickSend('帮我创作一张图片')">
-                <svg class="quick-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <path d="M12 3.4L13.6 8.8L19 10.4L13.6 12L12 17.4L10.4 12L5 10.4L10.4 8.8L12 3.4Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
-                  <path d="M18.2 15.6L18.9 17.7L21 18.4L18.9 19.1L18.2 21.2L17.5 19.1L15.4 18.4L17.5 17.7L18.2 15.6Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
-                </svg>
-                <span class="quick-text">
-                  <b>AI 绘图</b>
-                  <i>用一句话生成图片</i>
-                </span>
-              </button>
-            </div>
-            <div class="welcome-hint mono">Enter 发送 · Shift + Enter 换行 · 支持图片与视频附件</div>
-          </template>
-        </div>
+        <ChatWelcome
+          v-if="messages.length === 0 && !streaming"
+          :is-agent="isAgent"
+          :inbox="inbox"
+          :sessions="sessions"
+          @quick-send="quickSend"
+          @open-inbox="emit('open-inbox')"
+          @open-session="switchSession"
+        />
 
         <!-- 已持久化消息项 -->
         <!-- 按"回合"而不是按会话里的每条记录渲染: 提问轮(assistant 问 + 用户答 + assistant 接着做)
@@ -409,8 +334,9 @@
         :picked-skills="pickedSkills"
         :context-usage="contextUsage"
         :session-total-tokens="sessionTotalTokens"
-        :subagent-items="subagentMenuItems"
-        :active-subagent="activeSubagent?.id || ''"
+          :subagent-items="subagentMenuItems"
+          :active-subagent="activeSubagent?.id || ''"
+          :excluded-memory-ids="excludedMemoryIds"
         @open-subagent="openSubagentConversation"
         @send="onSendClick"
         @stop="stop()"
@@ -425,8 +351,9 @@
         @open-file="onOpenFile"
         @open-files="onOpenFiles"
         @picker-open="onPickerOpen"
-        @remove-kb="removeKb"
-        @remove-skill="removeSkill"
+          @remove-kb="removeKb"
+          @remove-skill="removeSkill"
+          @toggle-memory="toggleMemoryExclusion"
       />
 
       <!-- 只读子任务详情：点输入框上方子任务面板的叶子项进入，覆盖主对话区 -->
@@ -454,6 +381,13 @@
       v-model:image-url="previewImageUrl"
       v-model:code-preview="codePreview"
     />
+    <SkillDraftDialog v-model="skillDraftVisible" :draft="skillDraft" @saved="onSkillDraftSaved" />
+    <WorkflowDraftDialog
+      v-model="workflowDraftVisible"
+      :draft="workflowDraft"
+      :default-agent-id="selectedAgentId || currentSession?.agentId || ''"
+      @saved="onWorkflowDraftSaved"
+    />
   </div>
 </template>
 
@@ -465,11 +399,16 @@ import {
   getKnowledgeBases, getAgents, getSkills, rewindSession, undoOperation,
   getInterjectCapability,
   getSessionSubagents,
+  getSkillDraft,
+  getWorkflowDraft,
   extractMessage
 } from '@/api'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import logoUrl from '@/assets/dcdr-logo.png'
 import ChatSessionSidebar from '@/components/ChatSessionSidebar.vue'
+import ChatWelcome from '@/components/ChatWelcome.vue'
+import SkillDraftDialog from '@/components/SkillDraftDialog.vue'
+import WorkflowDraftDialog from '@/components/WorkflowDraftDialog.vue'
 import ChatDialogs from '@/components/ChatDialogs.vue'
 import MessageBubble from '@/components/MessageBubble.vue'
 import SubtaskDispatch from '@/components/SubtaskDispatch.vue'
@@ -534,8 +473,16 @@ const props = defineProps({
    * 而模式差异集中在侧栏文案、分组方式、输入区的工作区徽标与欢迎页。App.vue 用两个 key
    * 各挂一个实例, 两边的流式状态互不干扰(见 App.vue 的 key 注释)。
    */
-  sessionMode: { type: String, default: 'chat' }
+  sessionMode: { type: String, default: 'chat' },
+  /** 收件箱摘要(顶栏/导航共用同一份); 欢迎页今日简报直接复用, 不重复请求 */
+  inbox: { type: Object, default: () => ({ count: 0, items: [] }) },
+  /** 从收件箱点进来的目标会话 { sessionId, mode: 'chat'|'agent', at } */
+  navigationTarget: { type: Object, default: null },
+  /** 专注模式: 隐藏会话侧栏并收窄正文列 */
+  focusMode: { type: Boolean, default: false }
 })
+
+const emit = defineEmits(['open-inbox'])
 
 /** 是不是「空间」(工作模式)。页面里所有模式差异都以它为准, 不再散落字符串比较 */
 const isAgent = computed(() => props.sessionMode === 'agent')
@@ -575,6 +522,8 @@ const thinkingEffort = computed(() => {
 
 const sessions = ref([])
 const currentSessionId = ref(null)
+/** 本轮临时排除的长期记忆 ID（输入框「本轮记忆」清单维护，切换会话时清空） */
+const excludedMemoryIds = ref([])
 const messages = ref([])
 /** V4.1 子任务面板 / 只读子任务详情：持久化子任务列表 + 当前打开的子任务 */
 const subagentRuns = ref([])
@@ -673,7 +622,64 @@ async function deleteCurrentSession() {
 function onSessionCommand(cmd) {
   if (cmd === 'rename') renameCurrentSession()
   else if (cmd === 'export') exportCurrentSession()
+  else if (cmd === 'distill-skill') distillCurrentSession()
+  else if (cmd === 'distill-workflow') distillCurrentWorkflow()
   else if (cmd === 'delete') deleteCurrentSession()
+}
+
+const skillDraftVisible = ref(false)
+const skillDraft = ref(null)
+const skillDraftLoading = ref(false)
+const workflowDraftVisible = ref(false)
+const workflowDraft = ref(null)
+const workflowDraftLoading = ref(false)
+
+/** 把当前会话交给模型提炼成技能草稿；确认与保存都在弹窗里完成 */
+async function distillCurrentSession() {
+  const sid = currentSessionId.value
+  if (!sid || skillDraftLoading.value) return
+  if (!messages.value.length) {
+    ElMessage.warning('先完成一轮对话再沉淀为技能')
+    return
+  }
+  skillDraftLoading.value = true
+  ElMessage.info('正在把这次会话沉淀为技能草稿…')
+  try {
+    skillDraft.value = await getSkillDraft(sid)
+    skillDraftVisible.value = true
+  } catch (e) {
+    ElMessage.error(extractMessage(e) || '技能草稿生成失败')
+  } finally {
+    skillDraftLoading.value = false
+  }
+}
+
+function onSkillDraftSaved() {
+  ElMessage.success('技能已保存，可在「专家 → 技能」里继续编辑')
+}
+
+/** 把当前会话交给模型提炼成顺序工作流草稿；专家选择与保存都在弹窗里完成 */
+async function distillCurrentWorkflow() {
+  const sid = currentSessionId.value
+  if (!sid || workflowDraftLoading.value) return
+  if (!messages.value.length) {
+    ElMessage.warning('先完成一轮对话再沉淀为工作流')
+    return
+  }
+  workflowDraftLoading.value = true
+  ElMessage.info('正在把这次会话沉淀为工作流草稿…')
+  try {
+    workflowDraft.value = await getWorkflowDraft(sid)
+    workflowDraftVisible.value = true
+  } catch (e) {
+    ElMessage.error(extractMessage(e) || '工作流草稿生成失败')
+  } finally {
+    workflowDraftLoading.value = false
+  }
+}
+
+function onWorkflowDraftSaved() {
+  ElMessage.success('工作流已创建，可在「自动化 → 工作流」里查看')
 }
 /**
  * 草稿(输入框内容)由 ChatInputBox 持有(第 15 项): 它一变化就要重渲染整棵消息列表,
@@ -1096,6 +1102,19 @@ async function switchSession(id) {
   forceScrollBottom()
 }
 
+/** 从收件箱跳转过来的目标会话: 只处理属于当前入口的那一个, 同一目标不重复打开 */
+let handledNavAt = 0
+async function openNavigationTarget(target) {
+  if (!target?.sessionId || target.mode !== props.sessionMode || target.at === handledNavAt) return
+  handledNavAt = target.at
+  try {
+    await loadSessions()
+    await switchSession(target.sessionId)
+  } catch (e) {
+    ElMessage.error(extractMessage(e) || '打开会话失败')
+  }
+}
+
 /**
  * 撤回一轮(V3.3 F-49): 回滚文件 + 截断消息 + 归档记忆; 被外部改过的文件后端会跳过。
  * @param opts 文案覆盖 —— 「重新生成」复用本流程但用自己的确认/提示口径
@@ -1309,15 +1328,6 @@ function quickSend(text) {
 }
 
 /**
- * 快捷卡聚光灯: 把鼠标位置写成 CSS 变量, ::before 径向光跟随在变暗的卡面上游走。
- * 只写 --mx/--my 两个幂等变量, 无状态无监听清理问题; 静态样式见 .quick-card::before。
- */
-function spotlight(e) {
-  const t = e.currentTarget
-  const r = t.getBoundingClientRect()
-  t.style.setProperty('--mx', `${((e.clientX - r.left) / r.width) * 100}%`)
-  t.style.setProperty('--my', `${((e.clientY - r.top) / r.height) * 100}%`)
-}
 
 /**
  * 从消息的 toolCalls 里取出提问问题列表; 不是提问消息则返回 null。
@@ -1529,6 +1539,7 @@ const {
   selectedKbIds,
   selectedSkillNames,
   selectedAgentId,
+  excludedMemoryIds,
   selectedFiles,
   getDraft,
   clearDraft,
@@ -1572,6 +1583,17 @@ watch(streaming, (now, was) => {
  */
 const { items: followUps, request: requestFollowUps, clear: clearFollowUps } = useFollowUpSuggestions()
 watch(currentSessionId, () => clearFollowUps())
+watch(currentSessionId, () => { excludedMemoryIds.value = [] })
+
+/** 记忆清单里点「排除/恢复」：只改下一轮请求的排除项，不改记忆库 */
+function toggleMemoryExclusion(id) {
+  if (!id) return
+  if (excludedMemoryIds.value.includes(id)) {
+    excludedMemoryIds.value = excludedMemoryIds.value.filter((x) => x !== id)
+  } else {
+    excludedMemoryIds.value = [...excludedMemoryIds.value, id]
+  }
+}
 
 /** 点一条追问: 只填进输入框、把光标放回输入框(不发送); 建议保留, 真正发出问题后再收起 */
 function applyFollowUp(text) {
@@ -1743,7 +1765,7 @@ function onFeedbackChange({ seq, rating }) {
 }
 
 onMounted(() => {
-  loadSessions()
+  loadSessions().then(() => openNavigationTarget(props.navigationTarget)).catch(() => {})
   loadContextLimit()
   loadTodos()
   // Plan 模式开关随部署配置: 拿不到就当作关闭(不显示入口比显示一个必错的入口好)
@@ -1756,6 +1778,7 @@ onMounted(() => {
 // 用 watch 而不是只在 switchSession 里调: 首屏自动选中不经过 switchSession,
 // 漏了那一次表现为"刷新后挂起十分钟的命令看不到, 只能靠翻消息记录想起来"。
 watch(currentSessionId, (id) => { loadPendingApprovals(id) })
+watch(() => props.navigationTarget, (target) => { if (target) openNavigationTarget(target) })
 </script>
 
 <!-- 气泡正文公共样式(与 ChatView / MessageBubble 共用), 必须放在本组件样式之前: 下方规则可覆盖它 -->
@@ -1763,6 +1786,7 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 
 <style scoped>
 .chat-mode { --chat-col-w: 1080px; flex: 1; display: flex; overflow: hidden; height: 100%; position: relative; }
+.chat-mode.is-focus { --chat-col-w: 780px; }
 
 /* 侧栏与弹窗的样式随组件搬走: 见 components/ChatSessionSidebar.vue / ChatDialogs.vue。
    scoped 样式不会穿透子组件内部元素, 所以这些规则必须住在各自的 .vue 里 */
@@ -1888,65 +1912,6 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 .to-bottom svg { width: 16px; height: 16px; }
 .to-bottom-enter-active, .to-bottom-leave-active { transition: opacity 0.15s ease, transform 0.15s ease; }
 .to-bottom-enter-from, .to-bottom-leave-to { opacity: 0; transform: translateX(-50%) translateY(6px); }
-
-/* 欢迎页 */
-.welcome { text-align: center; padding-top: 84px; max-width: 620px; margin: 0 auto; }
-/* margin 左右 auto 才是居中: img 是块级元素, 父级的 text-align:center 管不到它 —— 之前只有下边距,
-   logo 因此贴着容器左缘、和居中的标题错位(看起来"图放歪了") */
-.welcome-icon { display: block; margin: 0 auto 18px; width: 64px; height: 64px; border-radius: var(--dcdr-radius-card); object-fit: cover; box-shadow: var(--dcdr-shadow-card), 0 0 0 1px var(--dcdr-border); position: relative; }
-
-/* Logo 光晕: 品牌三色 conic 大 blur 缓慢自转, 静置时只是柔光, 转起来有"活着的气息";
-   只旋转 transform, 不逐帧重绘渐变。 */
-.welcome-badge { position: relative; display: inline-block; }
-.welcome-halo {
-  position: absolute; top: 50%; left: 50%;
-  width: 104px; height: 104px; margin: -56px 0 0 -52px;
-  border-radius: 36px; pointer-events: none;
-  background: conic-gradient(from 0deg, rgba(46,167,255,.55), rgba(147,129,255,.5), rgba(19,221,196,.45), rgba(46,167,255,.55));
-  filter: blur(22px); opacity: .7;
-  animation: welcome-halo-spin 12s linear infinite;
-}
-@keyframes welcome-halo-spin { to { transform: rotate(360deg); } }
-
-/* 入场交错: badge→标题→副文→快捷卡→提示, 每层延后 80ms, 只动 opacity/transform */
-.welcome > * { animation: welcome-in .55s cubic-bezier(.2,.8,.2,1) both; }
-.welcome > *:nth-child(2) { animation-delay: .08s; }
-.welcome > *:nth-child(3) { animation-delay: .16s; }
-.welcome > *:nth-child(4) { animation-delay: .24s; }
-.welcome > *:nth-child(5) { animation-delay: .32s; }
-@keyframes welcome-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-
-@media (prefers-reduced-motion: reduce) {
-  .welcome > * { animation: none; }
-  .welcome-halo { animation: none; }
-  .quick-card::before { display: none; }
-}
-.welcome h2 { font-size: var(--dcdr-fs-4xl); color: var(--dcdr-text-1); margin-bottom: 8px; font-weight: var(--dcdr-fw-bold); letter-spacing: -0.2px; }
-.welcome p { color: var(--dcdr-text-2); font-size: var(--dcdr-fs-sm); margin-bottom: 28px; }
-
-/* 快捷入口：线性图形 + 双行文案，不用 emoji —— emoji 在深色底上自带彩色描边，
-   和整套 1.7px 线性图标不是一套语言，且各平台字形差异大。 */
-.quick-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
-.quick-card {
-  display: flex; align-items: center; gap: 8px; padding: 10px 12px; text-align: left; position: relative; overflow: hidden;
-  background: var(--dcdr-surface-faint); border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-inner);
-  cursor: pointer; font-family: inherit; transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
-}
-/* 聚光灯层: @mousemove 写入 --mx/--my(见 spotlight()), 光只在卡面内, 不接管点击 */
-.quick-card::before {
-  content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0;
-  background: radial-gradient(180px circle at var(--mx, 50%) var(--my, 50%), var(--dcdr-accent-wash), transparent 65%);
-  transition: opacity 0.25s ease;
-}
-.quick-card:hover::before { opacity: 1; }
-.quick-icon, .quick-text { position: relative; }
-.quick-card:hover { border-color: var(--dcdr-accent-line); background: var(--dcdr-accent-wash); transform: translateY(-1px); }
-.quick-card:active { transform: translateY(0) scale(0.99); }
-.quick-icon { width: 18px; height: 18px; flex: none; color: var(--dcdr-accent); }
-.quick-text { display: flex; flex-direction: column; gap: 2px; }
-.quick-text b { font-size: var(--dcdr-fs-sm); font-weight: var(--dcdr-fw-medium); color: var(--dcdr-text-1); }
-.quick-text i { font-size: var(--dcdr-fs-xs); font-style: normal; color: var(--dcdr-text-3); }
-.welcome-hint { margin-top: 22px; font-size: var(--dcdr-fs-xs); letter-spacing: var(--dcdr-ls-snug); color: var(--dcdr-text-3); }
 
 /* 提问卡片: 已并入消息正文列(由 MessageBubble 的插槽渲染), 只负责与上下文的间距 */
 .ask-slot { margin: 4px 0 12px; }

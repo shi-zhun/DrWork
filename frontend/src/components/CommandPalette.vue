@@ -91,6 +91,10 @@ const allGroups = computed(() => {
         label: m.label,
         hint: theme.mode === m.value ? '当前' : m.hint
       }))
+    },
+    {
+      title: '界面',
+      items: [{ id: 'action:toggle-focus', type: 'action', value: 'toggle-focus', label: '专注模式', hint: '隐藏顶栏、导航与会话侧栏' }]
     }
   ]
 

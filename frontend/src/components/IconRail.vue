@@ -32,8 +32,19 @@
           @click="emit('update:modelValue', item.value)"
         >
           <span class="rail-icon" v-html="item.icon" />
+          <span
+            v-if="!expanded && (statuses[item.value] || 0) > 0"
+            class="rail-status is-dot"
+            :title="`${statuses[item.value]} 项待处理`"
+            aria-hidden="true"
+          />
           <template v-if="expanded">
             <span class="rail-label">{{ item.label }}</span>
+            <span
+              v-if="(statuses[item.value] || 0) > 0"
+              class="rail-status is-count"
+              :title="`${statuses[item.value]} 项待处理`"
+            >{{ statuses[item.value] }}</span>
             <span class="rail-shortcut">{{ shortcutOf(item.value) }}</span>
           </template>
         </button>
@@ -51,7 +62,9 @@ const props = defineProps({
   /** 当前一级入口（与 App.vue 的 mode 同值） */
   modelValue: { type: String, default: 'chat' },
   /** [{ value, label, hint, icon }]，默认取 nav.js 里的全套 */
-  items: { type: Array, required: true }
+  items: { type: Array, required: true },
+  /** 各入口待处理数（如 { chat: 2, space: 1 }）；收起时是圆点，展开时是数字 */
+  statuses: { type: Object, default: () => ({}) }
 })
 
 const emit = defineEmits(['update:modelValue'])
@@ -286,6 +299,36 @@ function shortcutOf(value) {
   font-size: var(--dcdr-fs-2xs);
   opacity: 0;
   transition: opacity var(--dcdr-dur) var(--dcdr-ease);
+}
+
+.rail-status {
+  font-family: var(--dcdr-font-mono);
+  font-size: var(--dcdr-fs-2xs);
+}
+
+.rail-status.is-dot {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--dcdr-warning);
+  box-shadow: 0 0 0 2px var(--dcdr-bg);
+}
+
+.rail-status.is-count {
+  margin-left: auto;
+  flex: none;
+  padding: 0 6px;
+  border-radius: var(--dcdr-radius-pill);
+  background: color-mix(in srgb, var(--dcdr-warning) 16%, transparent);
+  color: var(--dcdr-warning);
+  line-height: 1.6;
+}
+
+.rail-status.is-count + .rail-shortcut {
+  margin-left: 0;
 }
 
 .rail-item:hover .rail-shortcut,

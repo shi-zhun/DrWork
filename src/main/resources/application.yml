@@ -544,6 +544,28 @@ agent:
       # 提示词外置(项目约定); 文件缺失时服务内走兜底, 不阻断
       prompt-location: classpath:prompts/followup.md
 
+    # 会话沉淀为技能: 用户在会话「更多」里点「沉淀为技能」时, 用一次模型调用把会话
+    #   提炼成 SKILL.md 草稿; 只返回草稿, 用户确认后才走 POST /api/skills 落盘。
+    # 代码默认 false; 仓库覆盖为 true 让开箱即用, 关掉后端点返回未启用错误、不产生费用。
+    # 代价: 每次点击多一次完整对话长度(首尾裁剪后 ≤12000 字符)的模型调用, 单独记在 skill_distill 来源。
+    skill-distill:
+      enabled: ${AGENT_CHAT_SKILL_DISTILL_ENABLED:true}
+      # 生成用模型(留空 = 默认对话模型); 需要能读懂长对话并稳定输出 JSON
+      model: ${AGENT_CHAT_SKILL_DISTILL_MODEL:}
+      timeout-seconds: 60
+      max-input-chars: 12000
+      prompt-location: classpath:prompts/skill-distill.md
+
+    # 会话沉淀为工作流: 会话「更多」里点「沉淀为工作流」时调一次模型调用, 生成顺序工作流草稿。
+    # 只返回草稿不落盘; 用户在前端选好专家后走 POST /api/workflows 保存。
+    # 代码默认 false, 仓库覆盖 true; 关掉后端点返回未启用, 不产生费用。
+    workflow-distill:
+      enabled: ${AGENT_CHAT_WORKFLOW_DISTILL_ENABLED:true}
+      model: ${AGENT_CHAT_WORKFLOW_DISTILL_MODEL:}
+      timeout-seconds: 60
+      max-input-chars: 12000
+      prompt-location: classpath:prompts/workflow-distill.md
+
   # ── 工具循环轮次与预算 ───────────────────────────────────────────────────
   loop:
     max-tool-rounds:

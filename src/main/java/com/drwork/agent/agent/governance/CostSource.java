@@ -58,7 +58,20 @@ public enum CostSource {
      * {@code VARCHAR(16)}（见 {@code docs/sql/v3.0_schema.sql}），超长会被静默截断，
      * 报表就会把同一类费用拆成两行且不报错。改名即等于改报表口径，不要顺手"写得更清楚"。
      */
-    FOLLOW_UP("follow_up", "追问建议");
+    FOLLOW_UP("follow_up", "追问建议"),
+
+    /**
+     * 会话沉淀为技能(用户手动触发的一次小模型调用)。
+     * <p>单列一条: 它花的 token 来自"把一次成功会话提炼成可复用技能"这个动作,
+     * 混进"对话"里就看不出这个功能的实际成本。取值 13 个字符, 在 VARCHAR(16) 内。
+     */
+    SKILL_DISTILL("skill_distill", "技能沉淀"),
+
+    /** 会话沉淀为工作流（手动触发的一次模型调用）。取值 16 字符，在 VARCHAR(16) 内 */
+    WORKFLOW_DISTILL("workflow_distill", "工作流沉淀"),
+
+    /** 双模型并排对比（手动触发，每条对比记一次调用） */
+    MODEL_COMPARE("model_compare", "模型对比");
 
     /** 落库取值; 与 enum 名分开写死: 改名即等于改报表口径与历史数据 */
     private final String value;
