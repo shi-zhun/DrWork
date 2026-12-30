@@ -12,10 +12,24 @@
         <span v-if="currentIcon" class="model-logo trigger-logo" aria-hidden="true" v-html="currentIcon" />
       </template>
       <el-option-group label="内置模型">
-        <el-option v-for="m in platformChatModels" :key="m.key" :label="m.label" :value="m.key">
+        <el-option v-for="m in builtinOtherModels" :key="m.key" :label="m.label" :value="m.key">
           <!-- 不再挂「对话」徽章: 分组标题已经写了「内置模型」, 徽章是重复信息, 还会和文字基线打架 -->
           <span class="model-opt-row">
             <!-- 悬停这一行看模型详情（简介 / 思考强度 / 上下文大小）；右侧不再挂三格强度图标 -->
+            <ModelDetailPopover :model="m" :disabled="!dropdownOpen">
+              <span class="model-opt">
+                <span v-if="iconOf(m)" class="model-logo" aria-hidden="true" v-html="iconOf(m)" />
+                <span class="model-label">{{ m.label }}</span>
+                <span v-if="ctxOf(m)" class="model-ctx" :class="{ overridden: ctxOverridden(m) }"
+                      :title="ctxTitle(m)">{{ ctxOf(m) }}</span>
+              </span>
+            </ModelDetailPopover>
+          </span>
+        </el-option>
+      </el-option-group>
+      <el-option-group v-if="openCodeModels.length" label="OpenCode">
+        <el-option v-for="m in openCodeModels" :key="m.key" :label="m.label" :value="m.key">
+          <span class="model-opt-row">
             <ModelDetailPopover :model="m" :disabled="!dropdownOpen">
               <span class="model-opt">
                 <span v-if="iconOf(m)" class="model-logo" aria-hidden="true" v-html="iconOf(m)" />
@@ -149,6 +163,10 @@ function byLabel(a, b) {
 
 /** 下拉只列对话模型: 图片 / 视频生成模型去「创作」页选, 混在对话模型里只会让人选错 */
 const platformChatModels = computed(() => props.models.filter((m) => m.type === 'CHAT' && !isCustom(m)).sort(byLabel))
+/** OpenCode 网关的模型单独成组: 同网关同 Key, 不和其它厂商的内置模型混排 */
+const isOpenCode = (m) => m.provider === 'opencode'
+const openCodeModels = computed(() => platformChatModels.value.filter(isOpenCode))
+const builtinOtherModels = computed(() => platformChatModels.value.filter((m) => !isOpenCode(m)))
 const customModels = computed(() => props.models.filter((m) => m.type === 'CHAT' && isCustom(m)).sort(byLabel))
 
 /**

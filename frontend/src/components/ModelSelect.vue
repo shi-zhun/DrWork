@@ -8,7 +8,15 @@
       <span v-if="currentIcon" class="ms-logo trigger-logo" aria-hidden="true" v-html="currentIcon" />
     </template>
     <el-option-group label="平台模型">
-      <el-option v-for="m in platformChatModels" :key="m.key" :label="m.label" :value="m.key">
+      <el-option v-for="m in builtinOtherModels" :key="m.key" :label="m.label" :value="m.key">
+        <span class="ms-opt">
+          <span v-if="iconOf(m)" class="ms-logo" aria-hidden="true" v-html="iconOf(m)" />
+          <span class="ms-label">{{ m.label }}</span>
+        </span>
+      </el-option>
+    </el-option-group>
+    <el-option-group v-if="openCodeModels.length" label="OpenCode">
+      <el-option v-for="m in openCodeModels" :key="m.key" :label="m.label" :value="m.key">
         <span class="ms-opt">
           <span v-if="iconOf(m)" class="ms-logo" aria-hidden="true" v-html="iconOf(m)" />
           <span class="ms-label">{{ m.label }}</span>
@@ -44,6 +52,10 @@ const modelIcons = useModelIcons()
 
 const isCustom = (m) => String(m.key).startsWith('custom:')
 const platformChatModels = computed(() => modelStore.chatModels.filter((m) => !isCustom(m)))
+/** OpenCode 网关模型单独成组: 同网关同 Key, 不和其它平台模型混排 */
+const isOpenCode = (m) => m.provider === 'opencode'
+const openCodeModels = computed(() => platformChatModels.value.filter(isOpenCode))
+const builtinOtherModels = computed(() => platformChatModels.value.filter((m) => !isOpenCode(m)))
 const customChatModels = computed(() => modelStore.chatModels.filter(isCustom))
 
 // 认厂商要看完整模型列表(内置模型带 provider, 自定义模型靠真实模型名兜底)

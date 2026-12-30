@@ -142,9 +142,15 @@ agent:
         capabilities:
           - function_calling
 
-      # OpenCode Go 订阅入口(/inference/go 扣 Go 订阅额度; 按量付费入口是 /inference)
-      # provider: opencode 是网关标识: 后端据此自动附带 OpenCode 要求的 x-opencode-session(按会话)
-      # 与自定义 User-Agent; 以后同网关的模型照抄本段即可, 逐个模型无需特殊处理
+      # ── OpenCode Go 网关模型（7 个内置模型集中在本段，共用同一入口与 Key）─────────────
+      # 入口: /inference/go 扣 Go 订阅额度(按量付费入口是 /inference)。
+      # provider: opencode 是网关标识: 后端据此自动附带 x-opencode-session(按会话)与自定义 User-Agent。
+      # 顺序: 原先接入的 deepseek-v4.1-flash 在首位; 下列 6 个为 2026-12-30 按网关 /models
+      #   清单核对并逐个冒烟的新增模型(均支持 chat-completions 端点)。不配 temperature 的模型
+      #   是网关元数据标注 temperature 不可用(传了可能 400)。思考档位统一用 OpenAI 兼容
+      #   reasoning_effort, 默认档给 high(避免 Kimi/MiniMax 默认走 max 拉高思考成本)。
+      # 未纳入: Claude/Gemini/Qwen/GPT/Grok 等推荐接口为 messages/responses 的型号
+      #   (当前适配器只走 chat-completions)。
       - name: "deepseek-v4.1-flash-1214-opencode"
         enabled: true
         provider: "opencode"
@@ -161,6 +167,106 @@ agent:
         capabilities:
           - function_calling
           - vision
+
+      # GLM-5.4(2026-12-03 旗舰多模态): 上下文 1M、输出 128K, 支持图片/PDF 输入与工具;
+      # 思考档位 low/high/max, 无 none 档; 关闭思考时 OpenAI 方言不发关闭参数(模型默认仍会思考)
+      - name: "glm-5.4-opencode"
+        enabled: true
+        provider: "opencode"
+        api-key: ${OPEND_CODE_API_KEY:demo-key}
+        base-url: "https://opencode.ai/inference/go/openai/v1"
+        model: "glm-5.4"
+        temperature: 0.7
+        max-input-tokens: 1M
+        max-tokens: 32768
+        thinking-dialect: openai
+        thinking-efforts: [low, high, max]
+        thinking-effort: high
+        capabilities:
+          - vision
+          - function_calling
+
+      # Kimi K3.1 Pro: 上下文 1M、多模态、工具; 网关标注不支持 temperature → 不配该项
+      - name: "kimi-k3.1-pro-opencode"
+        enabled: true
+        provider: "opencode"
+        api-key: ${OPEND_CODE_API_KEY:demo-key}
+        base-url: "https://opencode.ai/inference/go/openai/v1"
+        model: "kimi-k3.1-pro"
+        max-input-tokens: 1M
+        max-tokens: 32768
+        thinking-dialect: openai
+        thinking-efforts: [low, high, max]
+        thinking-effort: high
+        capabilities:
+          - vision
+          - function_calling
+
+      # Kimi K3.2 Flash: 更快的多模态 Kimi(可读图/视频), 1M 上下文, 不支持 temperature
+      - name: "kimi-k3.2-flash-opencode"
+        enabled: true
+        provider: "opencode"
+        api-key: ${OPEND_CODE_API_KEY:demo-key}
+        base-url: "https://opencode.ai/inference/go/openai/v1"
+        model: "kimi-k3.2-flash"
+        max-input-tokens: 1M
+        max-tokens: 32768
+        thinking-dialect: openai
+        thinking-efforts: [low, high, max]
+        thinking-effort: high
+        capabilities:
+          - vision
+          - function_calling
+
+      # MiniMax M4: 旗舰原生多模态(图/视频), 1M 上下文、输出 256K; 五档思考, 不支持 temperature
+      - name: "minimax-m4-opencode"
+        enabled: true
+        provider: "opencode"
+        api-key: ${OPEND_CODE_API_KEY:demo-key}
+        base-url: "https://opencode.ai/inference/go/openai/v1"
+        model: "minimax-m4"
+        max-input-tokens: 1M
+        max-tokens: 32768
+        thinking-dialect: openai
+        thinking-efforts: [low, medium, high, xhigh, max]
+        thinking-effort: high
+        capabilities:
+          - vision
+          - function_calling
+
+      # Step 5: 1M 上下文、输出 64K, 支持视觉与工具; 五档思考, 支持 temperature
+      - name: "step-5-opencode"
+        enabled: true
+        provider: "opencode"
+        api-key: ${OPEND_CODE_API_KEY:demo-key}
+        base-url: "https://opencode.ai/inference/go/openai/v1"
+        model: "step-5"
+        temperature: 0.7
+        max-input-tokens: 1M
+        max-tokens: 32768
+        thinking-dialect: openai
+        thinking-efforts: [low, medium, high, xhigh, max]
+        thinking-effort: high
+        capabilities:
+          - vision
+          - function_calling
+
+      # DeepSeek V4.1 Flash Fast: 与上面 deepseek-v4.1-flash 同源的快速档, 1M 上下文、多模态;
+      # 方言沿用已验证可用的 deepseek(若网关拒绝思考参数则改回 [none] 并移除 dialect/default 两行)
+      - name: "deepseek-v4.1-flash-fast-opencode"
+        enabled: true
+        provider: "opencode"
+        api-key: ${OPEND_CODE_API_KEY:demo-key}
+        base-url: "https://opencode.ai/inference/go/openai/v1"
+        model: "deepseek-v4.1-flash-fast"
+        max-input-tokens: 1M
+        max-tokens: 32768
+        thinking-dialect: deepseek
+        thinking-efforts: [low, high, max]
+        thinking-effort: high
+        capabilities:
+          - vision
+          - function_calling
 
       # 追问建议专用轻量模型(由 agent.chat.followup.model 单独指向, 与默认对话模型解耦):
       # 只生成 3 条短 JSON, 要快不要强; 同网关/同 Key 下实测 2s 左右返回,
