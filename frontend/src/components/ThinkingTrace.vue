@@ -272,12 +272,13 @@ watch(tail, () => {
   text-overflow: ellipsis;
 }
 .tt-timeline { display: inline-flex; align-items: center; gap: 3px; flex: none; }
-.tt-node { width: 6px; height: 6px; border-radius: 50%; background: var(--dcdr-text-3); display: inline-block; }
-.tt-node.is-reason { background: var(--dcdr-accent); opacity: 0.55; }
+.tt-node { width: 7px; height: 7px; border-radius: 50%; background: var(--dcdr-text-3); display: inline-block; }
+/* 形状区分类型: 空心环=思考 / 实心点=工具 / 菱形=子任务 */
+.tt-node.is-reason { background: transparent; border: 1.5px solid var(--dcdr-accent); opacity: 0.85; }
 .tt-node.is-tool { background: var(--dcdr-success); }
-.tt-node.is-subtask { background: var(--dcdr-warning); }
+.tt-node.is-subtask { width: 6px; height: 6px; border-radius: 1px; background: var(--dcdr-warning); transform: rotate(45deg); }
 .tt-node.is-running { animation: tt-node-pulse 1.1s ease-in-out infinite; }
-@keyframes tt-node-pulse { 50% { opacity: 0.25; transform: scale(0.82); } }
+@keyframes tt-node-pulse { 50% { opacity: 0.25; } }
 @media (prefers-reduced-motion: reduce) {
   .tt-node.is-running { animation: none; }
 }

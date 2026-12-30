@@ -3,7 +3,7 @@
     :model-value="modelValue"
     title="沉淀为技能"
     width="min(760px, 94vw)"
-    top="6vh"
+    align-center
     :close-on-click-modal="false"
     @update:model-value="(v) => emit('update:modelValue', v)"
   >
@@ -103,7 +103,7 @@ async function submit() {
 </script>
 
 <style scoped>
-.sd-body { display: flex; flex-direction: column; gap: var(--dcdr-space-3); }
+.sd-body { display: flex; flex-direction: column; gap: var(--dcdr-space-3); max-height: min(64vh, 560px); overflow-y: auto; padding-right: 4px; }
 .sd-form :deep(.el-form-item) { margin-bottom: var(--dcdr-space-3); }
 .sd-form :deep(.el-form-item__label) { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-2); }
 .sd-md-input :deep(.el-textarea__inner) {

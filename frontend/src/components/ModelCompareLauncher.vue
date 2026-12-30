@@ -15,7 +15,7 @@
       </svg>
     </button>
 
-    <el-dialog v-model="visible" title="双模型并排对比" width="min(1120px, 96vw)" top="4vh" append-to-body>
+    <el-dialog v-model="visible" title="双模型并排对比" width="min(1120px, 96vw)" align-center append-to-body>
       <div class="cmp-setup">
         <label class="cmp-label" for="cmp-prompt">要对比的问题（只用于这次对比，不写入会话）</label>
         <el-input
@@ -55,10 +55,14 @@
             <span v-if="r.latencyMs" class="cmp-meta">{{ r.latencyMs }} ms</span>
             <span v-if="r.promptTokens != null" class="cmp-meta">{{ r.promptTokens }} → {{ r.completionTokens || 0 }} tokens</span>
           </header>
+          <div v-if="r.latencyMs != null && !r.error" class="cmp-speed" aria-hidden="true">
+            <span class="cmp-speed-fill" :class="{ 'is-slow': results.length > 1 && r.latencyMs >= maxLatency }" :style="{ width: speedWidth(r.latencyMs) }" />
+          </div>
           <div v-if="r.error" class="cmp-error">{{ r.error }}</div>
-          <pre v-else class="cmp-content">{{ r.content || '（空回答）' }}</pre>
+          <div v-else class="msg-bubble cmp-md" v-html="renderContent(r.content)" />
           <footer v-if="!r.error" class="cmp-card-foot">
             <el-button size="small" @click="copy(r)">复制回答</el-button>
+            <el-button size="small" type="primary" plain @click="adopt(r)">采用为草稿</el-button>
           </footer>
         </article>
       </div>
@@ -71,6 +75,7 @@
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { compareModels, extractMessage } from '@/api'
+import { useMarkdown } from '@/composables/useMarkdown'
 
 const props = defineProps({
   models: { type: Array, default: () => [] },
@@ -78,6 +83,9 @@ const props = defineProps({
   draft: { type: String, default: '' },
   loggedIn: { type: Boolean, default: false }
 })
+const emit = defineEmits(['adopt'])
+
+const { renderMarkdown } = useMarkdown()
 
 const visible = ref(false)
 const prompt = ref('')
@@ -88,6 +96,7 @@ const results = ref([])
 
 const chatModels = computed(() => (props.models || []).filter((m) => m && m.key && m.type === 'CHAT'))
 const canRun = computed(() => !!prompt.value.trim() && !!modelA.value && !!modelB.value && modelA.value !== modelB.value)
+const maxLatency = computed(() => Math.max(1, ...results.value.map((r) => Number(r.latencyMs) || 0)))
 
 function keys() {
   return chatModels.value.map((m) => m.key)
@@ -131,6 +140,22 @@ function labelOf(key) {
   return m?.label || key || '模型'
 }
 
+function renderContent(content) {
+  return content ? renderMarkdown(content) : '<p>（空回答）</p>'
+}
+
+function speedWidth(latencyMs) {
+  const pct = Math.round(((Number(latencyMs) || 0) / maxLatency.value) * 100)
+  return `${Math.max(6, Math.min(100, pct))}%`
+}
+
+function adopt(r) {
+  if (!r || r.error || !r.content) return
+  emit('adopt', r.content)
+  visible.value = false
+  ElMessage.success('已填入输入框草稿')
+}
+
 async function copy(r) {
   try {
     await navigator.clipboard.writeText(r.content || '')
@@ -140,6 +165,8 @@ async function copy(r) {
   }
 }
 </script>
+
+<style scoped src="@/styles/bubble.css"></style>
 
 <style scoped>
 .compare-entry { display: inline-flex; }
@@ -186,18 +213,11 @@ async function copy(r) {
   color: var(--dcdr-text-1);
 }
 .cmp-meta { font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
-.cmp-content {
-  margin: 0;
-  padding: 12px;
-  max-height: 52vh;
-  overflow: auto;
-  white-space: pre-wrap;
-  word-break: break-word;
-  font-family: var(--dcdr-font-sans);
-  font-size: var(--dcdr-fs-sm);
-  line-height: var(--dcdr-lh-normal);
-  color: var(--dcdr-text-1);
-}
+.cmp-speed { height: 4px; margin: 0 12px 4px; border-radius: 2px; background: var(--dcdr-hover); overflow: hidden; }
+.cmp-speed-fill { display: block; height: 100%; border-radius: 2px; background: var(--dcdr-accent); }
+.cmp-speed-fill.is-slow { background: var(--dcdr-warning); }
+.cmp-md { padding: 8px 12px; max-height: 46vh; overflow: auto; font-size: var(--dcdr-fs-sm); line-height: var(--dcdr-lh-normal); color: var(--dcdr-text-1); }
+.cmp-md :deep(p:first-child) { margin-top: 0; }
 .cmp-error { padding: 12px; font-size: var(--dcdr-fs-sm); color: var(--dcdr-danger); word-break: break-word; }
 .cmp-card-foot { display: flex; justify-content: flex-end; padding: 8px 12px; border-top: 1px solid var(--dcdr-border); }
 .cmp-empty { margin: 18px 0 4px; text-align: center; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); }

@@ -3,7 +3,7 @@
     :model-value="modelValue"
     title="沉淀为工作流"
     width="min(860px, 94vw)"
-    top="5vh"
+    align-center
     :close-on-click-modal="false"
     @update:model-value="(v) => emit('update:modelValue', v)"
     @open="onOpen"
@@ -137,7 +137,8 @@ async function submit() {
 </script>
 
 <style scoped>
-.wf-body { display: flex; flex-direction: column; gap: var(--dcdr-space-3); max-height: 68vh; overflow-y: auto; padding-right: 4px; }
+/* 居中 + 内容区独立滚动: 高内容不裁标题, 底部按钮始终可见 */
+.wf-body { display: flex; flex-direction: column; gap: var(--dcdr-space-3); max-height: min(60vh, 540px); overflow-y: auto; padding-right: 4px; }
 .wf-form :deep(.el-form-item) { margin-bottom: var(--dcdr-space-3); }
 .wf-form :deep(.el-form-item__label) { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-2); }
 .wf-steps-head { display: flex; align-items: center; justify-content: space-between; }

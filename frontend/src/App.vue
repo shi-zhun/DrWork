@@ -449,7 +449,8 @@ watch(
   left: 24%;
   width: 1100px;
   height: 1000px;
-  background: radial-gradient(circle, rgba(46, 167, 255, 0.35) 0%, rgba(93, 82, 255, 0.14) 48%, transparent 72%);
+  /* 氛围辉光由强调色令牌派生: 切到青瓷/琥珀时整屏气氛一起换, 不再固定蓝紫 */
+  background: radial-gradient(circle, color-mix(in srgb, var(--dcdr-accent) 35%, transparent) 0%, color-mix(in srgb, var(--dcdr-accent-2) 14%, transparent) 48%, transparent 72%);
 }
 
 .app-bg__glow--violet {
@@ -457,7 +458,7 @@ watch(
   left: -18%;
   width: 920px;
   height: 820px;
-  background: radial-gradient(circle, rgba(147, 129, 255, 0.26) 0%, rgba(70, 46, 160, 0.1) 50%, transparent 74%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--dcdr-accent-2) 26%, transparent) 0%, color-mix(in srgb, var(--dcdr-accent-2) 10%, transparent) 50%, transparent 74%);
 }
 
 .app-bg__glow--mint {
@@ -465,7 +466,7 @@ watch(
   bottom: -18%;
   width: 720px;
   height: 620px;
-  background: radial-gradient(circle, rgba(19, 221, 196, 0.18) 0%, transparent 70%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--dcdr-success) 18%, transparent) 0%, transparent 70%);
 }
 
 .app-bg__grid {

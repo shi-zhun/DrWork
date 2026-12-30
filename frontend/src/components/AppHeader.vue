@@ -382,4 +382,12 @@ async function submitChangePassword() {
     display: none;
   }
 }
+
+@media (max-width: 900px) {
+  /* 窄屏只留头像: 铃铛/专注/主题 + 用户名会把顶栏挤成两行 */
+  .user-name,
+  .user-role {
+    display: none;
+  }
+}
 </style>

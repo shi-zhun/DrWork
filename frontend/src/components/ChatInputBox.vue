@@ -122,7 +122,7 @@
           :loading="contextLoading"
           :disabled="streaming" :logged-in="loggedIn"
           @open="$emit('picker-open')" />
-        <ModelCompareLauncher :models="models" :current-model="model" :draft="draft" :logged-in="loggedIn" />
+        <ModelCompareLauncher :models="models" :current-model="model" :draft="draft" :logged-in="loggedIn" @adopt="onCompareAdopt" />
         <!-- 文生图按钮 -->
         <button class="action-btn" title="文生图（AI 绘图）：请先在输入框填写图片描述" @click="$emit('send-image')"
                 :disabled="streaming" aria-label="文生图（AI 绘图）：请先在输入框填写图片描述"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.6L13.7 9.2L19.3 10.9L13.7 12.6L12 18.2L10.3 12.6L4.7 10.9L10.3 9.2L12 3.6Z"/><path d="M18.6 16.2L19.3 18.3L21.4 19L19.3 19.7L18.6 21.8L17.9 19.7L15.8 19L17.9 18.3L18.6 16.2Z"/></svg></button>
@@ -301,6 +301,12 @@ const sendDisabled = computed(() => {
 watch(draft, () => nextTick(autoGrowInput))
 // 附件预览会顶掉一部分可用高度, 上限随 CSS 类切换后重新量一次
 watch(() => props.selectedFiles.length, () => nextTick(autoGrowInput))
+
+/** 双模型对比里「采用为草稿」: 填进输入框并重新量高度, 不自动发送 */
+function onCompareAdopt(text) {
+  draft.value = text || ''
+  nextTick(autoGrowInput)
+}
 
 onMounted(() => {
   autoGrowInput()

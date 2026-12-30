@@ -27,9 +27,7 @@
     </button>
   </div>
 
-  <el-drawer v-model="readerOpen" title="完整内容" size="min(720px, 92vw)" append-to-body>
-    <pre class="reader-pre">{{ content }}</pre>
-  </el-drawer>
+  <MessageReaderDrawer v-model="readerOpen" :content="content" />
 
   <!-- V3.1 F-48 回答反馈(收集): 点赞 / 点踩; 点踩可多选原因 -->
   <div v-if="canFeedback" class="msg-feedback">
@@ -71,6 +69,7 @@ import { computed, onBeforeUnmount, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { copyText } from '@/composables/useCodeBlock'
 import { extractMessage, getFeedbackReasonTags, submitFeedback, withdrawFeedback } from '@/api'
+import MessageReaderDrawer from '@/components/MessageReaderDrawer.vue'
 
 /**
  * 消息底部的操作区（从 MessageBubble 拆出，第 4 批）：编辑 / 撤回 / 重新生成 / 复制 + 点赞点踩。
@@ -259,16 +258,6 @@ async function withdraw() {
 .fb-tag:hover { border-color: var(--dcdr-accent); color: var(--dcdr-accent); }
 .fb-tag.on { border-color: transparent; background: linear-gradient(135deg, var(--dcdr-accent) 0%, var(--dcdr-accent-2) 100%); color: #fff; }
 
-/* 长内容阅读抽屉: 保留原始 Markdown 文本, 放宽行高, 让长回答在独立面板里读完 */
-.reader-pre {
-  margin: 0;
-  white-space: pre-wrap;
-  word-break: break-word;
-  font-family: var(--dcdr-font-sans);
-  font-size: var(--dcdr-fs-md);
-  line-height: var(--dcdr-lh-relaxed);
-  color: var(--dcdr-text-1);
-}
 .fb-comment { width: 100%; margin-top: 10px; resize: vertical; border: 1px solid var(--dcdr-border); border-radius: 8px; background: var(--dcdr-surface); color: var(--dcdr-text-1); padding: 8px 10px; font-size: var(--dcdr-fs-sm); line-height: 1.6; outline: none; font-family: inherit; box-sizing: border-box; }
 .fb-comment:focus { border-color: var(--dcdr-accent); }
 .fb-picker-actions { margin-top: 10px; display: flex; justify-content: flex-end; gap: 8px; }

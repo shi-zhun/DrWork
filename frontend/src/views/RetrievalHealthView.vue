@@ -169,10 +169,16 @@ function renderChart() {
     chart = echarts.init(trendRef.value)
   }
   const trend = data.value.trend
+  // ECharts 是 canvas 渲染, 不认 CSS 变量: 必须传入解析后的实际色值,
+  // 否则柱子会退化成默认灰色, 且 hover 的 emphasis 颜色计算失败导致柱子"消失"。
+  const css = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
+  const danger = css('--dcdr-danger', '#ff8fa3')
+  const accent = css('--dcdr-accent', '#2ea7ff')
+  const muted = css('--dcdr-text-3', '#909399')
   chart.setOption({
     tooltip: { trigger: 'axis' },
-    legend: { data: ['零命中率', '平均最高相似度', '检索次数'], right: 0 },
-    grid: { left: 56, right: 56, top: 40, bottom: 40 },
+    legend: { data: ['零命中率', '平均最高相似度', '检索次数'], top: 0, left: 'center' },
+    grid: { left: 56, right: 56, top: 44, bottom: 36 },
     xAxis: { type: 'category', data: trend.map((p) => p.date) },
     yAxis: [
       { type: 'value', name: '占比', max: 1, axisLabel: { formatter: (v) => (v * 100).toFixed(0) + '%' } },
@@ -183,7 +189,8 @@ function renderChart() {
         name: '零命中率',
         type: 'bar',
         data: trend.map((p) => p.zeroHitRate),
-        itemStyle: { color: 'var(--dcdr-danger)' },
+        itemStyle: { color: danger },
+        emphasis: { itemStyle: { color: danger } },
         barMaxWidth: 22
       },
       {
@@ -193,7 +200,7 @@ function renderChart() {
         smooth: true,
         connectNulls: true,
         data: trend.map((p) => p.avgTopScore),
-        itemStyle: { color: 'var(--dcdr-accent)' }
+        itemStyle: { color: accent }
       },
       {
         name: '检索次数',
@@ -202,7 +209,7 @@ function renderChart() {
         smooth: true,
         lineStyle: { type: 'dashed' },
         data: trend.map((p) => p.ragCalls),
-        itemStyle: { color: '#909399' }
+        itemStyle: { color: muted }
       }
     ]
   })

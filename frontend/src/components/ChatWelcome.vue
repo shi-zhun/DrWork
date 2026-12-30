@@ -137,7 +137,12 @@ function spotlight(e) {
   position: absolute; top: 50%; left: 50%;
   width: 104px; height: 104px; margin: -56px 0 0 -52px;
   border-radius: 36px; pointer-events: none;
-  background: conic-gradient(from 0deg, rgba(46,167,255,.55), rgba(147,129,255,.5), rgba(19,221,196,.45), rgba(46,167,255,.55));
+  /* 光晕跟随强调色预设: 青瓷/琥珀主题下不再残留蓝紫 */
+  background: conic-gradient(from 0deg,
+    color-mix(in srgb, var(--dcdr-accent) 70%, transparent),
+    color-mix(in srgb, var(--dcdr-accent-2) 62%, transparent),
+    color-mix(in srgb, var(--dcdr-success) 55%, transparent),
+    color-mix(in srgb, var(--dcdr-accent) 70%, transparent));
   filter: blur(22px); opacity: .7;
   animation: welcome-halo-spin 12s linear infinite;
 }

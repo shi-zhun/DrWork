@@ -1,5 +1,5 @@
 <template>
-  <div v-if="visible" class="mem">
+  <div v-if="visible" ref="rootEl" class="mem">
     <button class="mem-chip" type="button" :aria-expanded="open" @click="open = !open">
       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
         <path d="M9 4.8a3 3 0 00-3 3 2.6 2.6 0 00-1 5 2.8 2.8 0 003.8 3.6A2.6 2.6 0 0012 18V5.8a2 2 0 00-3-1Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
@@ -40,7 +40,7 @@
 </template>
 
 <script setup>
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { getMemoryPreview } from '@/api/chat'
 
 const props = defineProps({
@@ -54,6 +54,7 @@ const props = defineProps({
 const emit = defineEmits(['toggle'])
 
 const open = ref(false)
+const rootEl = ref(null)
 const loading = ref(false)
 const items = ref([])
 const injectedCount = ref(0)
@@ -99,7 +100,15 @@ watch(() => props.query, scheduleRefresh)
 // 切换会话时收起面板：展开的记忆清单属于上一个会话的上下文，留着会挡住新会话的消息
 watch(() => props.sessionId, () => { open.value = false })
 
-onUnmounted(() => { if (timer) clearTimeout(timer) })
+function onDocClick(e) {
+  const target = e.target
+  if (open.value && rootEl.value && target instanceof Node && !rootEl.value.contains(target)) open.value = false
+}
+onMounted(() => document.addEventListener('click', onDocClick, true))
+onUnmounted(() => {
+  if (timer) clearTimeout(timer)
+  document.removeEventListener('click', onDocClick, true)
+})
 
 function scopeLabel(scope) {
   return scope === 'AGENT' ? '专家级' : '用户级'
@@ -107,7 +116,7 @@ function scopeLabel(scope) {
 </script>
 
 <style scoped>
-.mem { margin-bottom: 6px; padding: 0 2px; }
+.mem { position: relative; margin-bottom: 6px; padding: 0 2px; }
 .mem-chip {
   display: inline-flex;
   align-items: center;
@@ -129,15 +138,38 @@ function scopeLabel(scope) {
 .mem-chevron { transition: transform var(--dcdr-dur) var(--dcdr-ease); }
 .mem-chevron.is-open { transform: rotate(180deg); }
 .mem-panel {
-  margin-top: 6px;
-  padding: 10px 12px;
-  border: 1px solid var(--dcdr-border);
-  border-radius: var(--dcdr-radius-inner);
+  /* 浮在输入区上方: 展开/收起不再顶起输入框, 列表自身滚动, 不遮住芯片 */
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  z-index: 30;
+  width: min(620px, 92vw);
+  padding: 12px 14px;
+  border: 1px solid var(--dcdr-border-strong);
+  border-radius: 14px;
   background: var(--dcdr-surface);
+  box-shadow: var(--dcdr-shadow-pop);
+  animation: mem-pop-in var(--dcdr-dur) var(--dcdr-ease);
+}
+.mem-panel::after {
+  content: '';
+  position: absolute;
+  left: 28px;
+  bottom: -6px;
+  width: 11px;
+  height: 11px;
+  background: var(--dcdr-surface);
+  border-right: 1px solid var(--dcdr-border-strong);
+  border-bottom: 1px solid var(--dcdr-border-strong);
+  transform: rotate(45deg);
+}
+@keyframes mem-pop-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 .mem-lead { margin: 0 0 8px; font-size: var(--dcdr-fs-2xs); line-height: var(--dcdr-lh-normal); color: var(--dcdr-text-3); }
 .mem-loading { margin-left: 6px; color: var(--dcdr-accent); }
-.mem-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto; }
+.mem-list { list-style: none; margin: 0; padding: 0 2px 0 0; display: flex; flex-direction: column; gap: 6px; max-height: 196px; overflow-y: auto; }
 .mem-item {
   display: flex;
   align-items: flex-start;

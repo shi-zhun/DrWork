@@ -82,6 +82,7 @@ generated-images/
 .playwright-cli/
 # 截图/追踪/录像的约定输出目录(见 skills/vendor/playwright/PROJECT.md 第 3 节)
 output/playwright/
+output/demo/
 # 例外: 第三方技能带的上游授权文件必须入库(上面第 60 行的 *.txt 是忽略临时输出的)
 !skills/vendor/**/LICENSE.txt
 !skills/vendor/**/NOTICE.txt

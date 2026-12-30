@@ -259,18 +259,6 @@ import { CanvasRenderer } from 'echarts/renderers'
 
 echarts.use([LineChart, BarChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer])
 
-/**
- * 图表配色取 theme.css 里的实际色值而非 var(--dcdr-*)。
- * <p>ECharts 用 canvas 渲染, 不认 CSS 变量 —— 传进去会退化成默认色板,
- * 表现为"图能出来但颜色不对", 而且不报错。
- */
-const C = {
-  danger: '#ff8fa3',
-  accent: '#2ea7ff',
-  success: '#13ddc4',
-  muted: '#909399'
-}
-
 const days = ref(30)
 const loading = ref(false)
 const { loadError, loadOk, loadFail } = useLoadError()
@@ -333,10 +321,15 @@ function renderChart() {
     chart = echarts.init(trendRef.value)
   }
   const trend = data.value.trend
+  // ECharts 是 canvas 渲染, 不认 CSS 变量: 渲染时读取当前主题令牌的实际色值
+  const css = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
+  const danger = css('--dcdr-danger', '#ff8fa3')
+  const accent = css('--dcdr-accent', '#2ea7ff')
+  const success = css('--dcdr-success', '#13ddc4')
   chart.setOption({
     tooltip: { trigger: 'axis' },
-    legend: { data: ['空结果率', '清洗存活率', '抓取成功率'], right: 0 },
-    grid: { left: 56, right: 32, top: 40, bottom: 40 },
+    legend: { data: ['空结果率', '清洗存活率', '抓取成功率'], top: 0, left: 'center' },
+    grid: { left: 56, right: 32, top: 44, bottom: 36 },
     xAxis: { type: 'category', data: trend.map((p) => p.date) },
     yAxis: {
       type: 'value',
@@ -349,7 +342,8 @@ function renderChart() {
         name: '空结果率',
         type: 'bar',
         data: trend.map((p) => p.emptyRate),
-        itemStyle: { color: C.danger },
+        itemStyle: { color: danger },
+        emphasis: { itemStyle: { color: danger } },
         barMaxWidth: 22
       },
       {
@@ -358,7 +352,7 @@ function renderChart() {
         smooth: true,
         connectNulls: true,
         data: trend.map((p) => p.avgKeepRatio),
-        itemStyle: { color: C.accent }
+        itemStyle: { color: accent }
       },
       {
         name: '抓取成功率',
@@ -366,7 +360,7 @@ function renderChart() {
         smooth: true,
         connectNulls: true,
         data: trend.map((p) => p.extractSuccessRate),
-        itemStyle: { color: C.success }
+        itemStyle: { color: success }
       }
     ]
   })
