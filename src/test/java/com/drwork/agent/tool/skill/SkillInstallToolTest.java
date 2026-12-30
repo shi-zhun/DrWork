@@ -198,8 +198,9 @@ class SkillInstallToolTest {
         assertEquals("already_installed", sameSource.path("results").get(0).path("status").asText());
 
         // 重新搜索后：本地其它技能占了包内 name，但 slug 本身未安装 → conflict
-        search();
+        // 必须先恢复未安装，否则 search() 会把候选过滤掉，install 只会得到 refused
         when(marketService.isInstalled("demo-skill")).thenReturn(false);
+        search();
         org.mockito.Mockito.doThrow(new BusinessException(409, "已存在同名技能: inner-name", "SKILL_EXISTS"))
                 .when(marketService).install(any(), eq("u1"));
         JsonNode conflict = installConfirmed(List.of("@ns/demo-skill"));

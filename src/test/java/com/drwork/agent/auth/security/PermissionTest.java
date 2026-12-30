@@ -74,9 +74,12 @@ class PermissionTest {
         }
 
         @Test
-        @DisplayName("guest 仅有对话权限")
-        void guestOnlyHasChat() {
-            assertEquals(Set.of(Permission.CHAT_CHAT), Permission.permissionsOf("guest"));
+        @DisplayName("guest 只有对话 + 自己的会话读写 + 只读工作区, 无写/管理权限")
+        void guestHasLimitedChatSessionAndReadOnlyWorkspace() {
+            assertEquals(Set.of(Permission.CHAT_CHAT, Permission.SESSION_READ,
+                    Permission.SESSION_WRITE, Permission.WORKSPACE_READ), Permission.permissionsOf("guest"));
+            assertFalse(Permission.permissionsOf("guest").contains(Permission.WORKSPACE_WRITE));
+            assertFalse(Permission.permissionsOf("guest").contains(Permission.KB_READ));
         }
 
         @Test

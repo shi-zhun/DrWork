@@ -12,12 +12,9 @@ import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
-import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -27,7 +24,11 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** worktree-finish 会话端点：开关 503、归属 404、非 worktree 404、参数透传。 */
+/**
+ * worktree-finish 会话端点：开关 503、归属 404、守卫接线与 cleanup 缺省参数。
+ * <p>
+ * 非 worktree 的 404 由 Service 判定（见 WorkspaceWorktreeFinishService 测试），控制器这里不重复造 mock 异常。
+ */
 class SessionWorktreeControllerTest {
 
     private SessionRepository sessionRepository;
@@ -56,7 +57,7 @@ class SessionWorktreeControllerTest {
     }
 
     @Test
-    void 详情端点透传并包装Result() {
+    void 详情端点先验开关再用鉴权用户查详情() {
         when(finishService.detail("s1", "u1")).thenReturn(detail());
         StepVerifier.create(controller.detail("s1"))
                 .assertNext(r -> {
@@ -91,52 +92,13 @@ class SessionWorktreeControllerTest {
     }
 
     @Test
-    void 非Worktree会话由服务返回404() {
-        when(finishService.detail("s1", "u1"))
-                .thenThrow(new BusinessException(404, "该会话不是 Worktree 任务"));
-        StepVerifier.create(controller.detail("s1"))
-                .expectErrorMatches(e -> e instanceof BusinessException be && be.getCode() == 404)
-                .verify();
-    }
-
-    @Test
-    void 改动与diff端点透传() {
-        when(finishService.changes("s1")).thenReturn(new WorktreeDtos.ChangesView(0, false, List.of()));
-        when(finishService.diff("s1", "a.txt")).thenReturn(new WorktreeDtos.DiffView(
-                "a.txt", List.of(), 1, 0, false, false, false, null));
-        StepVerifier.create(controller.changes("s1"))
-                .assertNext(r -> assertEquals(0, r.getData().fileCount()))
-                .verifyComplete();
-        StepVerifier.create(controller.diff("s1", "a.txt"))
-                .assertNext(r -> assertEquals("a.txt", r.getData().path()))
-                .verifyComplete();
-        verify(finishService).diff("s1", "a.txt");
-    }
-
-    @Test
-    void 写端点透传请求体与当前用户ID() {
-        when(finishService.commit(eq("s1"), any(), eq("u1"))).thenReturn(detail());
-        when(finishService.merge("s1", "u1")).thenReturn(detail());
+    void 清理端点缺省命令时force为false且透传鉴权用户() {
         when(finishService.cleanup(eq("s1"), anyBoolean(), eq("u1")))
                 .thenReturn(new WorktreeDtos.CleanupResult(true, null, "cleaned"));
 
-        WorktreeDtos.CommitCommand cmd = new WorktreeDtos.CommitCommand("wip", List.of("a.txt"));
-        StepVerifier.create(controller.commit("s1", cmd))
-                .assertNext(r -> assertEquals("active", r.getData().status()))
-                .verifyComplete();
-        StepVerifier.create(controller.merge("s1"))
-                .assertNext(r -> assertEquals("active", r.getData().status()))
-                .verifyComplete();
-        StepVerifier.create(controller.cleanup("s1", new WorktreeDtos.CleanupCommand(true)))
+        StepVerifier.create(controller.cleanup("s1", null))
                 .assertNext(r -> assertEquals("cleaned", r.getData().status()))
                 .verifyComplete();
-        StepVerifier.create(controller.cleanup("s1", null))
-                .assertNext(r -> assertNull(r.getData().skippedReason()))
-                .verifyComplete();
-
-        verify(finishService).commit("s1", cmd, "u1");
-        verify(finishService).merge("s1", "u1");
-        verify(finishService).cleanup("s1", true, "u1");
         verify(finishService).cleanup("s1", false, "u1");
     }
 }

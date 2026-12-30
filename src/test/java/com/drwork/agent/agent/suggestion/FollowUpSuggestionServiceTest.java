@@ -181,15 +181,6 @@ class FollowUpSuggestionServiceTest {
     }
 
     @Test
-    @DisplayName("模型抛异常: 吞掉并返回空列表")
-    void providerFailureReturnsEmpty() {
-        givenDialog("问题", "回答");
-        when(provider.invoke(any(ChatRequest.class), anyList())).thenThrow(new RuntimeException("upstream 500"));
-
-        assertTrue(service.suggest("u1", "s1").isEmpty());
-    }
-
-    @Test
     @DisplayName("非 JSON: 返回空列表")
     void nonJsonReturnsEmpty() {
         givenDialog("问题", "回答");

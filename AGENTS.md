@@ -69,6 +69,9 @@ config/notify/           推送消息模板（<渠道code>/<success|failed>.md�
 scripts/                 备份恢复与主从演练脚本（索引 scripts/README.md）
 tools/                   仓库维护脚本（sync-skills.mjs：技能本体 → 各工具 SKILL.md 壳）
 tests/api-smoke.mjs      真实 HTTP 接口回归（不 mock）
+tests/seeds/             功能验收种子脚本（真实接口 + demo- 前缀，公共工具 tests/lib/seed-kit.mjs）
+tests/lib/seed-kit.mjs   种子脚本公共工具（登录/call/demo 清理/上传）
+specs/                   需求与验收用例（<req-id>/REQ.md + TEST-CASES.md；模板见 specs/_template/）
 ```
 
 后端包职责的完整版（含每个类的用途、核心链路图）在 **`docs/03-设计与实现/02-代码地图.md`** —— 找代码先看它，
@@ -159,6 +162,8 @@ docker compose up -d     # postgres 5432 / redis 6379 / zipkin 9411 / searxng 88
    文档分层、命名与状态见 `docs/00-文档规范.md`，发布后不再改名（v4.0 已完成一次按阶段的目录重组）。
 10. **提交前**跑 `mvn -q -o compile -DskipTests`（后端）与 `npm run lint && npm run test && npm run build`（动过前端）；
     动到样式或依赖时再补一次 `npm run size`（需先 build）。
+    **简单修复不必过度验证**：单点异常映射、文案、校验规则等一行级改动，讲清改了什么、为什么即可，
+    不要为此跑全量测试/构建；只有涉及核心链路、公共契约或构建/依赖变更时才必须验证。
 11. **文件粒度**（到线就拆，拆时只搬家不改行为）：`views/*.vue` ≤ 800 行（`<script setup>` ≤ 450）、
     `components/*.vue` ≤ 400、composable/util ≤ 300、Java 类 ≤ 500、单方法 ≤ 80。细则见
     `dev-skills/coding-manual.md` 4.1。
@@ -171,6 +176,14 @@ docker compose up -d     # postgres 5432 / redis 6379 / zipkin 9411 / searxng 88
     （scoped 命中不了无 `data-v` 的节点），且禁止重复初始化 `interactions/uiFx.js`。
     完整规范与交付验证清单见 `docs/03-设计与实现/08-前端视觉风格.md`，改样式前先看它，
     改完深、浅两套主题各检查一遍。
+13. **需求到验收全流程（requirement-delivery）**：用户只在阶段 0 需求对接确认 `specs/<req-id>/REQ.md`；
+    确认后由 AI 连续完成：由 REQ 生成 `specs/<req-id>/TEST-CASES.md`（禁止对着实现倒推）→ 实现 + 规则单测
+    → 种子 `tests/seeds/<req-id>.mjs`（真实接口 + `demo-` 前缀）→ API 真实 HTTP + Playwright 真实浏览器逐条执行并截图
+    （截图自己先看）→ 失败自修回环（≤3 轮）→ `output/playwright/<req-id>/REPORT.md`（AC→TC→结果→证据）。
+    技术方案/测试工具不询问用户；只有真实产品取舍或环境阻塞才停下问；跑不起来如实报阻塞，**禁止**用单测绿或接口 200
+    冒充体验。没有走正式需求流程的小修复也按同一技能的小修复模式做种子 + 浏览器 + 报告；单测只锁规则与回归（纯 mock 透传不写）。
+    复杂/架构/公共契约/数据模型变更可**另选** `dev-skills/spec-driven-development.md` 写 SDD 技术规格（可选，不强制、不并入本流程）。
+    完整规范：`dev-skills/requirement-delivery.md`；模板：`specs/_template/`。
 
 ---
 
@@ -220,6 +233,7 @@ docker compose up -d     # postgres 5432 / redis 6379 / zipkin 9411 / searxng 88
 | 知道产品做什么、边界在哪 | `docs/01-产品与需求/01-产品定位.md` |
 | 理解架构与选型理由 | `docs/03-设计与实现/01-设计说明书.md` |
 | 改前端样式 / 配色 / 动效 / 新组件外观 | `docs/03-设计与实现/08-前端视觉风格.md` |
+| 接到需求/功能做完怎么让 AI 从需求走到验收 | `dev-skills/requirement-delivery.md` + `specs/README.md` + `docs/04-测试与质量/05-需求到验收自动化.md` |
 | 查某个版本改了什么 | `docs/release/RELEASE-*.md` |
 | 看规划（当前 V4.0） | `docs/02-版本规划/V4.0-规划.md`（第 18 节是批 1 交付记录） |
 | 查 bug 与踩坑 | `BUGS.md`（索引）→ `docs/bugs/`（按版本分卷） |
@@ -255,6 +269,8 @@ dev-skills/vendor/<name>/               ← 第三方技能整包（SKILL.md + r
 | 技能 | 用途 |
 |---|---|
 | `coding-manual` | 本项目的编码手册：动手前先讲思路等确认、选型顺序、影响面评估、方法粒度 |
+| `requirement-delivery` | 默认端到端交付流程（含小修复自体验）：需求对接（用户确认 REQ）→ 用例→实现→种子→真实浏览器执行→修复→报告；用户只在需求对接参与 |
+| `spec-driven-development` | 可选方法：复杂/架构/公共契约/数据模型变更时写技术规格（SPEC/plan/tasks/validation、假设与边界）；不并入默认流程，用户明确要求时按其分阶段评审 |
 | `aireview` | 按团队评审口径审查改动，输出分级问题清单 |
 | `release-notes` | 生成版本发布说明 |
 | `java-agent-navigator` | 先读代码地图定位类与调用链，避免全库搜索 |
@@ -269,7 +285,7 @@ dev-skills/vendor/<name>/               ← 第三方技能整包（SKILL.md + r
 | `playwright` | 终端驱动真实浏览器：截图、快照、点按、UI 流程回归 | `playwright-cli` 已全局装（v0.1.25），`--browser=chrome` 走系统 Chrome |
 | `ui-ux-pro-max` | UI/UX 设计情报（nextlevelbuilder 上游整包，MIT）：本地数据库做风格/配色/排版选型与走查，`scripts/search.py` 检索（`--stack vue` 口径） | 需 Python 3（纯标准库）；`PROJECT.md` 有映射到 `--dcdr-*` 令牌的换算表，**设计时必读**；与 `web-design-guidelines` 分工（前者生成、后者评审） |
 
-**落盘代码前先加载 `coding-manual`** —— 上面第 5 节只是摘要，完整口径在技能里。
+**落盘代码前先加载 `coding-manual`；接到需求/功能完成交付前先加载 `requirement-delivery`** —— 上面第 5 节只是摘要，完整口径在技能里。
 
 改技能的正确姿势：
 

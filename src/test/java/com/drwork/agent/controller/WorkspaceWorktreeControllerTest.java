@@ -101,19 +101,6 @@ class WorkspaceWorktreeControllerTest {
     }
 
     @Test
-    void 清理候选端点透传days并校验归属() {
-        WorktreeDtos.CandidatesView view = new WorktreeDtos.CandidatesView(java.util.List.of(), 0);
-        when(finishService.candidates("ws_1", 7)).thenReturn(view);
-
-        StepVerifier.create(controller.cleanupCandidates("ws_1", 7))
-                .assertNext(r -> assertEquals(0, r.getData().total()))
-                .verifyComplete();
-        verify(finishService).requireEnabled();
-        verify(workspaceService).requireOwned("ws_1", "u1", false);
-        verify(finishService).candidates("ws_1", 7);
-    }
-
-    @Test
     void 清理候选开关关闭返回503() {
         doThrow(new BusinessException(503, "分支开发模式未启用(agent.workspace.git.enabled=false)"))
                 .when(finishService).requireEnabled();
@@ -121,23 +108,5 @@ class WorkspaceWorktreeControllerTest {
                 .expectErrorMatches(e -> e instanceof BusinessException be && be.getCode() == 503)
                 .verify();
         verify(workspaceService, never()).requireOwned(anyString(), anyString(), anyBoolean());
-    }
-
-    @Test
-    void 批量清理端点透传sessionIds并返回汇总() {
-        WorktreeDtos.BatchCleanupResult res = new WorktreeDtos.BatchCleanupResult(1,
-                java.util.List.of(new WorktreeDtos.CleanupItem("s1", true, null)));
-        when(finishService.batchCleanup("ws_1", java.util.List.of("s1", "s2"), "u1")).thenReturn(res);
-
-        StepVerifier.create(controller.cleanup("ws_1",
-                        new WorktreeDtos.CleanupBatchCommand(java.util.List.of("s1", "s2"))))
-                .assertNext(r -> {
-                    assertEquals(1, r.getData().cleaned());
-                    assertEquals("s1", r.getData().items().get(0).sessionId());
-                })
-                .verifyComplete();
-        verify(finishService).requireEnabled();
-        verify(workspaceService).requireOwned("ws_1", "u1", false);
-        verify(finishService).batchCleanup("ws_1", java.util.List.of("s1", "s2"), "u1");
     }
 }

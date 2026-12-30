@@ -3,9 +3,12 @@ package com.drwork.agent.common.exception;
 import com.drwork.agent.common.Result;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.support.WebExchangeBindException;
 import org.springframework.web.server.ServerWebExchange;
 
 import java.io.IOException;
+import java.util.Objects;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -36,6 +39,27 @@ public class GlobalExceptionHandler {
         }
         log.warn("业务异常: {}", e.getMessage());
         return Result.error(e.getCode(), e.getMessage());
+    }
+
+    /**
+     * @Valid 请求体校验失败(WebFlux 抛 WebExchangeBindException)。
+     * 不处理会落到兜底 Exception 分支变成 500 "系统内部错误" —— 用户输错密码规则时
+     * 拿不到「密码需同时包含…」这类具体提示, 日志里也只看到一条无意义系统异常。
+     */
+    @ExceptionHandler(WebExchangeBindException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public Result<Void> handleBindException(WebExchangeBindException e, ServerWebExchange exchange) {
+        if (responseCommitted(exchange)) {
+            log.debug("响应已提交, 跳过参数校验异常响应体: {}", e.getMessage());
+            return null;
+        }
+        String message = e.getFieldErrors().stream()
+                .map(FieldError::getDefaultMessage)
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse("请求参数不合法");
+        log.warn("参数校验失败: {}", message);
+        return Result.error(400, message, "VALIDATION_FAILED");
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

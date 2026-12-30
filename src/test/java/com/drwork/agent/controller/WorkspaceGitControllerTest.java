@@ -1,6 +1,5 @@
 package com.drwork.agent.controller;
 
-import com.drwork.agent.audit.AuditService;
 import com.drwork.agent.auth.ownership.AuthContext;
 import com.drwork.agent.auth.ownership.OwnershipGuard;
 import com.drwork.agent.common.exception.BusinessException;
@@ -20,13 +19,17 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** git-branch 控制器：开关 503、归属 404、参数透传与 Result 包装。 */
+/**
+ * git-branch 控制器：开关 503、归属 404、守卫顺序（开关 → 归属 → 服务）。
+ * <p>
+ * 各写端点的参数透传由同一个守卫链保证，只保留一条代表性接线用例，避免把 mock 回显当测试。
+ */
 class WorkspaceGitControllerTest {
 
     private WorkspaceGitService gitService;
@@ -50,7 +53,7 @@ class WorkspaceGitControllerTest {
     }
 
     @Test
-    void 状态端点透传并包装Result() {
+    void 状态端点先验开关再验归属并用鉴权用户() {
         GitDtos.StatusView view = new GitDtos.StatusView(true, "main", false, "abc1234", true,
                 0, 0, 0, 0, 0, 0, List.of(), false);
         when(gitService.status(ws)).thenReturn(view);
@@ -73,7 +76,7 @@ class WorkspaceGitControllerTest {
         StepVerifier.create(controller.status("ws_1"))
                 .expectErrorMatches(e -> e instanceof BusinessException be && be.getCode() == 503)
                 .verify();
-        verify(workspaceService, org.mockito.Mockito.never()).requireOwned(anyString(), anyString(), anyBoolean());
+        verify(workspaceService, never()).requireOwned(anyString(), anyString(), anyBoolean());
     }
 
     @Test
@@ -84,64 +87,6 @@ class WorkspaceGitControllerTest {
         StepVerifier.create(controller.branches("ws_1", false))
                 .expectErrorMatches(e -> e instanceof BusinessException be && be.getCode() == 404)
                 .verify();
-    }
-
-    @Test
-    void 分支端点透传refresh参数() {
-        GitDtos.BranchesView view = new GitDtos.BranchesView("main", false,
-                List.of("main"), List.of(), false, true, null);
-        when(gitService.branches(ws, true)).thenReturn(view);
-
-        StepVerifier.create(controller.branches("ws_1", true))
-                .assertNext(r -> assertEquals(true, r.getData().fetched()))
-                .verifyComplete();
-        verify(gitService).branches(ws, true);
-    }
-
-    @Test
-    void 初始化仓库端点透传初始分支与当前用户ID() {
-        GitDtos.InitResult res = new GitDtos.InitResult("master");
-        when(gitService.initRepository(ws, "master", "u1")).thenReturn(res);
-
-        StepVerifier.create(controller.initRepository("ws_1", new GitDtos.InitCommand("master")))
-                .assertNext(r -> {
-                    assertEquals(200, r.getCode());
-                    assertEquals("master", r.getData().branch());
-                })
-                .verifyComplete();
-        verify(gitService).requireEnabled();
-        verify(gitService).initRepository(ws, "master", "u1");
-    }
-
-    @Test
-    void 新建分支端点透传分支名与当前用户ID() {
-        GitDtos.CreateBranchResult res = new GitDtos.CreateBranchResult("feature/x", "main");
-        when(gitService.createBranch(ws, "feature/x", "u1")).thenReturn(res);
-
-        StepVerifier.create(controller.createBranch("ws_1", new GitDtos.CreateBranchCommand("feature/x")))
-                .assertNext(r -> {
-                    assertEquals(200, r.getCode());
-                    assertEquals("feature/x", r.getData().branch());
-                    assertEquals("main", r.getData().previousBranch());
-                })
-                .verifyComplete();
-        verify(gitService).requireEnabled();
-        verify(gitService).createBranch(ws, "feature/x", "u1");
-    }
-
-    @Test
-    void 切换端点透传请求体与当前用户ID() {
-        GitDtos.CheckoutCommand cmd = new GitDtos.CheckoutCommand(
-                "local", "feature", null, null, null, null, null);
-        GitDtos.CheckoutResult result = new GitDtos.CheckoutResult("feature", "main", "NONE", false, false);
-        when(gitService.checkout(eq(ws), any(), eq("u1"))).thenReturn(result);
-
-        StepVerifier.create(controller.checkout("ws_1", cmd))
-                .assertNext(r -> {
-                    assertEquals("feature", r.getData().branch());
-                    assertEquals("main", r.getData().previousBranch());
-                })
-                .verifyComplete();
-        verify(gitService).checkout(ws, cmd, "u1");
+        verify(gitService, never()).branches(any(), anyBoolean());
     }
 }

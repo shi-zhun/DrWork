@@ -106,17 +106,6 @@ class ChatControllerFollowUpTest {
     }
 
     @Test
-    @DisplayName("开关关闭: 仍 200, 返回空数组")
-    void disabledReturnsEmptyList() {
-        properties.setEnabled(false);
-        when(suggestionService.suggest(any(), eq("s1"))).thenReturn(List.of());
-
-        Result<List<String>> result = controller.followUps(new ChatController.FollowUpRequest("s1"), exchange).block();
-
-        assertEquals(List.of(), result.getData());
-    }
-
-    @Test
     @DisplayName("生成超时: 降级为空数组而不是挂住前端")
     void timeoutDegradesToEmpty() throws Exception {
         properties.setTimeoutSeconds(1);

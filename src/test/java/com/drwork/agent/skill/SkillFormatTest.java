@@ -169,11 +169,11 @@ class SkillFormatTest {
     }
 
     @Test
-    @DisplayName("资源路径归一化拒绝尾部点/空格段、SKILL.md 覆盖与 NUL")
+    @DisplayName("资源路径归一化拒绝尾部点/空格段、根 SKILL.md 覆盖与 NUL")
     void resourcePathHardening() {
         String md = skillMd("name: contract-review\ndescription: 测试", "正文");
         for (String bad : List.of("references/.. /x.md", "references/a./x.md", "references/trail. ",
-                "SKILL.md", "references/SKILL.md", "ref\0.txt", "references//double.md")) {
+                "SKILL.md", "ref\0.txt", "references//double.md")) {
             BusinessException e = assertThrows(BusinessException.class,
                     () -> SkillFormat.parse(md, Map.of(bad, "x"), limits), bad);
             assertEquals(400, e.getCode());

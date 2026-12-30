@@ -7,7 +7,7 @@
 | 项 | 值 |
 |---|---|
 | `playwright-cli` | **已全局安装**，v0.1.25，在 PATH 上（`npm i -g @playwright/cli@latest`） |
-| 浏览器 | 用 `--browser=chrome` 走系统 Chrome，**不需要** `install-browser`（不用下 150MB） |
+| 浏览器 | 用 `--browser=chrome` 走系统 Chrome，**不需要** `install-browser`（不用下 150MB）；本机未装 Chrome 时实测用 `--browser=msedge`（Windows 自带 Edge）可用 |
 | 包装脚本 | `dev-skills/vendor/playwright/scripts/playwright_cli.sh`（需要 npx，本机有） |
 
 **首选直接调 `playwright-cli`**，不要绕包装脚本：

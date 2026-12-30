@@ -248,6 +248,9 @@ class SkillDiscoveryTest {
         Path ws2 = Files.createDirectories(temp.resolve("ws2"));
         WorkspaceEntity w1 = new WorkspaceEntity();
         WorkspaceEntity w2 = new WorkspaceEntity();
+        // @Data 实体按字段判等: 不给不同 id 时 w1.equals(w2), Mockito 的两次 stub 会互相覆盖
+        w1.setId("ws_1");
+        w2.setId("ws_2");
         when(contextResolver.resolveForSession("s1")).thenReturn(w1);
         when(contextResolver.resolveForSession("s2")).thenReturn(w2);
         when(pathResolver.resolve(Mockito.eq(w1), anyString(), any())).thenReturn(ws1.resolve("skills"));

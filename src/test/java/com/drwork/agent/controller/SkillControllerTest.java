@@ -11,23 +11,23 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DefaultDataBufferFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.codec.multipart.FilePart;
 import reactor.core.publisher.Flux;
 import reactor.test.StepVerifier;
 
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 
 /**
- * SkillController 端点测试 (V4.1 重构): 验证端点形状与响应式包装, 业务规则在 Service 测试覆盖。
+ * SkillController 的边界契约：导出响应头、上传大小上限。
+ * <p>
+ * 纯参数透传（列表/详情/创建/启停）由 Service 测试覆盖，不在这里重复回显 mock 返回值。
  */
 class SkillControllerTest {
 
@@ -43,76 +43,7 @@ class SkillControllerTest {
     }
 
     @Test
-    @DisplayName("列表端点透传 forceReload 并返回 SkillList")
-    void listEndpoint() {
-        SkillDtos.SkillList list = new SkillDtos.SkillList(List.of(), List.of());
-        Mockito.when(service.list(true)).thenReturn(list);
-
-        StepVerifier.create(controller.list(true))
-                .assertNext(r -> {
-                    assertEquals(0, r.getData().items().size());
-                    assertEquals(0, r.getData().errors().size());
-                })
-                .verifyComplete();
-        Mockito.verify(service).list(true);
-    }
-
-    @Test
-    @DisplayName("详情端点按 name 查询")
-    void getEndpoint() {
-        SkillDtos.SkillView view = new SkillDtos.SkillView();
-        view.setName("contract-review");
-        Mockito.when(service.get(anyString(), any(), anyBoolean())).thenReturn(view);
-
-        StepVerifier.create(controller.get("contract-review"))
-                .assertNext(r -> assertEquals("contract-review", r.getData().getName()))
-                .verifyComplete();
-    }
-
-    @Test
-    @DisplayName("创建端点透传请求")
-    void createEndpoint() {
-        SkillDtos.SaveSkillRequest req = new SkillDtos.SaveSkillRequest();
-        req.setName("contract-review");
-        SkillDtos.SkillView view = new SkillDtos.SkillView();
-        view.setName("contract-review");
-        Mockito.when(service.create(any(), any())).thenReturn(view);
-
-        StepVerifier.create(controller.create(req))
-                .assertNext(r -> assertEquals("contract-review", r.getData().getName()))
-                .verifyComplete();
-    }
-
-    @Test
-    @DisplayName("启用/停用端点透传 enabled")
-    void setEnabledEndpoint() {
-        SkillDtos.SkillView view = new SkillDtos.SkillView();
-        view.setEnabled(false);
-        Mockito.when(service.setEnabled(anyString(), anyBoolean(), any(), anyBoolean())).thenReturn(view);
-
-        StepVerifier.create(controller.setEnabled("contract-review", false))
-                .assertNext(r -> assertEquals(false, r.getData().isEnabled()))
-                .verifyComplete();
-    }
-
-    @Test
-    @DisplayName("导入端点读取 multipart zip 并透传 overwrite")
-    void importEndpoint() {
-        SkillDtos.ImportResult result = new SkillDtos.ImportResult();
-        result.setAction("created");
-        Mockito.when(packageService.importZip(any(byte[].class), eq(true), isNull())).thenReturn(result);
-        FilePart file = Mockito.mock(FilePart.class);
-        DataBuffer buffer = new DefaultDataBufferFactory().wrap("zip-bytes".getBytes(StandardCharsets.UTF_8));
-        Mockito.when(file.content()).thenReturn(Flux.just(buffer));
-
-        StepVerifier.create(controller.importPackage(file, true))
-                .assertNext(r -> assertEquals("created", r.getData().getAction()))
-                .verifyComplete();
-        Mockito.verify(packageService).importZip(any(byte[].class), eq(true), isNull());
-    }
-
-    @Test
-    @DisplayName("导出端点返回 zip 字节流")
+    @DisplayName("导出端点返回 zip 字节流与浏览器下载所需响应头")
     void exportEndpoint() {
         byte[] bytes = "PK-zip".getBytes(StandardCharsets.UTF_8);
         Mockito.when(packageService.exportZip("contract-review", null, false)).thenReturn(bytes);
@@ -121,6 +52,12 @@ class SkillControllerTest {
                 .assertNext(r -> {
                     assertEquals("application/zip", String.valueOf(r.getHeaders().getContentType()));
                     assertArrayEquals(bytes, r.getBody());
+                    String disposition = r.getHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION);
+                    assertTrue(disposition != null && disposition.contains("attachment")
+                            && disposition.contains("contract-review.zip"), "必须带下载文件名且做 RFC 5987 编码");
+                    assertEquals(String.valueOf(bytes.length),
+                            r.getHeaders().getFirst(HttpHeaders.CONTENT_LENGTH), "长度必须是实际字节数");
+                    assertEquals("nosniff", r.getHeaders().getFirst("X-Content-Type-Options"));
                 })
                 .verifyComplete();
     }
