@@ -36,7 +36,8 @@ import java.util.Map;
  * 界面显示"未配置单价"而不是一个假数字。
  *
  * <h2>已知限制</h2>
- * 数据靠扫日志, 有 {@link #SCAN_LIMIT} 上限; 超限时取最近的部分并在响应里标 {@code truncated}。
+ * 数据来自 {@code health_steps_json}(写入时从 steps_json 抽出的 rag/web 步骤), 不再解析庞大的完整步骤;
+ * 仍按日志条数有 {@link #SCAN_LIMIT} 上限, 超限时取最近的部分并在响应里标 {@code truncated}。
  * 真实流量大到这个量级时, 应改为"每次调用累加一张日汇总表", 而不是继续加大扫描上限。
  */
 @Slf4j

@@ -89,6 +89,16 @@ public class LlmCallLogWriter {
                     steps.add(s);
                 }
                 entity.setStepsJson(objectMapper.writeValueAsString(steps));
+                // 健康度聚合只需要 rag/web 步骤: 顺手从同一份内存 steps 里过滤存一份紧凑列,
+                // 避免健康度接口反复解析包含完整上下文消息的 steps_json(单条可达数十 MB)。
+                List<Map<String, Object>> healthSteps = new ArrayList<>();
+                for (Map<String, Object> step : steps) {
+                    Object kind = step.get("kind");
+                    if ("rag".equals(kind) || "web".equals(kind)) {
+                        healthSteps.add(step);
+                    }
+                }
+                entity.setHealthStepsJson(objectMapper.writeValueAsString(healthSteps));
                 // 失败信息单独成列(而不是只躺在 steps_json 里): 列表页要按"是否失败"排序/筛选时不必解析 JSON
                 entity.setFailedStep(summary.failedStep());
                 entity.setErrorMessage(summary.errorMessage());

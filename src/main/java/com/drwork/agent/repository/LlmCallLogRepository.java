@@ -41,20 +41,32 @@ public interface LlmCallLogRepository extends JpaRepository<LlmCallLogEntity, St
                                        Pageable pageable);
 
     /**
-     * 查询时间窗口内的调用链日志, 供检索健康度聚合使用。
+     * 查询时间窗口内的调用链日志, 供检索健康度 / 联网健康度聚合使用。
      *
-     * <p><b>为什么不用 nativeQuery 直接展开 JSON</b>: {@code steps_json} 虽是 JSON 文本,
-     * 但 PG 的 {@code jsonb_array_elements} 属 PG 专属方言 —— 用了会绑死数据库,
-     * 并在 H2 测试下直接报错(项目已有同类踩坑记录, 见 {@code LlmUsageLogRepository} 注释)。
-     * 故此处只做"按窗口取行", JSON 的展开与聚合放在 Java 侧完成。
+     * <p><b>为什么读 health_steps_json 而不是 steps_json</b>: 实测 30 天 290 条日志的 steps_json
+     * 合计约 206MB (单条最大 50MB, 主要是每轮 LLM 的完整上下文消息), 而健康度只需要其中很小的
+     * rag / web 步骤。写入时已把它们存进 health_steps_json; 这里用别名 steps_json 返回给调用方,
+     * 服务层无需改动, 也不再传输/解析庞大的完整步骤。
+     * <p>旧数据在迁移时需回填 health_steps_json; 未回填的行回退读原 steps_json (正确但较慢),
+     * 避免升级后健康度历史数据凭空消失。
      *
-     * <p>约定与 {@code LlmUsageLogRepository} 一致: 窗口<b>左闭右开</b>;
+     * <p>约定与 {@code LlmUsageLogRepository} 一致: 窗口左闭;
      * {@code userId} 传 null 表示不限用户(管理员全局视图)。
      * 调用方须通过 {@link Pageable} 传扫描上限, 避免大数据量下一次拉全表。
+     * 返回的实体只有 id / userId / createdAt / stepsJson 有值, 其余字段为 null ——
+     * 调用方只应读取这四个字段。
      */
-    @Query("SELECT e FROM LlmCallLogEntity e "
-            + "WHERE (:userId IS NULL OR e.userId = :userId) AND e.createdAt >= :from "
-            + "ORDER BY e.createdAt ASC")
+    @Query(value = "SELECT l.id AS id, l.turn_id AS turn_id, l.user_id AS user_id, l.session_id AS session_id, "
+            + "l.source AS source, l.user_message AS user_message, l.end_signal AS end_signal, "
+            + "l.llm_calls AS llm_calls, l.tool_steps AS tool_steps, l.total_in_tokens AS total_in_tokens, "
+            + "l.total_out_tokens AS total_out_tokens, l.total_duration_ms AS total_duration_ms, "
+            + "l.chain AS chain, l.failed_step AS failed_step, l.error_message AS error_message, "
+            + "l.created_at AS created_at, l.health_steps_json AS health_steps_json, "
+            + "COALESCE(NULLIF(l.health_steps_json, ''), l.steps_json) AS steps_json "
+            + "FROM llm_call_logs l "
+            + "WHERE (CAST(:userId AS text) IS NULL OR l.user_id = CAST(:userId AS text)) "
+            + "AND l.created_at >= :from "
+            + "ORDER BY l.created_at ASC", nativeQuery = true)
     List<LlmCallLogEntity> findForHealthAggregation(@Param("userId") String userId,
                                                     @Param("from") LocalDateTime from,
                                                     Pageable pageable);

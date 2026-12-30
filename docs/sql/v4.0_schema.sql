@@ -509,3 +509,18 @@ COMMENT ON COLUMN subagent_runs.transcript_json IS '子对话消息转录 JSON�
 COMMENT ON COLUMN subagent_runs.report_text IS '回传父模型的结案报告原文';
 COMMENT ON COLUMN session_worktrees.merged_at IS '合并回基础分支的时间（status=merged）';
 COMMENT ON COLUMN session_worktrees.cleaned_at IS '清理 worktree 目录与分支的时间（status=cleaned）';
+
+-- =============================================================================
+-- V4.2 健康度聚合专用列: 只存 rag/web 步骤, 避免健康度接口每次解析数百 MB 的完整 steps_json
+-- =============================================================================
+ALTER TABLE llm_call_logs ADD COLUMN IF NOT EXISTS health_steps_json TEXT;
+COMMENT ON COLUMN llm_call_logs.health_steps_json IS '健康度聚合专用的 rag/web 步骤摘要(JSON 数组)';
+-- 存量回填（升级已有库时手工执行一次；新库没有历史日志，无需执行）：
+-- UPDATE llm_call_logs
+-- SET health_steps_json = COALESCE((
+--     SELECT json_agg(s)::text
+--     FROM json_array_elements(CAST(regexp_replace(steps_json, '\\+u0000', '', 'g') AS json)) s
+--     WHERE s->>'kind' IN ('rag','web')
+-- ), '[]')
+-- WHERE health_steps_json IS NULL AND steps_json IS NOT NULL;
+-- 注意：steps_json 里可能含 \u0000 转义，PG 的 json 类型不接受，所以回填前先去掉这类转义。

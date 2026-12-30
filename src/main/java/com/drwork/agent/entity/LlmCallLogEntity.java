@@ -89,6 +89,16 @@ public class LlmCallLogEntity {
     @Column(columnDefinition = "TEXT")
     private String stepsJson;
 
+    /**
+     * 健康度聚合专用: 只保留 {@code steps_json} 里 kind=rag / kind=web 的步骤(紧凑 JSON)。
+     * <p><b>为什么单独存一列</b>: 完整 steps_json 包含每轮 LLM 的上下文消息, 实测单条可达数十 MB;
+     * 检索/联网健康度只需要其中很小的 rag/web 步骤, 每次从完整 steps_json 里解析会让接口耗时 10s+。
+     * 写入时由 {@code LlmCallLogWriter} 从同一份内存 steps 里顺手过滤出来, 查询侧直接读这一列。
+     */
+    @Schema(description = "健康度聚合专用的 rag/web 步骤摘要(JSON 数组)")
+    @Column(name = "health_steps_json", columnDefinition = "TEXT")
+    private String healthStepsJson;
+
     @Schema(description = "失败所在的步骤(如「第 2 轮生成」「工具 web_search」); 正常结束为 null")
     @Column(length = 64)
     private String failedStep;

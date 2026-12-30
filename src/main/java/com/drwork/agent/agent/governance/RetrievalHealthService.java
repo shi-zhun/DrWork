@@ -31,10 +31,9 @@ import java.util.TreeMap;
  * <p><b>数据来源</b>: {@code llm_call_logs.steps_json} 里 {@code kind=rag} 的步骤,
  * 由 {@code LlmCallTrace.recordRag} 写入 (query / kbCount / hits / costMs / topScore / docIds)。
  *
- * <p><b>为什么在 Java 侧解析而不写 nativeQuery</b>: {@code steps_json} 是 JSON 文本,
- * 但 PG 的 {@code jsonb_array_elements} 属方言特性 —— 用了会绑死数据库并在 H2 下报错
- * (项目已有同类踩坑)。故只取行、在 Java 侧用 Jackson 展开聚合。
- * 代价是内存扫描, 因此有 {@link #SCAN_LIMIT} 上限并在响应里回报是否被截断。
+ * <p><b>数据体积</b>: 完整 {@code steps_json} 含每轮 LLM 的上下文消息, 单条可达数十 MB;
+ * 因此写入时另存只含 rag/web 步骤的 {@code health_steps_json}, 查询侧只读这份紧凑数据再在 Java 聚合。
+ * 仍有 {@link #SCAN_LIMIT} 上限并在响应里回报是否被截断。
  *
  * <p><b>只读</b>: 本服务不写入任何业务数据。
  */

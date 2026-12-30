@@ -46,6 +46,8 @@ class V40SchemaMigrationTest {
             statement.execute("CREATE TABLE knowledge_bases (id VARCHAR(64) PRIMARY KEY, embedding_model VARCHAR(64))");
             // 安全加固段给 users 补 token_version 列: 这张表由 v2.0 建, 同样补齐最小形态
             statement.execute("CREATE TABLE users (id VARCHAR(64) PRIMARY KEY)");
+            // 健康度聚合专用列迁移段会给 llm_call_logs 加 health_steps_json: 这张表由 v3.0 建, 这里补齐最小形态
+            statement.execute("CREATE TABLE llm_call_logs (id VARCHAR(64) PRIMARY KEY)");
             statement.execute("INSERT INTO sessions(id, workspace_id) VALUES ('legacy_agent', 'ws_1'), ('legacy_chat', NULL)");
             statement.execute("INSERT INTO workspaces(id, access_level) VALUES ('ws_1', 'WRITE')");
             // 模型逻辑主键迁移: 每张存量表插一行旧 name, 跑完脚本后逐表断言新主键
