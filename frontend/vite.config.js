@@ -11,8 +11,19 @@ import { readFileSync } from 'node:fs'
  * <p>
  * 原先 {@code AppHeader.vue} 里硬编码着 "v3.1" —— 而 package.json 当时已是 3.2.0-ui,
  * 于是界面长期显示着两个大版本之前的号。注入之后升级只需改 package.json。
+ * <p>
+ * 必须每次按需读文件: dev server 的配置只在启动时求值一次, 若把版本读成顶层常量,
+ * 改了 package.json 后不重启就会一直显示旧号(发布 v4.2.0 后主页仍显示 4.1.0 的根因)。
  */
-const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf-8'))
+const packageJsonUrl = new URL('./package.json', import.meta.url)
+const packageJsonPath = fileURLToPath(packageJsonUrl)
+function readAppVersion() {
+  try {
+    return JSON.parse(readFileSync(packageJsonUrl, 'utf-8')).version || '0.0.0'
+  } catch {
+    return '0.0.0'
+  }
+}
 
 /**
  * 版本号的虚拟模块。
@@ -35,8 +46,18 @@ const appVersionPlugin = {
   },
   load(id) {
     if (id === '\0virtual:app-version') {
-      return `export default ${JSON.stringify(pkg.version)}`
+      return `export default ${JSON.stringify(readAppVersion())}`
     }
+  },
+  configureServer(server) {
+    // package.json 不在默认模块依赖图里: 显式监听, 版本变化时让虚拟模块失效并整页刷新
+    server.watcher.add(packageJsonPath)
+  },
+  handleHotUpdate({ file, server }) {
+    if (file !== packageJsonPath) return
+    const mod = server.moduleGraph.getModuleById('\0virtual:app-version')
+    if (mod) server.moduleGraph.invalidateModule(mod)
+    server.ws.send({ type: 'full-reload' })
   }
 }
 
