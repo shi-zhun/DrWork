@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { pendingApprovalsOf, resolveApprovalDockItems } from './execApproval.js'
+import { groupApprovalDockCards, pendingApprovalsOf, resolveApprovalDockItems } from './execApproval.js'
 
 const pending = (payload) => '[[EXEC-APPROVAL-NEEDED]]' + JSON.stringify(payload) + '\n等用户确认'
 
@@ -130,4 +130,13 @@ test('resolveApprovalDockItems: 非流式优先后端挂起列表，流式审批
   assert.deepEqual(resolveApprovalDockItems({
     streaming: true, approvalRound: null, streamSessionId: 's1', currentSessionId: 's1'
   }), [])
+})
+
+test('groupApprovalDockCards: resume 每条命令一张卡，inline 同批合一张', () => {
+  const a = { id: 1, hash: 'h1', command: 'a' }
+  const b = { id: 2, hash: 'h2', command: 'b' }
+  assert.deepEqual(groupApprovalDockCards([a, b], 'resume'), [[a], [b]])
+  assert.deepEqual(groupApprovalDockCards([a, b], 'inline'), [[a, b]])
+  assert.deepEqual(groupApprovalDockCards([], 'resume'), [])
+  assert.deepEqual(groupApprovalDockCards(null, 'inline'), [])
 })

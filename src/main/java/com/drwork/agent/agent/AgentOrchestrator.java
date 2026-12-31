@@ -504,6 +504,21 @@ public class AgentOrchestrator {
     ) {}
 
     /**
+     * 会话存在待确认命令时拒绝开始新一轮模型调用。
+     * <p>挂起只发生在一轮工具执行之前，但用户仍能通过发送新消息 / 重新生成触发新的
+     * 模型调用；若不在入口拦住，模型可能在命令尚未批准时继续调用其它工具，甚至触发新的命令。
+     * 前端会在有审批时禁用发送，这里再兜一层（且直接挡住绕过前端的调用）。
+     */
+    static void ensureNoPendingApproval(com.drwork.agent.workspace.ExecApprovalRequestService approvals,
+                                        String sessionId) {
+        if (approvals == null || sessionId == null || sessionId.isBlank()) return;
+        com.drwork.agent.workspace.ExecApprovalRequestService.PendingList pending = approvals.pending(sessionId);
+        if (pending != null && pending.items() != null && !pending.items().isEmpty()) {
+            throw new BusinessException(409, "当前会话还有待确认的命令，请先允许或拒绝后再继续");
+        }
+    }
+
+    /**
      * 流式对话
      * <p>
      * 设计: 阻塞的准备阶段(会话/记忆/路由/图片识别)放在 boundedElastic 线程执行;
@@ -558,6 +573,10 @@ public class AgentOrchestrator {
                                  String resumeNote) {
         // V3.0-beta F-39: 用户级 token 配额检查 (超额抛 429, 由 ChatController onErrorResume 转为错误块)
         costTracker.checkUserQuota(currentUserId);
+        // 审批门(未批准不能往下执行): 有挂起命令时连新一轮模型调用都不能开始。
+        // 以前只在工具执行前挂起，用户仍能发送新消息/点重新生成让模型继续跑别的工具，
+        // 甚至在上一条命令没批准时触发新的命令。前端会拦发送，这里再兜一层，防绕过。
+        ensureNoPendingApproval(execApprovalRequests, request.getSessionId());
 
         // 带图片时, 准备阶段可能需要视觉模型识别图片(耗时数秒), 期间前端收不到任何数据会显得"卡住";
         // 先立即下发一个状态提示, 让用户知道后台正在处理。

@@ -17,3 +17,11 @@
 - **根因**：`ChatView.vue` 同时在 `MessageBubble` 的 `#after-trace`（`row.type === 'approval'`）和 `.messages` 末尾（`pendingApprovals`）渲染 `ExecApprovalCard`，两处都在滚动容器内；且 resume 处理完后消息里的 `pendingApprovals` 未清理，会被消息推导再次显示。`ExecApprovalCard` 使用固定 `max-width: 720px`，与输入区不同几何。
 - **修复**：审批请求统一改为输入框正上方的固定 `approval-dock`（在 `.messages-wrap` 之外），与输入区同宽同左边界；来源按「流式审批轮 > 后端挂起列表 > inline 消息回退」只取一处，resume 处理完不回退到消息，移除消息内和消息尾部的审批卡；命令列表超高时内部滚动；页脚按钮组不换行、窄屏整体换行。
 - **防复发**：新增 `resolveApprovalDockItems()` 及 4 条单测（跨会话流式隔离、resume 不回退、inline 回退、挂起优先）；真实 Edge 用当前两条挂起命令验证仅 1 张卡、父容器为 `approval-dock`、不在 `.messages` 内、卡片与输入框同宽（960px）；消息区滚动时卡片位置不变；390px 窄屏无横向溢出；深色与浅色主题各检查一次。
+
+### [审批门] 拒绝命令后模型仍被续跑，多条待确认合成一张卡且只处理第一条（2026-12-31）
+
+- **状态**：✅ 已修复（随本次提交）
+- **现象**：用户在审批卡上点“拒绝”后，会话仍继续调用模型，模型可继续发起工具/命令；两条挂起命令只显示一张带一组按钮的卡片，点允许/拒绝实际只处理第一条，另一条仍未批准。根本诉求：未批准或拒绝时不能往下执行。
+- **根因**：`SessionWorkspaceController.resumeExecApproval` 在 `decide(...)` 返回 `allowed=false` 后仍调用 `orchestrator.resumeChat(id, userId)`；前端 `submitApproval` 对 resume 只取 `list[0].id`，但 `approvalDockItems` 把多条挂起命令合成一张卡；轮询入口没有拦截“会话仍有 pending 审批”，用户可发新消息/重新生成触发新的模型调用。实测会话里已出现“第一条被拒绝，后续模型继续写入脚本并发起另一条命令执行”的链路。
+- **修复**：① 拒绝后 controller 只返回 `status` + `done`，不调用 `resumeChat`，并在 `ExecApprovalRequestService.decide` 补写“已拒绝执行该命令，本轮已停止。”助手说明；② 允许时查询剩余 pending，只有全部处理完才续跑模型，否则只执行本条并结束；③ resume 形态每条待确认命令各渲染一张审批卡（`groupApprovalDockCards`），inline 形态保持同批合卡；④ 前端有待确认命令时拦截发送并提示；⑤ `AgentOrchestrator.ensureNoPendingApproval` 在会话入口统一拦截，有 pending 时新消息/重新生成/计划续跑均返回 409。
+- **防复发**：新增 `AgentOrchestratorApprovalGuardTest`（pending 409、空列表放行、空输入兼容）、`SessionWorkspaceApprovalResumeTest`（拒绝不续跑、允许但仍有 pending 不续跑、最后一条允许才续跑）、`ExecApprovalRequestServiceTest.denyDoesNotExecute` 检查拒绝说明落库；关键集成实测：有待确认命令时新消息被 409 拒绝；拒绝 `echo approval-gate-check-2` 的恢复流只有 status/done，无模型正文/工具调用，pending 清零并新增“本轮已停止”说明。

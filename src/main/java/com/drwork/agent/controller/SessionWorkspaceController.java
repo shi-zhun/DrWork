@@ -252,9 +252,10 @@ public class SessionWorkspaceController {
      * 执行用的是落库的命令与 cwd, 并且重算哈希与库里比对(见 {@code ExecApprovalRequestService})。
      * 前端只决定"允许还是拒绝", 决定不了"执行什么"。
      */
-    @Operation(summary = "确认/拒绝挂起的命令并继续 (V4.0 批 3)",
+    @Operation(summary = "确认/拒绝挂起的命令并按决定继续或停止 (V4.0 批 3)",
             description = "body: {decision: \"allow\"|\"deny\"}。允许则服务端按落库的原始参数执行一次, "
-                    + "把结果补进历史后返回 SSE; 拒绝则把「用户拒绝」作为结果补进历史后让模型收尾。"
+                    + "把结果补进历史后返回 SSE; 拒绝只补「用户拒绝」结果并结束本轮, 不续跑模型。"
+                    + "会话里还有其他待确认命令时, 允许也只执行本条并结束本轮, 待全部处理后再继续。"
                     + "同一请求只能被处理一次(重复提交返回冲突)。")
     @ApiResponse(responseCode = "200", description = "SSE 流(与 /api/chat/stream 同一种块协议)")
     @PostMapping(value = "/exec-approvals/{approvalId}/resume", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -277,7 +278,24 @@ public class SessionWorkspaceController {
                                 requireSession(id, ctx.userId(), ctx.admin());
                                 return execApprovalService.decide(id, approvalId, decision,
                                         ctx.userId(), ctx.admin());
-                            }).flatMapMany(res -> orchestrator.resumeChat(id, ctx.userId())));
+                            }).flatMapMany(res -> {
+                                if (!res.allowed()) {
+                                    // 拒绝即停止: 不再调用模型续跑, 否则它会继续发起新的工具/命令。
+                                    return Flux.just(
+                                            com.drwork.agent.dto.ChatChunk.status("已拒绝该命令，本轮已停止。"),
+                                            com.drwork.agent.dto.ChatChunk.done(0, 0, 0, 0));
+                                }
+                                // 多条待确认逐条决策: 只要还有未处理的, 就先不续跑模型，
+                                // 防止“只批准了第一条”却让后面的未批准命令/新工具继续执行。
+                                com.drwork.agent.workspace.ExecApprovalRequestService.PendingList remaining =
+                                        execApprovalService.pending(id);
+                                if (remaining != null && !remaining.items().isEmpty()) {
+                                    return Flux.just(
+                                            com.drwork.agent.dto.ChatChunk.status("已执行该命令，还有待确认命令。"),
+                                            com.drwork.agent.dto.ChatChunk.done(0, 0, 0, 0));
+                                }
+                                return orchestrator.resumeChat(id, ctx.userId());
+                            }));
                 })
                 .map(chunk -> org.springframework.http.codec.ServerSentEvent
                         .<com.drwork.agent.dto.ChatChunk>builder().data(chunk).build())

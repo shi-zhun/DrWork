@@ -273,8 +273,12 @@
            不随消息滚动，也不插进某条消息里；提交按钮始终贴近输入区 -->
       <div v-if="approvalDockItems.length" class="approval-dock">
         <div class="approval-dock-inner">
+          <!-- resume 形态每条挂起命令各一组允许/拒绝: 后端一次决定只处理一条，
+               合成一张卡会导致「只批准了第一条」或「只拒绝了第一条」的误解与越权风险 -->
           <ExecApprovalCard
-            :items="approvalDockItems"
+            v-for="(cardItems, idx) in approvalDockCards"
+            :key="cardItems[0]?.id ?? cardItems[0]?.hash ?? idx"
+            :items="cardItems"
             :busy="approvalBusy"
             @allow="onApprovalAllow"
             @deny="onApprovalDeny"
@@ -406,7 +410,7 @@ import ThinkingTrace from '@/components/ThinkingTrace.vue'
 import WidgetFrame from '@/components/WidgetFrame.vue'
 import AskUserCard from '@/components/AskUserCard.vue'
 import ExecApprovalCard from '@/components/ExecApprovalCard.vue'
-import { pendingApprovalsOf, resolveApprovalDockItems } from '@/utils/execApproval'
+import { groupApprovalDockCards, pendingApprovalsOf, resolveApprovalDockItems } from '@/utils/execApproval'
 import { splitArtifactId, turnMessagesOf } from '@/utils/artifact'
 import { resumeExecApproval } from '@/api/execApprovals'
 import { getPlanCapability, approvePlanStream } from '@/api/chat'
@@ -1557,6 +1561,7 @@ const approvalDockItems = computed(() => resolveApprovalDockItems({
   pendingApprovals: pendingApprovals.value,
   rows: rows.value
 }))
+const approvalDockCards = computed(() => groupApprovalDockCards(approvalDockItems.value, approvalMode.value))
 
 // 输入框上方子任务面板只在有运行中子任务时显示：完成后由消息内「子任务」分派块承接，
 // 不再把历史轮次常驻在输入框上方；面板只列本轮实时子任务。
@@ -1668,6 +1673,10 @@ function ensureChatModel() {
 function onSendClick() {
   if (streaming.value && interjectEnabled.value) { interject(getDraft()); return }
   if (streaming.value) { stop(); return }
+  if (approvalDockItems.value.length) {
+    ElMessage.warning('当前会话还有待确认的命令，请先允许或拒绝后再继续')
+    return
+  }
   // 新一轮开始前先收起上一轮的建议: 它们对新问题已经过时
   clearFollowUps()
   send()
@@ -1919,7 +1928,10 @@ watch(() => props.navigationTarget, (target) => { if (target) openNavigationTarg
 /* 命令审批请求栏: 固定在输入框正上方, 宽度/左右留白与输入区同一套几何。
    不放进 .messages 里 —— 否则它会随历史内容滚走, 且 resume 形态会与消息推导重复成两张卡。 */
 .approval-dock { flex: none; padding: 0 calc(32px + var(--chat-scrollbar-w, 0px)) 0 32px; }
-.approval-dock-inner { width: 100%; max-width: var(--chat-col-w, 900px); margin: 0 auto; padding-left: 54px; box-sizing: border-box; }
+.approval-dock-inner {
+  width: 100%; max-width: var(--chat-col-w, 900px); margin: 0 auto; padding-left: 54px; box-sizing: border-box;
+  display: flex; flex-direction: column; gap: 8px; max-height: min(48vh, 420px); overflow-y: auto;
+}
 .approval-dock-inner :deep(.ea-list) { max-height: min(30vh, 260px); overflow-y: auto; }
 
 

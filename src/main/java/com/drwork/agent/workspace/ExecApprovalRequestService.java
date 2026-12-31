@@ -261,6 +261,15 @@ public class ExecApprovalRequestService {
             throw e;
         }
         applyToHistory(sessionId, row.getToolCallId(), text);
+        if (!allow) {
+            // 拒绝即停: 不给模型继续调用工具的机会，但要在会话里留一句明确的收尾说明，
+            // 否则上一条助手正文仍停在“等你批准后…”，用户点完拒绝只看到卡片消失。
+            try {
+                memory.save(sessionId, Message.assistant("已拒绝执行该命令，本轮已停止。", null, "system"));
+            } catch (RuntimeException e) {
+                log.warn("补写拒绝收尾说明失败: session={}, {}", sessionId, e.getMessage());
+            }
+        }
         return new Resumed(row.getToolCallId(), text, allow);
     }
 

@@ -243,6 +243,9 @@ class ExecApprovalRequestServiceTest {
         assertTrue(resumed.resultText().contains("不要换一种写法重试"));
         verify(execService, never()).execute(any(), anyString(), anyInt());
         verify(repository).finish(14L, "denied", "consumed", null);
+        org.mockito.ArgumentCaptor<Message> notice = org.mockito.ArgumentCaptor.forClass(Message.class);
+        verify(memory).save(eq(SID), notice.capture());
+        assertTrue(notice.getValue().getContent().contains("本轮已停止"));
     }
 
     @Test

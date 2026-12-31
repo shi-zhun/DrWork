@@ -88,3 +88,17 @@ export function resolveApprovalDockItems({
   }
   return []
 }
+
+/**
+ * 把审批栏条目分成卡片：resume 形态每条命令一张卡（后端一次决定只处理一条），
+ * inline 形态仍把同一批凭证合成一张卡。
+ *
+ * @param {Array} items 审批条目
+ * @param {'inline'|'resume'} mode 审批形态
+ * @returns {Array<Array>} 卡片数组，每张卡对应 ExecApprovalCard 的 items
+ */
+export function groupApprovalDockCards(items, mode = 'inline') {
+  const list = Array.isArray(items) ? items.filter(Boolean) : []
+  if (!list.length) return []
+  return mode === 'resume' ? list.map((item) => [item]) : [list]
+}
