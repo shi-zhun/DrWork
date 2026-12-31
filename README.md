@@ -21,7 +21,7 @@
 
 </div>
 
-![对话工作台](docs/images/02-chat.png)
+![对话工作台 · 今日简报](docs/images/20-home.png)
 
 ---
 
@@ -133,7 +133,28 @@ docker compose -f docker-compose.app.yml up -d --build # 2) 应用（含前端�
 
 ## 二、产品截图
 
-> 以下截图取自本仓库的真实运行实例（PostgreSQL 中有真实测试数据，非设计稿、非 mock），界面为 DrWork v4.2.0。
+> 以下截图取自本仓库的真实运行实例（PostgreSQL 中有真实测试数据，非设计稿、非 mock）。
+> 主图与「V4.2 新特性」截图为 **DrWork v4.2.0**；下方「更多界面」沿用 v4.1.0 的通用界面截图，功能在 v4.2.0 中继续保持。
+
+### V4.2 新特性
+
+| 待我处理收件箱（计划 / 命令审批） | 专注模式（只留正文与输入区） |
+|---|---|
+| ![待我处理收件箱](docs/images/12-inbox.png) | ![专注模式](docs/images/19-focus.png) |
+
+| 双模型并排对比（本次使用 DeepSeek 模型） | 本轮记忆注入清单（可临时排除） |
+|---|---|
+| ![双模型并排对比](docs/images/13-model-compare.png) | ![本轮记忆注入清单](docs/images/14-memory-checklist.png) |
+
+| 空间模式（切换分支 / 新建分支） | 检索健康（紧凑步骤列，亚秒级查询） |
+|---|---|
+| ![空间模式分支切换](docs/images/15-branch-switcher.png) | ![检索健康](docs/images/18-retrieval-health.png) |
+
+| 会话沉淀为技能（AI 提供草稿，用户确认保存） | 会话沉淀为工作流（选择专家、确认步骤） |
+|---|---|
+| ![会话沉淀为技能](docs/images/16-skill-draft.png) | ![会话沉淀为工作流](docs/images/17-workflow-draft.png) |
+
+### 更多界面
 
 | 登录 / 注册（支持游客体验） | 空间模式（Todo 任务清单与执行进度） |
 |---|---|
@@ -219,6 +240,14 @@ docker compose -f docker-compose.app.yml up -d --build # 2) 应用（含前端�
 - RBAC 权限模型（admin / user / guest，`Permission.java` 角色-权限映射）
 - 基于用户 / 可见性的数据隔离（Repository 按 `userId` / `visibility` 过滤）
 - 管理员后台（用户管理、审计日志 `audit/`）
+
+### V4.2 新增
+- **分支开发模式**：空间内查看、切换、新建 Git 分支并按引导初始化仓库；分支徽标常驻输入区；支持 Worktree 任务隔离、提交、合并与清理
+- **并行子智能体**：同一回合可并行派发多个 `task`（`max-parallel` 可配、工作区写锁、全量取消），子任务持久化并支持只读子对话
+- **工作台创意批次**：待我处理收件箱、今日简报与每日灵感、专注模式、极光 / 青瓷 / 琥珀强调色预设
+- **会话沉淀与透明消费**：会话一键沉淀为技能/工作流草稿；本轮记忆注入清单可临时排除；双模型并排对比（DeepSeek）；运行时间线与长内容阅读抽屉
+- **模型扩充**：OpenCode Go 新增 GLM-5.4、Kimi K3.1 Pro、Kimi K3.2 Flash、MiniMax M4、Step 5、DeepSeek V4.1 Flash Fast，并在模型下拉中单独分组
+- **可观测性能**：健康度查询改读 `health_steps_json` 紧凑列，检索/联网健康从十几秒降至亚秒级；修复柱状图悬停消失与配色
 
 ### V3.1 新增
 - **长期记忆**：分层作用域（用户级 / Agent 级）+ 常驻与关键词触发召回 + 过期归档；对话内「请记住 X」
