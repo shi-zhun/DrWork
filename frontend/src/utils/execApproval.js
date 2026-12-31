@@ -84,7 +84,7 @@ export function resolveApprovalDockItems({
   const list = Array.isArray(rows) ? rows : []
   for (let i = list.length - 1; i >= 0; i--) {
     const row = list[i]
-    if (row?.type === 'approval' && row.approvals?.length) return row.approvals
+    if (row?.approvals?.length) return row.approvals
   }
   return []
 }

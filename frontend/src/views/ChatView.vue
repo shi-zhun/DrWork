@@ -124,10 +124,10 @@
           <MessageBubble
             :msg="rowMessage(row)"
             :streaming="streaming"
-            :retryable="row === rows[rows.length - 1]"
+            :retryable="row === rows[rows.length - 1] && row.type === 'msg' && !approvalDockItems.length"
             :editing="editingMsg === rowMessage(row)"
             :hide-body="row.type === 'ask' && !row.follow"
-            :merged-trace="row.type === 'ask' ? askRowTrace(row) : null"
+            :merged-trace="rowTrace(row)"
             :subagent-runs="subagentRunByCall"
             v-model:editBuffer="editBuffer"
             @open-subagent="openSubagentByCallId"
@@ -161,7 +161,7 @@
                  引用比较会误判成"不是最后一行"导致第二轮建议不显示 -->
             <template #follow-up>
               <FollowUpChips
-                v-if="!streaming && row.key === rows[rows.length - 1]?.key && row.type === 'msg' && row.msg.role === 'assistant'"
+                v-if="!streaming && !approvalDockItems.length && row.key === rows[rows.length - 1]?.key && row.type === 'msg' && row.msg.role === 'assistant'"
                 :items="followUps"
                 @pick="applyFollowUp"
               />
@@ -433,6 +433,7 @@ import { useSpaceHome } from '@/composables/useSpaceHome'
 import { useFileSidebar } from '@/composables/useFileSidebar'
 import QuestionNav from '@/components/QuestionNav.vue'
 import { buildTraceSegments } from '@/utils/toolTrace'
+import { mergeAssistantTurn } from '@/utils/assistantTurn'
 import { useCodeBlock } from '@/composables/useCodeBlock'
 import { useAuthStore } from '@/stores/auth'
 import { useModelStore } from '@/stores/model'
@@ -1112,6 +1113,7 @@ async function openNavigationTarget(target) {
 async function onRewind(msg, opts = {}) {
   const sessionId = currentSessionId.value
   if (!msg) return false
+  if (approvalPendingBlocked()) return false
   // 未落库轮次(seq==null)没有后端记录可撤、文件改动无从回滚: 确认后本地丢弃该轮即可,
   // 与 retry()/saveEdit() 对未入库轮次的处理一致, 不能静默返回 false 让按钮点了没反应。
   const unpersisted = msg.seq == null
@@ -1396,6 +1398,8 @@ const orderedMessages = computed(() => {
  * 用户视角是一轮，所以这里合成一条 row：
  * <ul>
  *   <li>ask 轮：渲染成同一个气泡，卡片插在思考与正文之间，只保留一个头像与一份操作；</li>
+ *   <li>同一用户回合里的连续 assistant（多轮工具调用、审批挂起后恢复）：展示上合成一条
+ *       assistant row，只留一个头像/一份操作 —— 审批只是这一轮的挂起态，不是多轮对话；</li>
  *   <li>其余消息：原样一条 row。</li>
  * </ul>
  * <p><b>为什么不要求"答案紧邻提问"</b>：后端落库是异步的，曾出现 user(答) 先于
@@ -1406,24 +1410,43 @@ const orderedMessages = computed(() => {
 const rows = computed(() => {
   const list = orderedMessages.value
   const out = []
+  // 待审批条目仍从消息推导（inline 形态恢复卡片用）; resume 形态优先用后端挂起列表。
+  const approvalsOf = (m) => {
+    if (!m || m.role !== 'assistant' || m.approvalDismissed) return []
+    return Array.isArray(m.pendingApprovals) && m.pendingApprovals.length
+      ? m.pendingApprovals
+      : pendingApprovalsOf(m)
+  }
+  const lastApprovalsOf = (parts) => {
+    for (let k = parts.length - 1; k >= 0; k--) {
+      const approvals = approvalsOf(parts[k])
+      if (approvals.length) return approvals
+    }
+    return []
+  }
   for (let i = 0; i < list.length; i++) {
     const m = list[i]
-    // 待审批命令优先于普通消息: 同一条 assistant 既可能有正文解释, 也要显示审批卡片。
-    // 用 pendingApprovals(本地刚收尾)或从工具结果推导(刷新后)都能命中。
-    // approvalDismissed: 用户已经对这张卡片做过选择, 本地不再重复显示。
-    // 刷新后会重新出现(状态没落库) —— 这是已知限制, 见 TODO; 但它只会多问一次, 不会误放行。
-    const approvals = m.role === 'assistant' && !m.approvalDismissed
-      ? (Array.isArray(m.pendingApprovals) && m.pendingApprovals.length
-        ? m.pendingApprovals
-        : pendingApprovalsOf(m))
-      : []
-    if (approvals.length) {
-      out.push({ type: 'approval', key: m.id, msg: m, approvals })
-      continue
-    }
     const questions = askOf(m)
     if (!questions) {
-      out.push({ type: 'msg', key: m.id, msg: m })
+      if (m.role === 'assistant') {
+        // 同一个回合里的连续 assistant：合成一条展示消息。审批挂起后恢复会新增
+        // assistant 片段，但它们属于同一个用户提问；分开渲染会看起来像多轮对话。
+        const parts = [m]
+        let j = i + 1
+        while (j < list.length && list[j]?.role === 'assistant' && !askOf(list[j])) {
+          parts.push(list[j])
+          j++
+        }
+        const { msg, trace } = mergeAssistantTurn(parts)
+        out.push({
+          type: 'msg', key: parts[0].id, msg, parts,
+          approvals: lastApprovalsOf(parts),
+          mergedTrace: parts.length > 1 ? trace : null
+        })
+        i = j - 1
+      } else {
+        out.push({ type: 'msg', key: m.id, msg: m, approvals: [] })
+      }
       continue
     }
     // 答案：提问之后的第一条 user。中间若又出现 assistant，说明这次提问没人回答
@@ -1435,22 +1458,30 @@ const rows = computed(() => {
       if (role === 'assistant') break
     }
     const answer = ansIdx > 0 ? list[ansIdx] : null
-    // 续写：答案之后的第一条 assistant；若又是一次提问就不并进来 ——
-    // 否则两轮提问会缠成一块，卡片也没法各归各位
-    let follow = null
-    let followIdx = -1
+    // 续写：答案之后连续的 assistant（直到下一条用户消息 / 下一次提问）。
+    // 最后只展示一条合成消息，挂起恢复产生的后续片段也并入同一条。
+    let followParts = []
+    let lastFollowIdx = -1
     if (answer) {
       for (let j = ansIdx + 1; j < list.length; j++) {
         const nm = list[j]
         if (nm?.role === 'user') break
         if (nm?.role === 'assistant') {
-          if (!askOf(nm)) { follow = nm; followIdx = j }
-          break
+          if (askOf(nm)) break
+          followParts.push(nm)
+          lastFollowIdx = j
         }
       }
     }
-    out.push({ type: 'ask', key: m.id, ask: m, questions, answer, follow })
-    i = followIdx > 0 ? followIdx : (answer ? ansIdx : i)
+    const followMerged = followParts.length ? mergeAssistantTurn(followParts) : null
+    const follow = followMerged?.msg || null
+    out.push({
+      type: 'ask', key: m.id, ask: m, questions, answer, follow,
+      followParts,
+      approvals: lastApprovalsOf([m, ...followParts]),
+      followTrace: followMerged?.trace || []
+    })
+    i = lastFollowIdx >= 0 ? lastFollowIdx : (answer ? ansIdx : i)
   }
   return out
 })
@@ -1474,13 +1505,23 @@ function rowMessage(row) {
  */
 function askRowTrace(row) {
   const segs = buildTraceSegments(row.ask)
-  if (row.follow) return segs.concat(buildTraceSegments(row.follow))
+  if (row.follow) {
+    const followTrace = Array.isArray(row.followParts) && row.followParts.length
+      ? row.followParts.flatMap((part) => buildTraceSegments(part))
+      : buildTraceSegments(row.follow)
+    return segs.concat(followTrace)
+  }
   // 只有"正在续写的就是这次提问"才接实时时间线。历史里若有"已回答但无后续回答"的提问轮
   // (续写被中断/失败), 它同样没有 follow, 不按答案身份过滤就会把本轮的实时思考接到旧卡片上。
   const isCurrentContinuation = streaming.value && streamContinuation.value
     && row.answer === messages.value[messages.value.length - 1]
   if (isCurrentContinuation) return segs.concat(streamTrace.value)
   return segs.length ? segs : null
+}
+
+/** 普通回合的多段 assistant 合并时间线；ask 轮仍由 askRowTrace 单独拼接 */
+function rowTrace(row) {
+  return row.type === 'ask' ? askRowTrace(row) : (row.mergedTrace || null)
 }
 
 // ===== 右侧问题导航 =====
@@ -1669,14 +1710,20 @@ function ensureChatModel() {
   return false
 }
 
+/** 审批挂起期间不允许编辑/撤回/重新生成/发送：这些动作都会截断历史或触发新一轮，必须先把审批处理掉 */
+function approvalPendingBlocked() {
+  if (approvalDockItems.value.length) {
+    ElMessage.warning('当前会话还有待确认的命令，请先允许或拒绝后再继续')
+    return true
+  }
+  return false
+}
+
 /** 发送键点击: 流式期 → 插话; 流式期但没开插话 → 停止(旧行为); 空闲 → 普通发送 */
 function onSendClick() {
   if (streaming.value && interjectEnabled.value) { interject(getDraft()); return }
   if (streaming.value) { stop(); return }
-  if (approvalDockItems.value.length) {
-    ElMessage.warning('当前会话还有待确认的命令，请先允许或拒绝后再继续')
-    return
-  }
+  if (approvalPendingBlocked()) return
   // 新一轮开始前先收起上一轮的建议: 它们对新问题已经过时
   clearFollowUps()
   send()
@@ -1684,6 +1731,7 @@ function onSendClick() {
 
 /** 进入编辑态 */
 function startEdit(msg) {
+  if (approvalPendingBlocked()) return
   editingMsg.value = msg
   editBuffer.value = msg.content || ''
 }
@@ -1705,6 +1753,7 @@ async function saveEdit(msg) {
   const newContent = (editBuffer.value || '').trim()
   if (!newContent) return
   if (streaming.value) return
+  if (approvalPendingBlocked()) return
   // 确认能发再删: send() 里没选模型会直接 return, 而那时历史已经删了 —— 会话会被删空
   if (!ensureChatModel()) return
   const idx = messages.value.indexOf(msg)
@@ -1733,21 +1782,31 @@ async function saveEdit(msg) {
  * 撤回会回滚文件改动并删提问与回答, 故生成必须让提问重新落库 —— 不能带 regenerate; 撤销失败即中止, 绝不"没撤成就又生成一份"。
  */
 async function retry(msg) {
-  const idx = messages.value.indexOf(msg)
+  if (approvalPendingBlocked()) return
+  let idx = messages.value.indexOf(msg)
+  let firstIdx = idx
+  // 展示层合成了同一回合的多段 assistant: 找到原始最后一段做序号判断，
+  // 并回到第一段之前的用户消息（重新生成要撤掉整轮，而不是只撤最后一段）。
+  if (idx < 0 && Array.isArray(msg?.mergedParts) && msg.mergedParts.length) {
+    firstIdx = messages.value.indexOf(msg.mergedParts[0])
+    idx = messages.value.indexOf(msg.mergedParts[msg.mergedParts.length - 1])
+  }
   if (idx < 0 || streaming.value) return
   // 只允许最后一条回答: 中间轮次撤回会把后面的对话整段截掉, 与主流产品语义不符
   if (idx !== messages.value.length - 1) {
     ElMessage.warning('只能重新生成最后一条回答')
     return
   }
-  const userMsg = messages.value[idx - 1]
+  if (firstIdx < 0) firstIdx = idx
+  const userIdx = firstIdx - 1
+  const userMsg = messages.value[userIdx]
   if (!userMsg || userMsg.role !== 'user') return
   if (!userMsg.content && !userMsg.images?.length) return
   if (!ensureChatModel()) return
   // 重新生成会撤掉旧回答并换上新回答, 上一轮的建议与在途请求一并作废
   clearFollowUps()
   if (userMsg.seq == null) {
-    messages.value = messages.value.slice(0, idx - 1)
+    messages.value = messages.value.slice(0, userIdx)
     resetTodos()
   } else {
     const ok = await onRewind(userMsg, {
