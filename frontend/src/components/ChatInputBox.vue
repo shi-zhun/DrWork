@@ -178,6 +178,7 @@ import WorkspaceFileButton from '@/components/WorkspaceFileButton.vue'
 import WorkspaceChangePanel from '@/components/WorkspaceChangePanel.vue'
 import ArtifactPanel from '@/components/ArtifactPanel.vue'
 import ExecOutputPanel from '@/components/ExecOutputPanel.vue'
+import { nextTextareaScrollTop } from '@/utils/textareaScroll'
 import ContextUsageRing from '@/components/ContextUsageRing.vue'
 import TodoProgress from '@/components/TodoProgress.vue'
 import MultiAgentPanel from '@/components/MultiAgentPanel.vue'
@@ -276,13 +277,22 @@ const isImage = (file) => !!file?.file?.type?.startsWith('image/')
 function autoGrowInput() {
   const el = inputEl.value
   if (!el) return
+  // 把 height 归零再量高时浏览器会重置 scrollTop，先记下原位置
+  const prevScrollTop = el.scrollTop
   el.style.height = 'auto'
   const cssMax = parseFloat(window.getComputedStyle(el).maxHeight)
   const cap = Number.isFinite(cssMax) && cssMax > 0 ? cssMax : 240
-  el.style.height = Math.min(el.scrollHeight, cap) + 'px'
-  el.style.overflowY = el.scrollHeight > cap ? 'auto' : 'hidden'
-  // 超过上限进入内部滚动时贴底, 保证最新一行/光标可见
-  if (el.scrollHeight > cap) el.scrollTop = el.scrollHeight
+  const contentHeight = el.scrollHeight
+  const overflows = contentHeight > cap
+  el.style.height = Math.min(contentHeight, cap) + 'px'
+  el.style.overflowY = overflows ? 'auto' : 'hidden'
+  el.scrollTop = nextTextareaScrollTop({
+    scrollTop: prevScrollTop,
+    overflows,
+    maxScrollTop: Math.max(0, el.scrollHeight - el.clientHeight),
+    // 光标在末尾才跟随到底；编辑上面的内容时保留原滚动位置（含 IME 组合输入）
+    caretAtEnd: el.selectionStart === el.value.length && el.selectionEnd === el.value.length
+  })
 }
 
 /**
