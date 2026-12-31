@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { pendingApprovalsOf } from './execApproval.js'
+import { pendingApprovalsOf, resolveApprovalDockItems } from './execApproval.js'
 
 const pending = (payload) => '[[EXEC-APPROVAL-NEEDED]]' + JSON.stringify(payload) + '\n等用户确认'
 
@@ -82,5 +82,52 @@ test('首行合法 JSON 后带多行文本只取首行，多行 JSON 不拼接�
   assert.deepEqual(out, [payload])
   assert.deepEqual(pendingApprovalsOf({
     toolInvocations: [{ name: 'skill_run', result: '[[EXEC-APPROVAL-NEEDED]]{\n  "command": "x",\n  "hash": "h2"\n}' }]
+  }), [])
+})
+
+test('resolveApprovalDockItems: 流式审批只显示当前会话的审批轮', () => {
+  const round = [{ hash: 'h1', command: 'ls' }]
+  const pending = [{ id: 1, hash: 'h0', command: 'pwd' }]
+  assert.deepEqual(resolveApprovalDockItems({
+    streaming: true, approvalRound: round, streamSessionId: 's1', currentSessionId: 's1',
+    approvalMode: 'resume', pendingApprovals: pending, rows: []
+  }), round)
+  assert.deepEqual(resolveApprovalDockItems({
+    streaming: true, approvalRound: round, streamSessionId: 's2', currentSessionId: 's1',
+    approvalMode: 'resume', pendingApprovals: pending, rows: []
+  }), [])
+})
+
+test('resolveApprovalDockItems: resume 形态优先取后端挂起列表，处理完不回退到消息', () => {
+  const pending = [{ id: 1, hash: 'h0', command: 'pwd' }]
+  const oldRow = { type: 'approval', approvals: [{ id: 1, hash: 'h0', command: 'pwd' }] }
+  assert.deepEqual(resolveApprovalDockItems({
+    streaming: false, approvalMode: 'resume', pendingApprovals: pending, rows: [oldRow]
+  }), pending)
+  assert.deepEqual(resolveApprovalDockItems({
+    streaming: false, approvalMode: 'resume', pendingApprovals: [], rows: [oldRow]
+  }), [])
+})
+
+test('resolveApprovalDockItems: inline 形态退回最后一条待审批消息', () => {
+  const first = [{ hash: 'h1', command: 'first' }]
+  const last = [{ hash: 'h2', command: 'last' }]
+  const rows = [{ type: 'msg' }, { type: 'approval', approvals: first }, { type: 'msg' }, { type: 'approval', approvals: last }]
+  assert.deepEqual(resolveApprovalDockItems({
+    streaming: false, approvalMode: 'inline', pendingApprovals: [], rows
+  }), last)
+  assert.deepEqual(resolveApprovalDockItems({
+    streaming: false, approvalMode: 'inline', pendingApprovals: [], rows: [{ type: 'msg' }, { type: 'approval', approvals: [] }]
+  }), [])
+})
+
+test('resolveApprovalDockItems: 非流式优先后端挂起列表，流式审批为 null 时不显示', () => {
+  const pending = [{ id: 2, hash: 'h2', command: 'git status' }]
+  assert.deepEqual(resolveApprovalDockItems({
+    streaming: false, approvalMode: 'inline', pendingApprovals: pending,
+    rows: [{ type: 'approval', approvals: [{ hash: 'h1' }] }]
+  }), pending)
+  assert.deepEqual(resolveApprovalDockItems({
+    streaming: true, approvalRound: null, streamSessionId: 's1', currentSessionId: 's1'
   }), [])
 })

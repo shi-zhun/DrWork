@@ -142,7 +142,8 @@
             @open-file="onOpenFile"
             @feedback="onFeedbackChange"
           >
-            <!-- 提问卡片与命令审批卡片插在思考与正文之间: 阅读顺序是"想 → 问你 → 给答案", 同一条时间线 -->
+            <!-- 提问卡片插在思考与正文之间: 阅读顺序是"想 → 问你 → 给答案", 同一条时间线。
+                 命令审批卡不在这里 —— 它固定停在输入框上方，避免随历史滚走或与挂起列表重复 -->
             <template #after-trace>
               <div v-if="row.type === 'ask' && editingMsg !== rowMessage(row)" class="ask-slot">
                 <AskUserCard
@@ -151,14 +152,6 @@
                   :answer-text="row.answer ? (row.answer.content || '') : ''"
                   @submit="onAskSubmit"
                   @skip="onAskSkip"
-                />
-              </div>
-              <div v-else-if="row.type === 'approval' && editingMsg !== rowMessage(row)" class="ask-slot">
-                <ExecApprovalCard
-                  :items="row.approvals"
-                  :busy="approvalBusy"
-                  @allow="onApprovalAllow"
-                  @deny="onApprovalDeny"
                 />
               </div>
             </template>
@@ -184,27 +177,6 @@
           :turn-messages="turnMessages"
           @locate="onLocateArtifact"
         />
-
-        <!-- 命令审批卡片(流式期间就显示): 审批要用户当场决策, 不能等收尾后再出现 -->
-        <div v-if="streaming && approvalRound && streamSessionId === currentSessionId" class="approval-live">
-          <ExecApprovalCard
-            :items="approvalRound"
-            :busy="approvalBusy"
-            @allow="onApprovalAllow"
-            @deny="onApprovalDeny"
-          />
-        </div>
-
-        <!-- 挂起中的命令(resume 形态): 来自后端的审批表, 刷新 / 重启 / 换设备都还在。
-             inline 形态不会走到这里 —— 那时后端根本不留挂起记录, 卡片只活在流式里。 -->
-        <div v-if="approvalMode === 'resume' && pendingApprovals.length && !streaming" class="approval-live">
-          <ExecApprovalCard
-            :items="pendingApprovals"
-            :busy="approvalBusy"
-            @allow="onApprovalAllow"
-            @deny="onApprovalDeny"
-          />
-        </div>
 
         <!-- 流式输出中(仅当当前会话正是该流归属会话时展示; 切走则不显示, 返回继续) -->
         <div v-if="streaming && streamSessionId === currentSessionId"
@@ -295,6 +267,19 @@
           </svg>
         </button>
       </transition>
+      </div>
+
+      <!-- 命令审批请求停靠在输入框正上方(参考 OpenCode / WorkBuddy):
+           不随消息滚动，也不插进某条消息里；提交按钮始终贴近输入区 -->
+      <div v-if="approvalDockItems.length" class="approval-dock">
+        <div class="approval-dock-inner">
+          <ExecApprovalCard
+            :items="approvalDockItems"
+            :busy="approvalBusy"
+            @allow="onApprovalAllow"
+            @deny="onApprovalDeny"
+          />
+        </div>
       </div>
 
       <!-- 输入区域(第 15 项拆到 ChatInputBox): 打字只重渲染这一层, 不再带着整棵消息列表 -->
@@ -421,7 +406,7 @@ import ThinkingTrace from '@/components/ThinkingTrace.vue'
 import WidgetFrame from '@/components/WidgetFrame.vue'
 import AskUserCard from '@/components/AskUserCard.vue'
 import ExecApprovalCard from '@/components/ExecApprovalCard.vue'
-import { pendingApprovalsOf } from '@/utils/execApproval'
+import { pendingApprovalsOf, resolveApprovalDockItems } from '@/utils/execApproval'
 import { splitArtifactId, turnMessagesOf } from '@/utils/artifact'
 import { resumeExecApproval } from '@/api/execApprovals'
 import { getPlanCapability, approvePlanStream } from '@/api/chat'
@@ -1559,6 +1544,20 @@ const {
   onRoundDone: ({ sessionId }) => requestFollowUps(sessionId)
 })
 
+/**
+ * 命令审批栏固定在输入框正上方（参考 OpenCode / WorkBuddy）：
+ * 不放进消息流，避免随历史滚走；resume 形态也不会再和消息里推导出的卡片重复。
+ */
+const approvalDockItems = computed(() => resolveApprovalDockItems({
+  streaming: streaming.value,
+  approvalRound: approvalRound.value,
+  streamSessionId: streamSessionId.value,
+  currentSessionId: currentSessionId.value,
+  approvalMode: approvalMode.value,
+  pendingApprovals: pendingApprovals.value,
+  rows: rows.value
+}))
+
 // 输入框上方子任务面板只在有运行中子任务时显示：完成后由消息内「子任务」分派块承接，
 // 不再把历史轮次常驻在输入框上方；面板只列本轮实时子任务。
 const subagentMenuItems = computed(() => {
@@ -1917,8 +1916,11 @@ watch(() => props.navigationTarget, (target) => { if (target) openNavigationTarg
 .ask-slot { margin: 4px 0 12px; }
 .ask-slot :deep(.ask-card) { margin-left: 0; max-width: 100%; }
 
-/* 流式期间的审批卡片: 与消息区同宽居中 —— 它要用户在流还没结束时就做决定 */
-.approval-live { max-width: calc(var(--chat-col-w, 900px) - 56px); margin: 8px auto 0; padding: 0 4px; }
+/* 命令审批请求栏: 固定在输入框正上方, 宽度/左右留白与输入区同一套几何。
+   不放进 .messages 里 —— 否则它会随历史内容滚走, 且 resume 形态会与消息推导重复成两张卡。 */
+.approval-dock { flex: none; padding: 0 calc(32px + var(--chat-scrollbar-w, 0px)) 0 32px; }
+.approval-dock-inner { width: 100%; max-width: var(--chat-col-w, 900px); margin: 0 auto; padding-left: 54px; box-sizing: border-box; }
+.approval-dock-inner :deep(.ea-list) { max-height: min(30vh, 260px); overflow-y: auto; }
 
 
 /* 续接块(提问已回答之后继续生成的这一条): 不重复头像, 与上一块贴紧 —— 视觉上是一轮回答的继续 */
@@ -1968,5 +1970,6 @@ watch(() => props.navigationTarget, (target) => { if (target) openNavigationTarg
 @media (max-width: 768px) {
   .messages { padding: 16px 14px; }
   .msg-image { max-width: 100%; }
+  .approval-dock { padding: 0 calc(14px + var(--chat-scrollbar-w, 0px)) 0 14px; }
 }
 </style>

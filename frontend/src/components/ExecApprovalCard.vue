@@ -36,11 +36,12 @@
 
     <div class="ea-foot">
       <span class="ea-hint">批准只对这一条命令有效（命令改一个字符就要重新确认）</span>
-      <span class="ea-spacer"></span>
-      <button class="ea-deny tap-44" type="button" :disabled="busy" @click="deny">拒绝</button>
-      <button class="ea-allow tap-44" type="button" :disabled="busy" @click="allow">
-        {{ busy ? '提交中…' : '允许执行' }}
-      </button>
+      <div class="ea-actions">
+        <button class="ea-deny tap-44" type="button" :disabled="busy" @click="deny">拒绝</button>
+        <button class="ea-allow tap-44" type="button" :disabled="busy" @click="allow">
+          {{ busy ? '提交中…' : '允许执行' }}
+        </button>
+      </div>
     </div>
   </div>
 </template>
@@ -90,9 +91,9 @@ async function copy(text) {
 </script>
 
 <style scoped>
-/* 配色一律走设计令牌: 审批卡片出现在消息流里, 与正文同一套明暗主题 */
+/* 配色一律走设计令牌: 审批卡停靠在输入框上方, 与正文同一套明暗主题 */
 .ea-card {
-  max-width: 720px; margin: 10px 0; padding: 12px 14px;
+  width: 100%; margin: 0; padding: 12px 14px; box-sizing: border-box;
   border: 1px solid var(--dcdr-border); border-left: 2px solid var(--dcdr-warning);
   border-radius: var(--dcdr-radius-card); background: var(--dcdr-surface-faint);
 }
@@ -132,11 +133,12 @@ async function copy(text) {
   color: var(--dcdr-text-2); white-space: pre-wrap; word-break: break-word; max-height: 180px; overflow-y: auto;
 }
 
-.ea-foot { display: flex; align-items: center; gap: 8px; }
-.ea-hint { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
-.ea-spacer { flex: 1; }
+.ea-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.ea-hint { flex: 1 1 220px; min-width: 0; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
+.ea-actions { display: flex; align-items: center; gap: 8px; flex: none; margin-left: auto; }
 .ea-deny, .ea-allow {
-  height: 26px; padding: 0 12px; border-radius: 6px; font-size: var(--dcdr-fs-xs); cursor: pointer;
+  flex: none; height: 26px; padding: 0 12px; border-radius: 6px; font-size: var(--dcdr-fs-xs);
+  white-space: nowrap; cursor: pointer;
 }
 .ea-deny {
   border: 1px solid var(--dcdr-border); background: transparent; color: var(--dcdr-text-2);
